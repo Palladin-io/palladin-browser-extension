@@ -34,6 +34,7 @@ export interface OrgGrant {
   /** Key-protection tier the Agent declared at pairing; informational only. */
   agentKeyProtection?: 'hardened' | 'convenience' | null;
   agentPublicKey?: string | null;
+  agentKeySuiteId?: string | null;
   recipientAgentKeyVersion?: number | null;
   agentSigningPublicKey?: string | null;
   agentSigningKeyVersion?: number | null;
