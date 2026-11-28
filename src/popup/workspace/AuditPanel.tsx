@@ -356,7 +356,7 @@ export function AuditPanel({
                   {item.eventType === 'vault.exported' && item.metadata.entryCount ? (
                     <span><PopupIcon name="download" />{t('audit.chip.entries', { count: item.metadata.entryCount })}</span>
                   ) : item.eventType === 'audit.export.requested' ? (
-                    <span><PopupIcon name="download" />{t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportAll')}</span>
+                    <span><PopupIcon name="download" />{t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull')}</span>
                   ) : null}
                   {item.reason ? (
                     <button

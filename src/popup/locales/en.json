@@ -819,6 +819,6 @@
   "audit.event.agent-submission.restored": "Agent submission restored",
   "audit.event.agent-submission.purged": "Agent submission purged",
   "audit.chip.entries": "Entries: {count}",
-  "audit.chip.exportAll": "All events",
-  "audit.chip.exportFiltered": "Filtered"
+  "audit.chip.exportFull": "Full export",
+  "audit.chip.exportFiltered": "Filtered export"
 }

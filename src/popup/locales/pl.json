@@ -819,6 +819,6 @@
   "audit.event.agent-submission.restored": "Zgłoszenie agenta przywrócone",
   "audit.event.agent-submission.purged": "Zgłoszenie agenta usunięte",
   "audit.chip.entries": "Wpisy: {count}",
-  "audit.chip.exportAll": "Wszystkie zdarzenia",
-  "audit.chip.exportFiltered": "Z filtrami"
+  "audit.chip.exportFull": "Pełny eksport",
+  "audit.chip.exportFiltered": "Eksport z filtrami"
 }
