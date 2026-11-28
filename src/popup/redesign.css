@@ -1730,3 +1730,4 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
   .audit-reason-word, .audit-compact small { display: none; }
   .audit-optional { display: none !important; }
 }
+.audit-event:has(.audit-reason) { align-items: flex-start; }
