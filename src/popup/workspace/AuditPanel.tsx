@@ -15,6 +15,7 @@ import type { EntryMetadata } from '../../background/vault/entry-metadata';
 import { useI18n, type TranslationKey } from '../i18n';
 import { Button } from '../components/Button';
 import { PopupIcon, type PopupIconName } from '../components/PopupIcon';
+import { InfoZone } from '../components/InfoZone';
 import type { WorkspaceClient } from './client';
 
 const tones: Record<string, string> = {
@@ -78,64 +79,78 @@ const tones: Record<string, string> = {
     ].map((type) => [type, 'danger']),
   ),
 };
-const eventKeys: Record<string, TranslationKey> = {
-  'entry-share.protection-changed': 'audit.event.entry-share.protection-changed',
-  'entry-share.expired': 'audit.event.entry-share.expired',
-  'entry-share.ended': 'audit.event.entry-share.ended',
-  'entry-share.source-access-removed': 'audit.event.entry-share.source-access-removed',
-  'org.member-joined': 'audit.event.org.member-joined',
-  'org.member-role-changed': 'audit.event.org.member-role-changed',
-  'org.member-removed': 'audit.event.org.member-removed',
-  'audit.export.requested': 'audit.event.audit.export.requested',
-  'agent-submission.submitted': 'audit.event.agent-submission.submitted',
-  'agent-submission.approved': 'audit.event.agent-submission.approved',
-  'agent-submission.denied': 'audit.event.agent-submission.denied',
-  'agent-submission.used': 'audit.event.agent-submission.used',
-  'agent-submission.rewrapped': 'audit.event.agent-submission.rewrapped',
-  'agent-submission.rewrap-source-served': 'audit.event.agent-submission.rewrap-source-served',
-  'agent-submission.restored': 'audit.event.agent-submission.restored',
-  'agent-submission.purged': 'audit.event.agent-submission.purged',
+const eventTypes = [
+  'entry-share.protection-changed',
+  'entry-share.expired',
+  'entry-share.ended',
+  'entry-share.source-access-removed',
+  'org.member-joined',
+  'org.member-role-changed',
+  'org.member-removed',
+  'audit.export.requested',
+  'agent-submission.submitted',
+  'agent-submission.approved',
+  'agent-submission.denied',
+  'agent-submission.used',
+  'agent-submission.rewrapped',
+  'agent-submission.rewrap-source-served',
+  'agent-submission.restored',
+  'agent-submission.purged',
+  'auth.login-failed',
+  'credential.accessed',
+  'credential.access-denied',
+  'grant.requested',
+  'grant.created',
+  'grant.approved',
+  'grant.denied',
+  'grant.revoked',
+  'grant.consumed',
+  'grant.expired',
+  'grant.superseded',
+  'agent.enrolled',
+  'agent.blocked',
+  'agent.reactivated',
+  'agent.deleted',
+  'vault.created',
+  'vault.updated',
+  'vault.deleted',
+  'vault.exported',
+  'entry.created',
+  'entry.updated',
+  'entry.deleted',
+  'apikey.created',
+  'apikey.activated',
+  'apikey.revoked',
+  'apikey.deleted',
+  'org.created',
+  'org.updated',
+  'org.member-invited',
+  'org.invitation-resent',
+  'org.invitation-cancelled',
+  'org.invitation-role-changed',
+  'user.signed-up',
+  'account.setup-completed',
+  'account.recovery-completed',
+  'entry-share.created',
+  'entry-share.delivered',
+  'entry-share.confirmed',
+  'entry-share.revoked',
+] as const;
+type AuditEventType = (typeof eventTypes)[number];
+const isKnownEvent = (type: string): type is AuditEventType => (eventTypes as readonly string[]).includes(type);
+const eventLabel = (type: AuditEventType): TranslationKey => `audit.event.${type}`;
+const eventSentence = (type: AuditEventType): TranslationKey => `audit.sentence.${type}`;
 
-  'auth.login-failed': 'audit.event.loginFailed',
-  'credential.accessed': 'audit.event.credentialAccessed',
-  'credential.access-denied': 'audit.event.credentialAccessDenied',
-  'grant.requested': 'audit.event.grantRequested',
-  'grant.created': 'audit.event.grantCreated',
-  'grant.approved': 'audit.event.grantApproved',
-  'grant.denied': 'audit.event.grantDenied',
-  'grant.revoked': 'audit.event.grantRevoked',
-  'grant.consumed': 'audit.event.grantConsumed',
-  'grant.expired': 'audit.event.grantExpired',
-  'grant.superseded': 'audit.event.grantSuperseded',
-  'agent.enrolled': 'audit.event.agentEnrolled',
-  'agent.blocked': 'audit.event.agentBlocked',
-  'agent.reactivated': 'audit.event.agentReactivated',
-  'agent.deleted': 'audit.event.agentDeleted',
-  'vault.created': 'audit.event.vaultCreated',
-  'vault.updated': 'audit.event.vaultUpdated',
-  'vault.deleted': 'audit.event.vaultDeleted',
-  'vault.exported': 'audit.event.vaultExported',
-  'entry.created': 'audit.event.entryCreated',
-  'entry.updated': 'audit.event.entryUpdated',
-  'entry.deleted': 'audit.event.entryDeleted',
-  'apikey.created': 'audit.event.apikeyCreated',
-  'apikey.activated': 'audit.event.apikeyActivated',
-  'apikey.revoked': 'audit.event.apikeyRevoked',
-  'apikey.deleted': 'audit.event.apikeyDeleted',
-  'org.created': 'audit.event.orgCreated',
-  'org.updated': 'audit.event.orgUpdated',
-  'org.member-invited': 'audit.event.orgMemberInvited',
-  'org.invitation-resent': 'audit.event.orgInvitationResent',
-  'org.invitation-cancelled': 'audit.event.orgInvitationCancelled',
-  'org.invitation-role-changed': 'audit.event.orgInvitationRoleChanged',
-  'user.signed-up': 'audit.event.userSignedUp',
-  'account.setup-completed': 'audit.event.accountSetupCompleted',
-  'account.recovery-completed': 'audit.event.accountRecoveryCompleted',
-  'entry-share.created': 'audit.shareCreated',
-  'entry-share.delivered': 'audit.shareDelivered',
-  'entry-share.confirmed': 'audit.shareConfirmed',
-  'entry-share.revoked': 'audit.shareRevoked',
+interface SentenceSlots { actor: string; agent: string; entry: string; member: string; object: string }
+// Private-use sentinels stand in for names so the translated sentence can be split into text and bold names.
+const slotTokens: Record<keyof SentenceSlots, string> = {
+  actor: '\uE000', agent: '\uE001', entry: '\uE002', member: '\uE003', object: '\uE004',
 };
+const tokenSplitter = new RegExp(`([${Object.values(slotTokens).join('')}])`);
+function Sentence({ template, slots }: { template: string; slots: SentenceSlots }): React.JSX.Element {
+  const byToken = Object.fromEntries((Object.keys(slotTokens) as (keyof SentenceSlots)[]).map(slot => [slotTokens[slot], slots[slot]]));
+  return <>{template.split(tokenSplitter).map((part, i) => byToken[part] !== undefined ? <strong key={i}>{byToken[part]}</strong> : part)}</>;
+}
 const shorten = (id: string) =>
   id.length > 18 ? `${id.slice(0, 8)}…${id.slice(-6)}` : id;
 const loginKey = (entry: EntryMetadata, item: AuditLogItem): TranslationKey =>
@@ -273,9 +288,9 @@ export function AuditPanel({
           onValueChange={setFilter}
         >
           <option value="">{t('workspace.all')}</option>
-          {Object.entries(eventKeys).map(([value, key]) => (
+          {eventTypes.map((value) => (
             <option key={value} value={value}>
-              {t(key)}
+              {t(eventLabel(value))}
             </option>
           ))}
         </FilterSelect>)}
@@ -306,6 +321,32 @@ export function AuditPanel({
           const vaultName = entry?.vaultName ?? entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName;
           const method = methodKeys[item.metadata.method?.toLowerCase() ?? ''];
           const role = item.metadata.newRoles ?? item.metadata.role;
+          const fullGrant = item.metadata.grantType?.toLowerCase() === 'full';
+          const unknownAgent = t('audit.unknownAgent');
+          const slots: SentenceSlots = {
+            agent: agentName ?? unknownAgent,
+            actor: item.actorType === 'agent'
+              ? (agentName ?? unknownAgent)
+              : t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownUser'),
+            entry: entry?.name ?? (fullGrant && !item.entryId
+              ? (vaultName ? t('audit.sentence.wholeVault', { vault: vaultName }) : t('audit.sentence.wholeVaultUnnamed'))
+              : t('audit.unknownEntry')),
+            member: item.metadata.memberName ?? t('audit.unknownUser'),
+            object: (item.entryId ? entry?.name : undefined)
+              ?? (item.vaultId ? vaultName : undefined)
+              ?? (item.eventType.startsWith('apikey.') ? item.metadata.keyName : undefined)
+              ?? item.metadata.name
+              ?? t('audit.object.unnamed'),
+          };
+          if (item.actorType === 'user' && userName) slots.actor = userName;
+          const connection = [
+            ['audit.detail.ip', item.metadata.ipAddress],
+            ['audit.detail.host', item.metadata.hostname],
+          ].filter((row): row is [TranslationKey, string] => Boolean(row[1]));
+          const hasDetails = Boolean(item.reason) || connection.length > 0;
+          const open = expanded === item.id;
+          const detailsId = `audit-details-${item.id}`;
+          const toggle = () => setExpanded(current => current === item.id ? null : item.id);
           return (
             <article
               key={item.id}
@@ -317,8 +358,8 @@ export function AuditPanel({
               </span>
               <div className="audit-event-content">
                 <div className="audit-primary"><p>
-                  {eventKeys[item.eventType]
-                    ? t(eventKeys[item.eventType]!)
+                  {isKnownEvent(item.eventType)
+                    ? <Sentence template={t(eventSentence(item.eventType), slotTokens)} slots={slots} />
                     : t('audit.unknownEvent', { event: item.eventType })}
                 </p>
                 <RelativeTime value={item.createdAt} /></div>
@@ -362,9 +403,9 @@ export function AuditPanel({
                     <button
                       type="button"
                       className="audit-reason-chip"
-                      aria-expanded={expanded === item.id}
-                      aria-controls={`audit-reason-${item.id}`}
-                      onClick={() => setExpanded(current => current === item.id ? null : item.id)}
+                      aria-expanded={open}
+                      aria-controls={detailsId}
+                      onClick={toggle}
                     >
                       <PopupIcon name="reason" />
                       {t('audit.reason.short')}
@@ -372,14 +413,31 @@ export function AuditPanel({
                     </button>
                   ) : null}
                 </div>
-                {item.reason ? (
-                  <div id={`audit-reason-${item.id}`} className="audit-reason-reveal" data-open={expanded === item.id} aria-hidden={expanded !== item.id}>
+                {hasDetails ? (
+                  <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open}>
                     <div>
-                      <p className="audit-reason"><span>{t(reasonLabel(item))}</span><span>{item.reason}</span></p>
+                      {item.reason ? (
+                        <InfoZone title={t(reasonLabel(item))}><p className="audit-reason">{item.reason}</p></InfoZone>
+                      ) : null}
+                      {connection.map(([label, value]) => (
+                        <p key={label} className="audit-detail"><span>{t(label)}</span><span>{value}</span></p>
+                      ))}
                     </div>
                   </div>
                 ) : null}
               </div>
+              {hasDetails ? (
+                <button
+                  type="button"
+                  className="audit-details-toggle"
+                  aria-label={t('audit.details')}
+                  aria-expanded={open}
+                  aria-controls={detailsId}
+                  onClick={toggle}
+                >
+                  <PopupIcon name="expand" />
+                </button>
+              ) : null}
             </article>
           );
         })}
