@@ -74,6 +74,8 @@ export interface AuditLogItem {
   agentId?: string | null;
   vaultId?: string | null;
   entryId?: string | null;
+  /** Agent request reason, decrypted by the worker for this grant; never sent back. */
+  reason?: string | null;
 }
 
 export type ShareRecipientMode = 'namedRecipient' | 'anyoneWithLink';

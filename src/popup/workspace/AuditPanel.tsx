@@ -126,6 +126,14 @@ const loginKey = (entry: EntryMetadata, item: AuditLogItem): TranslationKey =>
 export const middleEllipsis = (value: string, max = 32) =>
   [...value].length > max ? `${[...value].slice(0, max - 13).join('')}…${[...value].slice(-12).join('')}` : value;
 
+const methodKeys: Record<string, { icon: 'eye' | 'terminal' | 'input'; label: TranslationKey }> = {
+  get: { icon: 'eye', label: 'audit.method.get' },
+  exec: { icon: 'terminal', label: 'audit.method.exec' },
+  inject: { icon: 'input', label: 'audit.method.inject' },
+};
+const reasonLabel = (item: AuditLogItem): TranslationKey =>
+  item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request';
+
 export interface AuditTarget { kind: "grant" | "share"; id: string; vaultId: string; entryId?: string | undefined }
 export function matchesAuditTarget(item: AuditLogItem, target: AuditTarget): boolean {
   return item.vaultId === target.vaultId && item.metadata?.[target.kind === "grant" ? "grantId" : "shareId"] === target.id;
@@ -161,6 +169,7 @@ export function AuditPanel({
   const sentinel = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
   const [pageError, setPageError] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(
     () => () => {
       revision.current++;
@@ -288,26 +297,42 @@ export function AuditPanel({
                     ? t(eventKeys[item.eventType]!)
                     : t('audit.unknownEvent', { event: item.eventType })}
                 </p>
-                <RelativeTime value={item.createdAt} /></div>
-                <div className="audit-chips" hidden={preview}>
-                  <span className="audit-type">{eventKeys[item.eventType] ? t(eventKeys[item.eventType]!) : t('audit.unknownEvent', { event: item.eventType })}</span>
-                  {entry ? (
-                    <span className="audit-entry" title={entry.name}><PopupIcon name="key" /><span aria-hidden="true">{middleEllipsis(entry.name)}</span><span className="sr-only">{entry.name}</span></span>
-                  ) : item.entryId ? (
-                    <span className="audit-entry"><PopupIcon name="key" />{t('share.unavailableEntry')} · {shorten(item.entryId)}</span>
+                <div className="audit-chips">
+                  {entry && !entryId ? (
+                    <span className="audit-entry audit-optional" title={entry.name}><PopupIcon name="key" /><span aria-hidden="true">{middleEllipsis(entry.name)}</span><span className="sr-only">{entry.name}</span></span>
+                  ) : item.entryId && !entry ? (
+                    <span className="audit-entry audit-optional"><PopupIcon name="key" />{t('share.unavailableEntry')} · {shorten(item.entryId)}</span>
                   ) : null}
                   {entry?.username ? (
-                    <span className="audit-login" title={entry.username}><PopupIcon name="user" /><span aria-hidden="true">{t(loginKey(entry, item), { login: middleEllipsis(entry.username) })}</span><span className="sr-only">{t(loginKey(entry, item), { login: entry.username })}</span></span>
+                    <span className="audit-login audit-optional" title={entry.username}><PopupIcon name="user" /><span aria-hidden="true">{t(loginKey(entry, item), { login: middleEllipsis(entry.username) })}</span><span className="sr-only">{t(loginKey(entry, item), { login: entry.username })}</span></span>
                   ) : null}
-                  {item.vaultId ? (
-                    <span><PopupIcon name="vault" />
-                      {entry?.vaultName ??
-                        entries.find((entry) => entry.vaultId === item.vaultId)
-                          ?.vaultName ??
-                        shorten(item.vaultId)}
-                    </span>
+                  {item.metadata.grantType?.toLowerCase() === 'full' ? (
+                    <span className="audit-compact" title={t('audit.chip.full')}><PopupIcon name="vault" /><small>{t('audit.chip.full')}</small></span>
+                  ) : null}
+                  {methodKeys[item.metadata.method?.toLowerCase() ?? ''] ? (
+                    <span className="audit-compact" title={t(methodKeys[item.metadata.method!.toLowerCase()]!.label)}><PopupIcon name={methodKeys[item.metadata.method!.toLowerCase()]!.icon} /><small>{t(methodKeys[item.metadata.method!.toLowerCase()]!.label)}</small></span>
+                  ) : null}
+                  {item.reason ? (
+                    <button
+                      type="button"
+                      className="audit-reason-chip"
+                      aria-expanded={expanded === item.id}
+                      aria-label={t(reasonLabel(item))}
+                      onClick={() => setExpanded(current => current === item.id ? null : item.id)}
+                    >
+                      <PopupIcon name="reason" />
+                      <small className="audit-reason-teaser">{item.reason}</small>
+                      <small className="audit-reason-word">{t('audit.reason.short')}</small>
+                    </button>
                   ) : null}
                 </div>
+                <RelativeTime value={item.createdAt} /></div>
+                {item.reason && expanded === item.id ? (
+                  <section className="grant-purpose audit-reason">
+                    <h4>{t(reasonLabel(item))}</h4>
+                    <p>{item.reason}</p>
+                  </section>
+                ) : null}
               </div>
             </article>
           );

@@ -2,7 +2,7 @@ import {
   QrCode, ListChecks, RefreshCw, Shield, Layers, Hourglass, CircleX, Trash2, UserPlus,
   ExternalLink, ArrowLeft, Share2, Bot, Check, ChevronRight, CodeXml,
   Copy, CreditCard, Dice5, Eye, EyeOff, History, KeyRound,
-  LockKeyhole, LogOut, PanelRight, Pencil, Plus, Settings, TerminalSquare, UserRound,
+  LockKeyhole, LogOut, MessageCircle, PanelRight, Pencil, Plus, Settings, TerminalSquare, TextCursorInput, UserRound,
 } from 'lucide-react';
 
 const icons = {
@@ -37,6 +37,8 @@ const icons = {
   terminal: TerminalSquare,
   panel: PanelRight,
   user: UserRound,
+  reason: MessageCircle,
+  input: TextCursorInput,
 };
 export type PopupIconName = keyof typeof icons;
 

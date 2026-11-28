@@ -802,5 +802,12 @@
   "oneClickSettings.description": "Palladin proponuje zalogowanie zapisanym kontem jednym kliknięciem.",
   "oneClickSettings.unmuted": "Usunięto {name}",
   "oneClickSettings.undo": "Cofnij",
-  "vault.updateTo": "Zaktualizuj do {version}"
+  "vault.updateTo": "Zaktualizuj do {version}",
+  "audit.method.get": "Odczyt",
+  "audit.method.exec": "Polecenie",
+  "audit.method.inject": "Formularz",
+  "audit.reason.short": "Powód",
+  "audit.reason.access": "Powód dostępu",
+  "audit.reason.request": "Powód prośby",
+  "audit.chip.full": "Cały sejf"
 }
