@@ -1718,6 +1718,12 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .audit-chips .audit-method[data-method='inject'] { --method-color: var(--cv-info); }
 .audit-chips .audit-method { color: color-mix(in srgb, var(--method-color) 60%, black); }
 :root[data-theme='dark'] .audit-chips .audit-method { color: var(--method-color); }
+:root { --cv-script: #a78bfa; }
+/* Who and what carry an accent; how (method, scope, vault) stays neutral. */
+.audit-chips .audit-entry { --chip-accent: var(--cv-info); }
+.audit-chips .audit-login { --chip-accent: var(--cv-script); }
+.audit-chips .audit-entry, .audit-chips .audit-login { color: color-mix(in srgb, var(--chip-accent) 60%, black); }
+:root[data-theme='dark'] .audit-chips .audit-entry, :root[data-theme='dark'] .audit-chips .audit-login { color: var(--chip-accent); }
 .audit-reason-chip {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 7px; border: 1px solid var(--cv-border); border-radius: 6px;
@@ -1732,7 +1738,8 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .audit-reason-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.2s ease-out, opacity 0.2s ease-out; }
 .audit-reason-reveal[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
 .audit-reason-reveal > div { overflow: hidden; }
-.audit-event .audit-reason { margin: 8px 0 0; padding: 10px 12px; }
+.audit-event .audit-reason { margin-top: 8px; box-shadow: none; }
+.audit-reason .detail-field { min-height: 0; padding: 10px 12px; }
 .audit-event:has(.audit-reason-chip) { align-items: flex-start; }
 @media (prefers-reduced-motion: reduce) {
   .audit-reason-reveal, .audit-reason-chip .popup-icon:last-child { transition: none; }

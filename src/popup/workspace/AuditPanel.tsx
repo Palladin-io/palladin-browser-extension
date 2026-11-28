@@ -319,7 +319,7 @@ export function AuditPanel({
                     <span><PopupIcon name="vaults" />{t('audit.chip.full')}</span>
                   ) : null}
                   {methodKeys[item.metadata.method?.toLowerCase() ?? ''] ? (
-                    <span className="audit-method" data-method={item.metadata.method!.toLowerCase()}><PopupIcon name={methodKeys[item.metadata.method!.toLowerCase()]!.icon} />{t(methodKeys[item.metadata.method!.toLowerCase()]!.label)}</span>
+                    <span><PopupIcon name={methodKeys[item.metadata.method!.toLowerCase()]!.icon} />{t(methodKeys[item.metadata.method!.toLowerCase()]!.label)}</span>
                   ) : null}
                   {item.reason ? (
                     <button
@@ -338,10 +338,11 @@ export function AuditPanel({
                 {item.reason ? (
                   <div id={`audit-reason-${item.id}`} className="audit-reason-reveal" data-open={expanded === item.id} aria-hidden={expanded !== item.id}>
                     <div>
-                      <section className="grant-purpose audit-reason">
-                        <h4>{t(reasonLabel(item))}</h4>
-                        <p>{item.reason}</p>
-                      </section>
+                      <div className="detail-fields audit-reason">
+                        <div className="detail-field">
+                          <span><small>{t(reasonLabel(item))}</small><span className="detail-field-value">{item.reason}</span></span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ) : null}
