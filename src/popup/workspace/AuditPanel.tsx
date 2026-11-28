@@ -14,11 +14,12 @@ import type {
 import type { EntryMetadata } from '../../background/vault/entry-metadata';
 import { useI18n, type TranslationKey } from '../i18n';
 import { Button } from '../components/Button';
-import { PopupIcon } from '../components/PopupIcon';
+import { PopupIcon, type PopupIconName } from '../components/PopupIcon';
 import type { WorkspaceClient } from './client';
 
 const tones: Record<string, string> = {
   'grant.requested': 'pending',
+  'agent-submission.submitted': 'pending',
   ...Object.fromEntries(
     [
       'credential.accessed',
@@ -30,6 +31,10 @@ const tones: Record<string, string> = {
       'account.recovery-completed',
       'entry-share.delivered',
       'entry-share.confirmed',
+      'org.member-joined',
+      'agent-submission.approved',
+      'agent-submission.used',
+      'agent-submission.restored',
     ].map((type) => [type, 'success']),
   ),
   ...Object.fromEntries(
@@ -49,6 +54,9 @@ const tones: Record<string, string> = {
       'apikey.created',
       'entry-share.created',
       'entry-share.protection-changed',
+      'org.member-role-changed',
+      'agent-submission.rewrapped',
+      'agent-submission.rewrap-source-served',
     ].map((type) => [type, 'info']),
   ),
   ...Object.fromEntries(
@@ -65,6 +73,8 @@ const tones: Record<string, string> = {
       'apikey.deleted',
       'org.invitation-cancelled',
       'entry-share.revoked',
+      'org.member-removed',
+      'agent-submission.denied',
     ].map((type) => [type, 'danger']),
   ),
 };
@@ -77,6 +87,14 @@ const eventKeys: Record<string, TranslationKey> = {
   'org.member-role-changed': 'audit.event.org.member-role-changed',
   'org.member-removed': 'audit.event.org.member-removed',
   'audit.export.requested': 'audit.event.audit.export.requested',
+  'agent-submission.submitted': 'audit.event.agent-submission.submitted',
+  'agent-submission.approved': 'audit.event.agent-submission.approved',
+  'agent-submission.denied': 'audit.event.agent-submission.denied',
+  'agent-submission.used': 'audit.event.agent-submission.used',
+  'agent-submission.rewrapped': 'audit.event.agent-submission.rewrapped',
+  'agent-submission.rewrap-source-served': 'audit.event.agent-submission.rewrap-source-served',
+  'agent-submission.restored': 'audit.event.agent-submission.restored',
+  'agent-submission.purged': 'audit.event.agent-submission.purged',
 
   'auth.login-failed': 'audit.event.loginFailed',
   'credential.accessed': 'audit.event.credentialAccessed',
@@ -120,7 +138,6 @@ const eventKeys: Record<string, TranslationKey> = {
 };
 const shorten = (id: string) =>
   id.length > 18 ? `${id.slice(0, 8)}…${id.slice(-6)}` : id;
-/** Keeps both ends of a long Entry name or login visible; the chip title carries the full value. */
 const loginKey = (entry: EntryMetadata, item: AuditLogItem): TranslationKey =>
   Date.parse(entry.updatedAt) > Date.parse(item.createdAt) ? 'audit.entryLoginCurrent' : 'audit.entryLogin';
 export const middleEllipsis = (value: string, max = 32) =>
@@ -133,6 +150,17 @@ const methodKeys: Record<string, { icon: 'eye' | 'terminal' | 'input'; label: Tr
 };
 const reasonLabel = (item: AuditLogItem): TranslationKey =>
   item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request';
+
+/** Keeps both ends of a long name visible; the title and screen-reader text carry the full value. */
+function Chip({ className, icon, value }: { className?: string; icon: PopupIconName; value: string }): React.JSX.Element {
+  return (
+    <span className={className} title={value}>
+      <PopupIcon name={icon} />
+      <span aria-hidden="true">{middleEllipsis(value)}</span>
+      <span className="sr-only">{value}</span>
+    </span>
+  );
+}
 
 export interface AuditTarget { kind: "grant" | "share"; id: string; vaultId: string; entryId?: string | undefined }
 export function matchesAuditTarget(item: AuditLogItem, target: AuditTarget): boolean {
@@ -269,18 +297,15 @@ export function AuditPanel({
               entry.id === item.entryId &&
               (!item.vaultId || entry.vaultId === item.vaultId),
           );
-          const actor = item.userId
-            ? (members.find((member) => member.userId === item.userId)
-                ?.displayName ?? item.actorName ?? shorten(item.userId))
-            : item.agentId
-              ? (agents.find((agent) => agent.agentId === item.agentId)?.name ?? item.agentName ?? shorten(item.agentId))
-              : t(
-                  item.actorType === 'system'
-                    ? 'audit.system'
-                    : item.actorType === 'externalRecipient'
-                      ? 'audit.recipient'
-                      : 'audit.unknownActor',
-                );
+          const agentName = item.agentId
+            ? (agents.find((agent) => agent.agentId === item.agentId)?.name ?? item.agentName ?? item.metadata.agentName ?? shorten(item.agentId))
+            : item.metadata.agentName;
+          const userName = item.userId
+            ? (members.find((member) => member.userId === item.userId)?.displayName ?? item.actorName ?? shorten(item.userId))
+            : item.actorName;
+          const vaultName = entry?.vaultName ?? entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName;
+          const method = methodKeys[item.metadata.method?.toLowerCase() ?? ''];
+          const role = item.metadata.newRoles ?? item.metadata.role;
           return (
             <article
               key={item.id}
@@ -288,38 +313,50 @@ export function AuditPanel({
               data-tone={tones[item.eventType] ?? 'neutral'}
             >
               <span className="audit-icon">
-                <PopupIcon name={item.eventType.startsWith('grant.') ? (item.eventType === 'grant.requested' ? 'pending' : item.eventType === 'grant.approved' ? 'check' : 'lock') : item.eventType.startsWith('agent.') ? 'agent' : item.eventType.startsWith('vault.') ? 'vault' : item.eventType.startsWith('entry-share.') ? 'share' : item.eventType.startsWith('entry.') ? 'key' : 'logs'} />
+                <PopupIcon name={item.eventType.startsWith('grant.') ? (item.eventType === 'grant.requested' ? 'pending' : item.eventType === 'grant.approved' ? 'check' : 'lock') : item.eventType.startsWith('agent') ? 'agent' : item.eventType.startsWith('vault.') ? 'vault' : item.eventType.startsWith('entry-share.') ? 'share' : item.eventType.startsWith('entry.') ? 'key' : 'logs'} />
               </span>
               <div className="audit-event-content">
                 <div className="audit-primary"><p>
-                  <strong>{actor}</strong> ·{' '}
                   {eventKeys[item.eventType]
                     ? t(eventKeys[item.eventType]!)
                     : t('audit.unknownEvent', { event: item.eventType })}
                 </p>
                 <RelativeTime value={item.createdAt} /></div>
-                <div className="audit-chips" hidden={preview && !item.reason}>
+                <div className="audit-chips">
+                  {item.actorType === 'agent' && agentName ? (
+                    <Chip className="audit-agent" icon="agent" value={agentName} />
+                  ) : item.actorType === 'user' && userName ? (
+                    <Chip className="audit-user" icon="user" value={userName} />
+                  ) : (
+                    <span><PopupIcon name={item.actorType === 'externalRecipient' ? 'link' : item.actorType === 'system' ? 'settings' : 'user'} />{t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownActor')}</span>
+                  )}
+                  {item.actorType !== 'agent' && agentName ? <Chip className="audit-agent" icon="agent" value={agentName} /> : null}
+                  {item.eventType.startsWith('org.member-') && item.metadata.memberName ? (
+                    <Chip className="audit-user" icon="user" value={item.metadata.memberName} />
+                  ) : null}
                   {entry && !preview ? (
-                    <span className="audit-entry" title={entry.name}><PopupIcon name="key" /><span aria-hidden="true">{middleEllipsis(entry.name)}</span><span className="sr-only">{entry.name}</span></span>
+                    <Chip className="audit-entry" icon="key" value={entry.name} />
                   ) : item.entryId && !entry && !preview ? (
-                    <span className="audit-entry"><PopupIcon name="key" />{t('share.unavailableEntry')} · {shorten(item.entryId)}</span>
+                    <span className="audit-entry" data-unavailable="true"><PopupIcon name="key" />{t('share.unavailableEntry')} · {shorten(item.entryId)}</span>
                   ) : null}
                   {entry?.username && !preview ? (
-                    <span className="audit-login" title={entry.username}><PopupIcon name="user" /><span aria-hidden="true">{t(loginKey(entry, item), { login: middleEllipsis(entry.username) })}</span><span className="sr-only">{t(loginKey(entry, item), { login: entry.username })}</span></span>
+                    <span className="audit-login" title={entry.username}><PopupIcon name="at" /><span aria-hidden="true">{t(loginKey(entry, item), { login: middleEllipsis(entry.username) })}</span><span className="sr-only">{t(loginKey(entry, item), { login: entry.username })}</span></span>
                   ) : null}
-                  {item.vaultId && !preview ? (
-                    <span><PopupIcon name="vault" />
-                      {entry?.vaultName ??
-                        entries.find((entry) => entry.vaultId === item.vaultId)
-                          ?.vaultName ??
-                        shorten(item.vaultId)}
-                    </span>
-                  ) : null}
+                  {vaultName && !preview ? <span><PopupIcon name="vault" />{vaultName}</span> : null}
                   {item.metadata.grantType?.toLowerCase() === 'full' ? (
                     <span><PopupIcon name="vaults" />{t('audit.chip.full')}</span>
                   ) : null}
-                  {methodKeys[item.metadata.method?.toLowerCase() ?? ''] ? (
-                    <span><PopupIcon name={methodKeys[item.metadata.method!.toLowerCase()]!.icon} />{t(methodKeys[item.metadata.method!.toLowerCase()]!.label)}</span>
+                  {method ? <span><PopupIcon name={method.icon} />{t(method.label)}</span> : null}
+                  {item.eventType.startsWith('apikey.') && item.metadata.keyName ? (
+                    <Chip icon="apikey" value={item.metadata.keyName} />
+                  ) : null}
+                  {role && (item.eventType.startsWith('org.member-') || item.eventType.startsWith('org.invitation-')) ? (
+                    <span><PopupIcon name="role" />{role}</span>
+                  ) : null}
+                  {item.eventType === 'vault.exported' && item.metadata.entryCount ? (
+                    <span><PopupIcon name="download" />{t('audit.chip.entries', { count: item.metadata.entryCount })}</span>
+                  ) : item.eventType === 'audit.export.requested' ? (
+                    <span><PopupIcon name="download" />{t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportAll')}</span>
                   ) : null}
                   {item.reason ? (
                     <button

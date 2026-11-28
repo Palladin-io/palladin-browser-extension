@@ -809,5 +809,16 @@
   "audit.reason.short": "Reason",
   "audit.reason.access": "Access reason",
   "audit.reason.request": "Request reason",
-  "audit.chip.full": "Whole vault"
+  "audit.chip.full": "Whole vault",
+  "audit.event.agent-submission.submitted": "Agent submission sent",
+  "audit.event.agent-submission.approved": "Agent submission approved",
+  "audit.event.agent-submission.denied": "Agent submission denied",
+  "audit.event.agent-submission.used": "Agent submission used",
+  "audit.event.agent-submission.rewrapped": "Agent submission re-encrypted",
+  "audit.event.agent-submission.rewrap-source-served": "Agent submission source served",
+  "audit.event.agent-submission.restored": "Agent submission restored",
+  "audit.event.agent-submission.purged": "Agent submission purged",
+  "audit.chip.entries": "Entries: {count}",
+  "audit.chip.exportAll": "All events",
+  "audit.chip.exportFiltered": "Filtered"
 }

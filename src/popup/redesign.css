@@ -1509,7 +1509,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 .audit-preview .workspace-toolbar { justify-content:space-between; margin-bottom:8px; }
 .audit-preview h3 { margin:0; font-size:13px; font-weight:600; }
 .audit-preview .audit-primary { align-items:flex-start; }
-.audit-preview .audit-chips[hidden] { display:none; }
 .audit-preview-footer { display:flex; justify-content:center; padding-top:12px; }
 @media(max-width:450px) { .share-management-card .share-detail-actions { flex-wrap:wrap; } .share-management-card .share-detail-actions .btn:last-child { margin-left:0; } }
 
@@ -1725,6 +1724,15 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .audit-chips .audit-entry, .audit-chips .audit-login { color: color-mix(in srgb, var(--chip-accent) 60%, black); }
 :root[data-theme='dark'] .audit-chips .audit-entry, :root[data-theme='dark'] .audit-chips .audit-login { color: var(--chip-accent); }
 .audit-chips .audit-entry span, .audit-chips .audit-login span { color: inherit; }
+:root { --cv-premium: #d4820a; --cv-script: #a78bfa; }
+:root[data-theme='dark'] { --cv-premium: #f0c040; }
+/* Who and what carry an accent (agent, person, entry); everything else stays neutral. */
+.audit-chips .audit-agent { --chip-accent: var(--cv-script); }
+.audit-chips .audit-user { --chip-accent: var(--cv-premium); }
+.audit-chips .audit-entry:not([data-unavailable]) { --chip-accent: var(--cv-info); }
+.audit-chips :is(.audit-agent, .audit-user, .audit-entry):not([data-unavailable]) { color: color-mix(in srgb, var(--chip-accent) 60%, black); }
+:root[data-theme='dark'] .audit-chips :is(.audit-agent, .audit-user, .audit-entry):not([data-unavailable]) { color: var(--chip-accent); }
+.audit-chips :is(.audit-agent, .audit-user, .audit-entry) span { color: inherit; }
 .audit-reason-chip {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 7px; border: 1px solid var(--cv-border); border-radius: 6px;

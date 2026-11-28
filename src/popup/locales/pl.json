@@ -809,5 +809,16 @@
   "audit.reason.short": "Powód",
   "audit.reason.access": "Powód dostępu",
   "audit.reason.request": "Powód prośby",
-  "audit.chip.full": "Cały sejf"
+  "audit.chip.full": "Cały sejf",
+  "audit.event.agent-submission.submitted": "Zgłoszenie agenta wysłane",
+  "audit.event.agent-submission.approved": "Zgłoszenie agenta zatwierdzone",
+  "audit.event.agent-submission.denied": "Zgłoszenie agenta odrzucone",
+  "audit.event.agent-submission.used": "Zgłoszenie agenta użyte",
+  "audit.event.agent-submission.rewrapped": "Zgłoszenie agenta ponownie zaszyfrowane",
+  "audit.event.agent-submission.rewrap-source-served": "Źródło zgłoszenia agenta udostępnione",
+  "audit.event.agent-submission.restored": "Zgłoszenie agenta przywrócone",
+  "audit.event.agent-submission.purged": "Zgłoszenie agenta usunięte",
+  "audit.chip.entries": "Wpisy: {count}",
+  "audit.chip.exportAll": "Wszystkie zdarzenia",
+  "audit.chip.exportFiltered": "Z filtrami"
 }
