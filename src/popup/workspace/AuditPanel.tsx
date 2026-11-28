@@ -338,11 +338,7 @@ export function AuditPanel({
                 {item.reason ? (
                   <div id={`audit-reason-${item.id}`} className="audit-reason-reveal" data-open={expanded === item.id} aria-hidden={expanded !== item.id}>
                     <div>
-                      <div className="detail-fields audit-reason">
-                        <div className="detail-field">
-                          <span><small>{t(reasonLabel(item))}</small><span className="detail-field-value">{item.reason}</span></span>
-                        </div>
-                      </div>
+                      <p className="audit-reason"><span>{t(reasonLabel(item))}</span><span>{item.reason}</span></p>
                     </div>
                   </div>
                 ) : null}

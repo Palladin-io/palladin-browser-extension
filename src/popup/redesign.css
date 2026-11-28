@@ -1739,8 +1739,10 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .audit-reason-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.2s ease-out, opacity 0.2s ease-out; }
 .audit-reason-reveal[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
 .audit-reason-reveal > div { overflow: hidden; }
-.audit-event .audit-reason { margin-top: 8px; box-shadow: none; }
-.audit-reason .detail-field { min-height: 0; padding: 10px 12px; }
+/* Same labelled row as the web panel's audit reason and Inbox grant cards. */
+.audit-event .audit-reason { display: flex; gap: 12px; margin: 0; padding-top: 8px; font-size: 12px; line-height: 1.6; }
+.audit-reason > span:first-child { flex-shrink: 0; font-weight: 500; color: var(--cv-t3); }
+.audit-reason > span:last-child { min-width: 0; flex: 1; color: var(--cv-t2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .audit-event:has(.audit-reason-chip) { align-items: flex-start; }
 @media (prefers-reduced-motion: reduce) {
   .audit-reason-reveal, .audit-reason-chip .popup-icon:last-child { transition: none; }
