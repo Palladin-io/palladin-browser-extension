@@ -139,7 +139,12 @@ const eventTypes = [
 type AuditEventType = (typeof eventTypes)[number];
 const isKnownEvent = (type: string): type is AuditEventType => (eventTypes as readonly string[]).includes(type);
 const eventLabel = (type: AuditEventType): TranslationKey => `audit.event.${type}`;
-const eventSentence = (type: AuditEventType): TranslationKey => `audit.sentence.${type}`;
+const vaultWideEvents = ['grant.requested', 'grant.created', 'grant.approved', 'grant.denied', 'grant.revoked', 'grant.consumed', 'grant.expired'] as const;
+const isVaultWideEvent = (type: string): type is (typeof vaultWideEvents)[number] => (vaultWideEvents as readonly string[]).includes(type);
+function eventSentence(type: AuditEventType, item: AuditLogItem): TranslationKey {
+  const vaultWide = !item.entryId && (item.metadata.grantType?.toLowerCase() === 'full' || Boolean(item.vaultId));
+  return isVaultWideEvent(type) && vaultWide ? `audit.sentence.full.${type}` : `audit.sentence.${type}`;
+}
 
 interface SentenceSlots { actor: string; agent: string; entry: string; member: string; object: string }
 // Private-use sentinels stand in for names so the translated sentence can be split into text and bold names.
@@ -321,16 +326,13 @@ export function AuditPanel({
           const vaultName = entry?.vaultName ?? entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName;
           const method = methodKeys[item.metadata.method?.toLowerCase() ?? ''];
           const role = item.metadata.newRoles ?? item.metadata.role;
-          const fullGrant = item.metadata.grantType?.toLowerCase() === 'full';
           const unknownAgent = t('audit.unknownAgent');
           const slots: SentenceSlots = {
             agent: agentName ?? unknownAgent,
             actor: item.actorType === 'agent'
               ? (agentName ?? unknownAgent)
               : t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownUser'),
-            entry: entry?.name ?? (fullGrant && !item.entryId
-              ? (vaultName ? t('audit.sentence.wholeVault', { vault: vaultName }) : t('audit.sentence.wholeVaultUnnamed'))
-              : t('audit.unknownEntry')),
+            entry: entry?.name ?? (item.entryId ? shorten(item.entryId) : t('audit.unknownEntry')),
             member: item.metadata.memberName ?? t('audit.unknownUser'),
             object: (item.entryId ? entry?.name : undefined)
               ?? (item.vaultId ? vaultName : undefined)
@@ -359,7 +361,7 @@ export function AuditPanel({
               <div className="audit-event-content">
                 <div className="audit-primary"><p>
                   {isKnownEvent(item.eventType)
-                    ? <Sentence template={t(eventSentence(item.eventType), slotTokens)} slots={slots} />
+                    ? <Sentence template={t(eventSentence(item.eventType, item), slotTokens)} slots={slots} />
                     : t('audit.unknownEvent', { event: item.eventType })}
                 </p>
                 <RelativeTime value={item.createdAt} /></div>
