@@ -803,7 +803,7 @@
   "audit.event.agent-submission.purged": "Zgłoszenie usunięte trwale",
   "audit.sentence.agent-submission.purged": "Zgłoszenie agenta {agent} zostało trwale usunięte",
   "audit.event.auth.login-failed": "Nieudane logowanie",
-  "audit.sentence.auth.login-failed": "Nieudana próba logowania",
+  "audit.sentence.auth.login-failed": "Nieudana próba logowania na konto {object}",
   "audit.event.credential.accessed": "Odczytano dane",
   "audit.sentence.credential.accessed": "{agent} użył {entry}",
   "audit.event.credential.access-denied": "Odmówiono dostępu",
@@ -887,12 +887,12 @@
   "audit.details": "Szczegóły",
   "audit.detail.ip": "Adres IP",
   "audit.detail.host": "Host",
-  "zone.info": "Informacja",
   "audit.sentence.full.grant.requested": "{agent} poprosił o dostęp do całego sejfu {object}",
   "audit.sentence.full.grant.created": "{agent} otrzymał dostęp do całego sejfu {object}",
   "audit.sentence.full.grant.approved": "Prośba agenta {agent} o dostęp do całego sejfu {object} zatwierdzona",
   "audit.sentence.full.grant.denied": "Prośba agenta {agent} o dostęp do całego sejfu {object} odrzucona",
   "audit.sentence.full.grant.revoked": "Dostęp agenta {agent} do całego sejfu {object} odebrany",
   "audit.sentence.full.grant.consumed": "Dostęp agenta {agent} do całego sejfu {object} wykorzystany",
-  "audit.sentence.full.grant.expired": "Dostęp agenta {agent} do całego sejfu {object} wygasł"
+  "audit.sentence.full.grant.expired": "Dostęp agenta {agent} do całego sejfu {object} wygasł",
+  "audit.sentence.auth.login-failed.unknown": "Nieudana próba logowania"
 }

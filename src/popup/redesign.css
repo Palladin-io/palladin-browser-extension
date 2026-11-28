@@ -1727,12 +1727,13 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 :root { --cv-premium: #d4820a; --cv-script: #a78bfa; }
 :root[data-theme='dark'] { --cv-premium: #f0c040; }
 /* Who and what carry an accent (agent, person, entry); everything else stays neutral. */
+:root { --cv-script: #a78bfa; }
+/* Only the agent and the entry carry an accent; everything else stays neutral. */
 .audit-chips .audit-agent { --chip-accent: var(--cv-script); }
-.audit-chips .audit-user { --chip-accent: var(--cv-premium); }
 .audit-chips .audit-entry:not([data-unavailable]) { --chip-accent: var(--cv-info); }
-.audit-chips :is(.audit-agent, .audit-user, .audit-entry):not([data-unavailable]) { color: color-mix(in srgb, var(--chip-accent) 60%, black); }
-:root[data-theme='dark'] .audit-chips :is(.audit-agent, .audit-user, .audit-entry):not([data-unavailable]) { color: var(--chip-accent); }
-.audit-chips :is(.audit-agent, .audit-user, .audit-entry) span { color: inherit; }
+.audit-chips :is(.audit-agent, .audit-entry):not([data-unavailable]) { color: color-mix(in srgb, var(--chip-accent) 60%, black); }
+:root[data-theme='dark'] .audit-chips :is(.audit-agent, .audit-entry):not([data-unavailable]) { color: var(--chip-accent); }
+.audit-chips :is(.audit-agent, .audit-entry) span { color: inherit; }
 .audit-reason-chip {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 7px; border: 1px solid var(--cv-border); border-radius: 6px;
@@ -1749,16 +1750,17 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .audit-reason-reveal > div { overflow: hidden; }
 .audit-reason-reveal > div > :first-child { margin-top: 10px; }
 .audit-primary strong { font-weight: 600; color: var(--cv-t1); }
-.info-zone { padding: 14px; border: 1px solid var(--cv-info); border-radius: 12px; background: var(--cv-surface); }
-.info-zone h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: var(--cv-t1); }
-.info-zone-kind { color: var(--cv-info); }
-.info-zone-divider { color: var(--cv-t3); }
-.info-zone-body { margin-top: 10px; font-size: 12px; line-height: 1.6; }
-.audit-event .audit-reason { margin: 0; color: var(--cv-t2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.details-zone { padding: 14px; border: 1px solid var(--cv-border); border-radius: 12px; background: var(--cv-surface); }
+.details-zone h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: var(--cv-t1); }
+.details-zone-divider { color: var(--cv-t3); }
+.details-zone-title { color: var(--cv-t2); }
+.details-zone-body { margin-top: 10px; font-size: 12px; line-height: 1.6; }
+.audit-event .audit-reason { margin: 0; color: var(--cv-t1); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Same labelled row as the web panel's Inbox grant cards. */
+.details-zone-body > .audit-detail:first-child { padding-top: 0; }
 .audit-event .audit-detail { display: flex; gap: 12px; margin: 0; padding-top: 8px; font-size: 12px; line-height: 1.6; }
 .audit-detail > span:first-child { flex-shrink: 0; min-width: 72px; font-weight: 500; color: var(--cv-t3); }
-.audit-detail > span:last-child { min-width: 0; flex: 1; color: var(--cv-t2); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.audit-detail > span:last-child { min-width: 0; flex: 1; color: var(--cv-t1); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .audit-details-toggle {
   flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;

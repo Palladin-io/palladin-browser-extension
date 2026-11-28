@@ -15,7 +15,7 @@ import type { EntryMetadata } from '../../background/vault/entry-metadata';
 import { useI18n, type TranslationKey } from '../i18n';
 import { Button } from '../components/Button';
 import { PopupIcon, type PopupIconName } from '../components/PopupIcon';
-import { InfoZone } from '../components/InfoZone';
+import { DetailsZone } from '../components/DetailsZone';
 import type { WorkspaceClient } from './client';
 
 const tones: Record<string, string> = {
@@ -143,7 +143,9 @@ const vaultWideEvents = ['grant.requested', 'grant.created', 'grant.approved', '
 const isVaultWideEvent = (type: string): type is (typeof vaultWideEvents)[number] => (vaultWideEvents as readonly string[]).includes(type);
 function eventSentence(type: AuditEventType, item: AuditLogItem): TranslationKey {
   const vaultWide = !item.entryId && (item.metadata.grantType?.toLowerCase() === 'full' || Boolean(item.vaultId));
-  return isVaultWideEvent(type) && vaultWide ? `audit.sentence.full.${type}` : `audit.sentence.${type}`;
+  if (isVaultWideEvent(type) && vaultWide) return `audit.sentence.full.${type}`;
+  if (type === 'auth.login-failed' && !item.metadata.targetUserId) return 'audit.sentence.auth.login-failed.unknown';
+  return `audit.sentence.${type}`;
 }
 
 interface SentenceSlots { actor: string; agent: string; entry: string; member: string; object: string }
@@ -244,7 +246,7 @@ export function AuditPanel({
       const nextCursors = Object.fromEntries(pages.flatMap(result => result.page.nextCursor ? [[result.key, result.page.nextCursor]] : []));
 
       const [identities, agentIdentities] = await Promise.all([
-        client.members(page.items.flatMap((item) => (item.userId ? [item.userId] : []))),
+        client.members(page.items.flatMap((item) => [item.userId, item.metadata.targetUserId].filter((id): id is string => Boolean(id)))),
         client.agents(page.items.flatMap((item) => (item.agentId ? [item.agentId] : []))),
       ]);
       if (revision.current !== run) return;
@@ -323,6 +325,10 @@ export function AuditPanel({
           const userName = item.userId
             ? (members.find((member) => member.userId === item.userId)?.displayName ?? item.actorName ?? shorten(item.userId))
             : item.actorName;
+          const targetUserId = item.eventType === 'auth.login-failed' ? item.metadata.targetUserId : undefined;
+          const targetUserName = targetUserId
+            ? (members.find((member) => member.userId === targetUserId)?.displayName ?? shorten(targetUserId))
+            : undefined;
           const vaultName = entry?.vaultName ?? entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName;
           const method = methodKeys[item.metadata.method?.toLowerCase() ?? ''];
           const role = item.metadata.newRoles ?? item.metadata.role;
@@ -334,7 +340,7 @@ export function AuditPanel({
               : t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownUser'),
             entry: entry?.name ?? (item.entryId ? shorten(item.entryId) : t('audit.unknownEntry')),
             member: item.metadata.memberName ?? t('audit.unknownUser'),
-            object: (item.entryId ? entry?.name : undefined)
+            object: targetUserName ?? (item.entryId ? entry?.name : undefined)
               ?? (item.vaultId ? vaultName : undefined)
               ?? (item.eventType.startsWith('apikey.') ? item.metadata.keyName : undefined)
               ?? item.metadata.name
@@ -369,14 +375,15 @@ export function AuditPanel({
                   {item.actorType === 'agent' && agentName ? (
                     <Chip className="audit-agent" icon="agent" value={agentName} />
                   ) : item.actorType === 'user' && userName ? (
-                    <Chip className="audit-user" icon="user" value={userName} />
+                    <Chip icon="user" value={userName} />
                   ) : (
                     <span><PopupIcon name={item.actorType === 'externalRecipient' ? 'link' : item.actorType === 'system' ? 'settings' : 'user'} />{t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownActor')}</span>
                   )}
                   {item.actorType !== 'agent' && agentName ? <Chip className="audit-agent" icon="agent" value={agentName} /> : null}
                   {item.eventType.startsWith('org.member-') && item.metadata.memberName ? (
-                    <Chip className="audit-user" icon="user" value={item.metadata.memberName} />
+                    <Chip icon="user" value={item.metadata.memberName} />
                   ) : null}
+                  {targetUserName ? <Chip icon="user" value={targetUserName} /> : null}
                   {entry && !preview ? (
                     <Chip className="audit-entry" icon="key" value={entry.name} />
                   ) : item.entryId && !entry && !preview ? (
@@ -418,12 +425,12 @@ export function AuditPanel({
                 {hasDetails ? (
                   <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open}>
                     <div>
-                      {item.reason ? (
-                        <InfoZone title={t(reasonLabel(item))}><p className="audit-reason">{item.reason}</p></InfoZone>
-                      ) : null}
-                      {connection.map(([label, value]) => (
-                        <p key={label} className="audit-detail"><span>{t(label)}</span><span>{value}</span></p>
-                      ))}
+                      <DetailsZone title={item.reason ? t(reasonLabel(item)) : undefined}>
+                        {item.reason ? <p className="audit-reason">{item.reason}</p> : null}
+                        {connection.map(([label, value]) => (
+                          <p key={label} className="audit-detail"><span>{t(label)}</span><span>{value}</span></p>
+                        ))}
+                      </DetailsZone>
                     </div>
                   </div>
                 ) : null}

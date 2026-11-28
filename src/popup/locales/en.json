@@ -803,7 +803,7 @@
   "audit.event.agent-submission.purged": "Submission purged",
   "audit.sentence.agent-submission.purged": "A submission from {agent} was permanently deleted",
   "audit.event.auth.login-failed": "Login failed",
-  "audit.sentence.auth.login-failed": "Failed login attempt",
+  "audit.sentence.auth.login-failed": "Failed sign-in to {object}'s account",
   "audit.event.credential.accessed": "Credential accessed",
   "audit.sentence.credential.accessed": "{agent} used {entry}",
   "audit.event.credential.access-denied": "Access denied",
@@ -887,12 +887,12 @@
   "audit.details": "Details",
   "audit.detail.ip": "IP address",
   "audit.detail.host": "Host",
-  "zone.info": "Information",
   "audit.sentence.full.grant.requested": "{agent} requested access to the whole vault {object}",
   "audit.sentence.full.grant.created": "{agent} was granted access to the whole vault {object}",
   "audit.sentence.full.grant.approved": "{agent} request for the whole vault {object} approved",
   "audit.sentence.full.grant.denied": "{agent} request for the whole vault {object} denied",
   "audit.sentence.full.grant.revoked": "{agent} access to the whole vault {object} revoked",
   "audit.sentence.full.grant.consumed": "{agent} grant for the whole vault {object} consumed",
-  "audit.sentence.full.grant.expired": "{agent} access to the whole vault {object} expired"
+  "audit.sentence.full.grant.expired": "{agent} access to the whole vault {object} expired",
+  "audit.sentence.auth.login-failed.unknown": "Failed sign-in attempt"
 }
