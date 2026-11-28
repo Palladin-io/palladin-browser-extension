@@ -297,41 +297,53 @@ export function AuditPanel({
                     ? t(eventKeys[item.eventType]!)
                     : t('audit.unknownEvent', { event: item.eventType })}
                 </p>
-                <div className="audit-chips">
-                  {entry && !entryId ? (
-                    <span className="audit-entry audit-optional" title={entry.name}><PopupIcon name="key" /><span aria-hidden="true">{middleEllipsis(entry.name)}</span><span className="sr-only">{entry.name}</span></span>
-                  ) : item.entryId && !entry ? (
-                    <span className="audit-entry audit-optional"><PopupIcon name="key" />{t('share.unavailableEntry')} · {shorten(item.entryId)}</span>
+                <RelativeTime value={item.createdAt} /></div>
+                <div className="audit-chips" hidden={preview && !item.reason}>
+                  {entry && !preview ? (
+                    <span className="audit-entry" title={entry.name}><PopupIcon name="key" /><span aria-hidden="true">{middleEllipsis(entry.name)}</span><span className="sr-only">{entry.name}</span></span>
+                  ) : item.entryId && !entry && !preview ? (
+                    <span className="audit-entry"><PopupIcon name="key" />{t('share.unavailableEntry')} · {shorten(item.entryId)}</span>
                   ) : null}
-                  {entry?.username ? (
-                    <span className="audit-login audit-optional" title={entry.username}><PopupIcon name="user" /><span aria-hidden="true">{t(loginKey(entry, item), { login: middleEllipsis(entry.username) })}</span><span className="sr-only">{t(loginKey(entry, item), { login: entry.username })}</span></span>
+                  {entry?.username && !preview ? (
+                    <span className="audit-login" title={entry.username}><PopupIcon name="user" /><span aria-hidden="true">{t(loginKey(entry, item), { login: middleEllipsis(entry.username) })}</span><span className="sr-only">{t(loginKey(entry, item), { login: entry.username })}</span></span>
+                  ) : null}
+                  {item.vaultId && !preview ? (
+                    <span><PopupIcon name="vault" />
+                      {entry?.vaultName ??
+                        entries.find((entry) => entry.vaultId === item.vaultId)
+                          ?.vaultName ??
+                        shorten(item.vaultId)}
+                    </span>
                   ) : null}
                   {item.metadata.grantType?.toLowerCase() === 'full' ? (
-                    <span className="audit-compact" title={t('audit.chip.full')}><PopupIcon name="vault" /><small>{t('audit.chip.full')}</small></span>
+                    <span><PopupIcon name="vaults" />{t('audit.chip.full')}</span>
                   ) : null}
                   {methodKeys[item.metadata.method?.toLowerCase() ?? ''] ? (
-                    <span className="audit-compact" title={t(methodKeys[item.metadata.method!.toLowerCase()]!.label)}><PopupIcon name={methodKeys[item.metadata.method!.toLowerCase()]!.icon} /><small>{t(methodKeys[item.metadata.method!.toLowerCase()]!.label)}</small></span>
+                    <span className="audit-method" data-method={item.metadata.method!.toLowerCase()}><PopupIcon name={methodKeys[item.metadata.method!.toLowerCase()]!.icon} />{t(methodKeys[item.metadata.method!.toLowerCase()]!.label)}</span>
                   ) : null}
                   {item.reason ? (
                     <button
                       type="button"
                       className="audit-reason-chip"
                       aria-expanded={expanded === item.id}
-                      aria-label={t(reasonLabel(item))}
+                      aria-controls={`audit-reason-${item.id}`}
                       onClick={() => setExpanded(current => current === item.id ? null : item.id)}
                     >
                       <PopupIcon name="reason" />
-                      <small className="audit-reason-teaser">{item.reason}</small>
-                      <small className="audit-reason-word">{t('audit.reason.short')}</small>
+                      {t('audit.reason.short')}
+                      <PopupIcon name="expand" />
                     </button>
                   ) : null}
                 </div>
-                <RelativeTime value={item.createdAt} /></div>
-                {item.reason && expanded === item.id ? (
-                  <section className="grant-purpose audit-reason">
-                    <h4>{t(reasonLabel(item))}</h4>
-                    <p>{item.reason}</p>
-                  </section>
+                {item.reason ? (
+                  <div id={`audit-reason-${item.id}`} className="audit-reason-reveal" data-open={expanded === item.id} aria-hidden={expanded !== item.id}>
+                    <div>
+                      <section className="grant-purpose audit-reason">
+                        <h4>{t(reasonLabel(item))}</h4>
+                        <p>{item.reason}</p>
+                      </section>
+                    </div>
+                  </div>
                 ) : null}
               </div>
             </article>
