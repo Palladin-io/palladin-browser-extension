@@ -1721,9 +1721,10 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .audit-reason-teaser { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .audit-reason-word { display: none; }
 .audit-event .audit-reason { margin: 10px 0 0; padding: 10px 12px; }
-@container (max-width: 639.98px) {
+@container (max-width: 899.98px) {
   .audit-reason-teaser { display: none; }
   .audit-reason-word { display: inline; }
+  .audit-login { display: none !important; }
 }
 @container (max-width: 459.98px) {
   .audit-reason-word, .audit-compact small { display: none; }
