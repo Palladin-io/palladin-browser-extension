@@ -1703,30 +1703,6 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .entry-icon-grid .entry-icon { border: 0; }
 .entry-icon-grid button { border-width: 1.5px; border-radius: 9px; }
 .entry-icon-grid button[aria-pressed=true] { border-color: var(--cv-border); background: transparent; outline: 2px solid var(--cv-t1); outline-offset: 2px; }
-/* One-line audit row: chips share the sentence line; detail adapts to the list width. */
-.audit-list { container-type: inline-size; }
-.audit-event .audit-primary { align-items: center; flex-wrap: nowrap; gap: 8px; }
-.audit-event .audit-primary p { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.audit-primary .audit-chips { display: flex; flex-shrink: 0; flex-wrap: nowrap; margin: 0; }
-.audit-chips small { font: inherit; }
-/* Audit context chips stay neutral; access chips carry the web panel's semantic accent. */
-:root { --cv-premium: #d4820a; --cv-script: #a78bfa; }
-:root[data-theme='dark'] { --cv-premium: #f0c040; }
-.audit-chips .audit-method[data-method='get'] { --method-color: var(--cv-premium); }
-.audit-chips .audit-method[data-method='exec'] { --method-color: var(--cv-script); }
-.audit-chips .audit-method[data-method='inject'] { --method-color: var(--cv-info); }
-.audit-chips .audit-method { color: color-mix(in srgb, var(--method-color) 60%, black); }
-:root[data-theme='dark'] .audit-chips .audit-method { color: var(--method-color); }
-:root { --cv-script: #a78bfa; }
-/* Who and what carry an accent; how (method, scope, vault) stays neutral. */
-.audit-chips .audit-entry { --chip-accent: var(--cv-info); }
-.audit-chips .audit-login { --chip-accent: var(--cv-script); }
-.audit-chips .audit-entry, .audit-chips .audit-login { color: color-mix(in srgb, var(--chip-accent) 60%, black); }
-:root[data-theme='dark'] .audit-chips .audit-entry, :root[data-theme='dark'] .audit-chips .audit-login { color: var(--chip-accent); }
-.audit-chips .audit-entry span, .audit-chips .audit-login span { color: inherit; }
-:root { --cv-premium: #d4820a; --cv-script: #a78bfa; }
-:root[data-theme='dark'] { --cv-premium: #f0c040; }
-/* Who and what carry an accent (agent, person, entry); everything else stays neutral. */
 :root { --cv-script: #a78bfa; }
 /* Only the agent and the entry carry an accent; everything else stays neutral. */
 .audit-chips .audit-agent { --chip-accent: var(--cv-script); }
