@@ -102,8 +102,7 @@ type InlineKey =
   | "inline.submitNotFoundDetail"
   | "inline.blocked"
   | "inline.blockedDetail"
-  | "inline.close"
-  | "inline.related";
+  | "inline.close";
 
 export function startInlineAutofill(
   doc: Document,
@@ -633,7 +632,7 @@ class InlineAutofillController {
         const option = this.doc.createElement('button'); option.type = 'button'; option.className = 'option';
         const text = this.doc.createElement('span'); text.className = 'entry-text';
         const name = this.doc.createElement('strong'); name.textContent = entry.name; text.append(name);
-        const detail = this.doc.createElement('span'); detail.className = 'entry-name'; detail.textContent = suggestionDetail(entry, this.locale); text.append(detail);
+        const detail = this.doc.createElement('span'); detail.className = 'entry-name'; detail.textContent = suggestionDetail(entry); text.append(detail);
         const icon = this.doc.createElement('span'); icon.className = 'entry-icon'; icon.setAttribute('aria-hidden', 'true'); icon.append(createCredentialIcon(this.doc));
         option.append(icon, text);
         option.addEventListener('click', () => {
@@ -1146,7 +1145,7 @@ class InlineWidget {
       text.append(primary);
       const detail = this.options.doc.createElement("span");
       detail.className = "entry-name";
-      detail.textContent = suggestionDetail(entry, this.options.locale());
+      detail.textContent = suggestionDetail(entry);
       text.append(detail);
       const icon = this.options.doc.createElement("span");
       icon.className = "entry-icon";
@@ -1372,11 +1371,11 @@ function message(locale: UiLocale, key: InlineKey): string {
   return catalog[key];
 }
 
-/** One line under the entry name: vault first, then the account. */
-export function suggestionDetail(entry: InlineAutofillSuggestion, locale: UiLocale): string {
+/** The account leads so truncation never hides what distinguishes the choice. */
+export function suggestionDetail(entry: InlineAutofillSuggestion): string {
   const account = entry.username && entry.username !== entry.name ? entry.username : "";
-  return [entry.match === "related" ? `${message(locale, "inline.related")}: ${entry.urlDomain}` : "", entry.vaultName, account]
-    .filter(Boolean).join(" · ");
+  const relatedHost = entry.match === "related" && entry.urlDomain !== entry.name ? entry.urlDomain : "";
+  return [account, entry.vaultName, relatedHost].filter(Boolean).join(" · ");
 }
 
 function resolvedTheme(preference: ThemePreference, view: Window | null): "light" | "dark" {
