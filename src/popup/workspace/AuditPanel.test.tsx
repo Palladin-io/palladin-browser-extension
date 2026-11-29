@@ -245,3 +245,9 @@ it('asks the member directory for membership targets so it can repair a stale ca
   render(<I18nProvider locale="en"><AuditPanel client={client} entries={[]} /></I18nProvider>);
   await waitFor(() => expect(members).toHaveBeenCalledWith(expect.arrayContaining(['user', 'member'])));
 });
+
+it('names an unavailable Entry by its shortened ID, never by its Vault', async () => {
+  const { container } = renderRows([{ id: 'd', eventType: 'entry.deleted', actorType: 'system', vaultId: 'vault', entryId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', metadata: {}, createdAt: '2026-11-20T10:00:00Z' }]);
+  await waitFor(() => expect(container.querySelector('.audit-primary p')?.textContent).toMatch(/aaaa.*eeee/));
+  expect(container.querySelector('.audit-primary p')?.textContent).not.toContain('Personal');
+});

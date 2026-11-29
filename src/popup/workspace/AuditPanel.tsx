@@ -371,7 +371,7 @@ export function AuditPanel({
               : t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownUser'),
             entry: entry?.name ?? (item.entryId ? shorten(item.entryId) : t('audit.unknownEntry')),
             member: memberName ?? t('audit.unknownUser'),
-            object: targetUserName ?? (item.entryId ? entry?.name : undefined)
+            object: targetUserName ?? (item.entryId ? (entry?.name ?? shorten(item.entryId)) : undefined)
               ?? (item.vaultId ? vaultName : undefined)
               ?? (item.eventType.startsWith('apikey.') ? item.metadata.keyName : undefined)
               ?? item.metadata.name
