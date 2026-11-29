@@ -242,6 +242,8 @@ try {
     await popup.click('More')
     await popup.click('Username', 'combobox')
     await popup.click(new RegExp(`\\(${initialChoice}\\)$`), 'option')
+    // Choosing a login rebuilds the review; opening the Vault list before that finishes would lose the menu.
+    await wait(async () => await popup.hasButton('Save login') && !await popup.buttonDisabled('Save login'), 'identity choice settled')
     await popup.click('Save to Vault', 'combobox')
     await popup.click(/Team/, 'option')
     assert.equal(api.writes.length, count, 'Identity and Vault selection are not saves')
