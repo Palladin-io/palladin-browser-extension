@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { VaultClientError } from '../vault/transport';
 import { encryptedReasonEnvelopeSchema } from '../vault/protocol2/entry-envelope-schema';
 import { buildVaultScriptPackage } from '../vault/protocol2/script-package';
@@ -24,7 +25,9 @@ import type {
   WorkspaceReply,
 } from '../../shared/workspace/commands';
 import type {
+  AuditLogItem,
   OrgGrant,
+  Page,
   CreateEntryShareInput,
   ShareCreationChallenge,
 } from '../../shared/workspace/contracts';
@@ -39,6 +42,28 @@ import type { EntrySignInView } from '../../shared/workspace/commands';
 function signInView(secret: currentVaultPlaintext.MemberSecretV1): EntrySignInView {
   if (secret.entryType !== 'credential') return { status: 'unsupported' };
   return { status: 'methods', methods: readSignInMethods(secret).map(method => ({ id: method.id, provider: method.binding.provider, account: method.binding.account, agentVisible: method.agentVisible })) };
+}
+
+interface OpenedGrantReason {
+  grant: OrgGrant;
+  reason: string | null;
+}
+
+const AUDIT_REASON_EVENTS = new Set(['credential.accessed', 'grant.requested', 'grant.approved', 'grant.denied']);
+const uuid = z.string().uuid();
+
+function auditReasonKey(item: AuditLogItem): string | null {
+  const grantId = item.metadata.grantId;
+  if (!AUDIT_REASON_EVENTS.has(item.eventType) || !uuid.safeParse(grantId).success || !uuid.safeParse(item.vaultId).success)
+    return null;
+  return `${item.vaultId}/${grantId}`;
+}
+
+// The audit row and the grant record are independent server records; a reason is shown only on rows naming the same agent and scope.
+function auditRowMatchesGrant(item: AuditLogItem, grant: OrgGrant): boolean {
+  if (!item.agentId || item.agentId !== grant.agentId) return false;
+  if (grant.type === 'full') return true;
+  return Boolean(item.entryId) && item.entryId === (grant.entryId ?? grant.scriptEntryId);
 }
 
 interface PendingShare {
@@ -234,18 +259,52 @@ export class EntryActions {
     command: Extract<WorkspaceCommand, { type: 'workspace/grant-reason' }>,
     operation: WorkspaceOperation,
   ): Promise<WorkspaceReply> {
-    const grant = await operation.request(`/api/vaults/${command.vaultId}/grants/${command.grantId}`, 'GET') as OrgGrant;
-    if (grant.id !== command.grantId || grant.vaultId !== command.vaultId) throw new WorkspaceError('invalid');
-    if (!grant.encryptedReason) return { ok: true, data: { reason: null } };
+    const { reason } = await this.openGrantReason(command.vaultId, command.grantId, operation);
+    return { ok: true, data: { reason } };
+  }
+
+  /** Adds decrypted request reasons to an audit page; a row whose grant cannot be opened or matched gets none. */
+  async attachAuditReasons(page: Page<AuditLogItem>, operation: WorkspaceOperation): Promise<Page<AuditLogItem>> {
+    const grants = new Map<string, Promise<OpenedGrantReason | null>>();
+    const vaults = new Map<string, ReturnType<Protocol2VaultClient['getVault']>>();
+    for (const item of page.items) {
+      const key = auditReasonKey(item);
+      if (key && !grants.has(key))
+        grants.set(key, this.openGrantReason(item.vaultId!, item.metadata.grantId!, operation, vaults).catch(() => null));
+    }
+    // Only a reason verified here reaches the popup; a server-supplied `reason` field is never shown.
+    const items = await Promise.all(page.items.map(async item => {
+      const key = auditReasonKey(item);
+      const opened = key ? await grants.get(key) : null;
+      return { ...item, reason: opened?.reason && auditRowMatchesGrant(item, opened.grant) ? opened.reason : null };
+    }));
+    operation.assertCurrent();
+    return { ...page, items };
+  }
+
+  private async openGrantReason(
+    vaultId: string,
+    grantId: string,
+    operation: WorkspaceOperation,
+    vaults = new Map<string, ReturnType<Protocol2VaultClient['getVault']>>(),
+  ): Promise<OpenedGrantReason> {
+    const grant = await operation.request(`/api/vaults/${vaultId}/grants/${grantId}`, 'GET') as OrgGrant;
+    if (grant.id !== grantId || grant.vaultId !== vaultId) throw new WorkspaceError('invalid');
+    if (!grant.encryptedReason) return { grant, reason: null };
     const envelope = encryptedReasonEnvelopeSchema.safeParse(grant.encryptedReason);
     if (!envelope.success || !grant.agentId || !grant.agentSigningPublicKey || !grant.agentSigningKeyVersion || !grant.agentSigningKeyFingerprint) throw new WorkspaceError('reason-contract');
     const privateKey = this.deps.session.getPrivateKey();
     const userId = await this.deps.session.getUserId();
     operation.assertCurrent();
     if (!privateKey || !userId) throw new WorkspaceError('locked');
-    const vault = await this.withAuth(operation, token => this.deps.client.getVault(token, command.vaultId, operation.signal));
+    let pendingVault = vaults.get(vaultId);
+    if (!pendingVault) {
+      pendingVault = this.withAuth(operation, token => this.deps.client.getVault(token, vaultId, operation.signal));
+      vaults.set(vaultId, pendingVault);
+    }
+    const vault = await pendingVault;
     operation.assertCurrent();
-    if (vault.id !== command.vaultId) throw new WorkspaceError('invalid');
+    if (vault.id !== vaultId) throw new WorkspaceError('invalid');
     const opened = await this.deps.keyEpochFloor.observe(userId, vault, () => openVaultProjection(vault, privateKey, userId))
       .catch(() => { throw new WorkspaceError('reason-key'); });
     try {
@@ -257,13 +316,13 @@ export class EntryActions {
         keyFingerprint: grant.agentSigningKeyFingerprint,
       }, {
         organizationId: vault.organizationId,
-        vaultId: command.vaultId,
-        grantId: command.grantId,
+        vaultId,
+        grantId,
         agentId: grant.agentId,
         ...(grant.entryId ?? grant.scriptEntryId ? { entryId: (grant.entryId ?? grant.scriptEntryId)! } : {}),
       }).catch(() => { throw new WorkspaceError('reason-proof'); });
       operation.assertCurrent();
-      return { ok: true, data: { reason } };
+      return { grant, reason };
     } finally { wipe(opened.vaultKey); }
   }
 

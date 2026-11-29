@@ -107,6 +107,25 @@ describe('workspace command boundary', () => {
     }
   });
 
+  it('passes only audit pages through the worker reason enrichment', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ items: [{ id: 'audit-1' }], nextCursor: null }));
+    const attachAuditReasons = vi.fn(async (page: { items: object[]; nextCursor: string | null }) => ({
+      ...page, items: page.items.map(item => ({ ...item, reason: 'Synthetic purpose' })),
+    }));
+    const keys = {};
+    const service = new WorkspaceService({
+      session: { getKeys: () => keys, getAccessToken: async () => 'test-token', refreshAccessToken: async () => null },
+      apiUrl: () => 'https://example.test',
+      fetch,
+      actions: { handle: async () => null, attachAuditReasons, clear: () => undefined } as never,
+    });
+    expect(await service.handle({ type: 'workspace/audit' })).toEqual({
+      ok: true, data: { items: [{ id: 'audit-1', reason: 'Synthetic purpose' }], nextCursor: null },
+    });
+    await service.handle({ type: 'workspace/grants' });
+    expect(attachAuditReasons).toHaveBeenCalledTimes(1);
+  });
+
   it('declares JSON when sending a mutation payload', async () => {
     const { service, fetch } = setup();
     await service.handle({ type: 'workspace/deny', vaultId, grantId });

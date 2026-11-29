@@ -9,7 +9,7 @@ import { VaultClientError } from '../vault/transport';
 import { VaultKeyEpochFloor } from '../vault/protocol2/key-epoch-floor';
 import type { Protocol2VaultClient } from '../vault/protocol2/client';
 import { WorkspaceError, type WorkspaceOperation } from './service';
-import type { CreateEntryShareInput } from '../../shared/workspace/contracts';
+import type { AuditLogItem, CreateEntryShareInput } from '../../shared/workspace/contracts';
 
 const cryptoMocks = vi.hoisted(() => ({
   openVaultProjection: vi.fn(),
@@ -317,6 +317,66 @@ describe('encrypted workspace operations', () => {
     ).rejects.toMatchObject({ code: 'conflict' });
     expect(cryptoMocks.buildCanonicalGrantEnvelope).not.toHaveBeenCalled();
     expect(request.mock.calls.some((call) => call[1] === 'PUT')).toBe(false);
+  });
+
+  describe('audit reasons', () => {
+    const row = (overrides: Partial<AuditLogItem> = {}): AuditLogItem => ({
+      id: 'audit-1',
+      eventType: 'grant.requested',
+      actorType: 'agent',
+      createdAt: '2026-01-01T00:00:00Z',
+      metadata: { grantId },
+      vaultId,
+      entryId,
+      agentId,
+      ...overrides,
+    });
+
+    it('attaches the decrypted reason once per grant to matching rows', async () => {
+      const { actions, operation, request, client } = setup();
+      mockGrantRequests(request);
+      const page = await actions.attachAuditReasons({
+        items: [row(), row({ id: 'audit-2', eventType: 'credential.accessed' })],
+        nextCursor: null,
+      }, operation);
+      expect(page.items.map(item => item.reason)).toEqual(['Synthetic approved purpose', 'Synthetic approved purpose']);
+      expect(request.mock.calls.filter(([path]) => path.endsWith(`/grants/${grantId}`))).toHaveLength(1);
+      expect(client.getVault).toHaveBeenCalledTimes(1);
+      expect(cryptoMocks.openEncryptedReason.mock.calls[0]?.[4]).toEqual({ organizationId, vaultId, entryId, grantId, agentId });
+    });
+
+    it('keeps no reason on rows whose agent or entry differs from the grant record', async () => {
+      const { actions, operation, request } = setup();
+      mockGrantRequests(request);
+      const page = await actions.attachAuditReasons({
+        items: [
+          row({ agentId: '88888888-8888-4888-8888-888888888888' }),
+          row({ id: 'audit-2', entryId: '99999999-9999-4999-8999-999999999999' }),
+          row({ id: 'audit-3', agentId: null }),
+        ],
+        nextCursor: null,
+      }, operation);
+      expect(page.items.map(item => item.reason)).toEqual([null, null, null]);
+    });
+
+    it('skips other events and malformed grant ids without requests and drops server-supplied reasons', async () => {
+      const { actions, operation, request } = setup();
+      mockGrantRequests(request);
+      const page = await actions.attachAuditReasons({
+        items: [row({ eventType: 'grant.revoked', reason: 'Injected text' }), row({ id: 'audit-2', metadata: { grantId: '../x' } })],
+        nextCursor: null,
+      }, operation);
+      expect(request).not.toHaveBeenCalled();
+      expect(page.items.map(item => item.reason)).toEqual([null, null]);
+    });
+
+    it('keeps the page and shows no reason when the reason proof fails', async () => {
+      const { actions, operation, request } = setup();
+      mockGrantRequests(request);
+      cryptoMocks.openEncryptedReason.mockRejectedValueOnce(new Error('Invalid signature'));
+      const page = await actions.attachAuditReasons({ items: [row()], nextCursor: null }, operation);
+      expect(page.items).toEqual([{ ...row(), reason: null }]);
+    });
   });
 
   it('binds reason reads and approval to authenticated scope, reviewed revision, fields, methods and policy', async () => {
