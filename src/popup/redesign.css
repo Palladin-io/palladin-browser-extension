@@ -1705,11 +1705,6 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .entry-icon-grid button[aria-pressed=true] { border-color: var(--cv-border); background: transparent; outline: 2px solid var(--cv-t1); outline-offset: 2px; }
 :root { --cv-script: #a78bfa; }
 /* Only the agent and the entry carry an accent; everything else stays neutral. */
-.audit-chips .audit-agent { --chip-accent: var(--cv-script); }
-.audit-chips .audit-entry:not([data-unavailable]) { --chip-accent: var(--cv-info); }
-.audit-chips :is(.audit-agent, .audit-entry):not([data-unavailable]) { color: color-mix(in srgb, var(--chip-accent) 60%, black); }
-:root[data-theme='dark'] .audit-chips :is(.audit-agent, .audit-entry):not([data-unavailable]) { color: var(--chip-accent); }
-.audit-chips :is(.audit-agent, .audit-entry) span { color: inherit; }
 .audit-reason-chip {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 7px; border: 1px solid var(--cv-border); border-radius: 6px;
@@ -1784,3 +1779,5 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .details-zone-grid > div > button:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: -2px; }
 .details-zone-grid > div > button > .details-zone-value { flex: 1; min-width: 0; }
 .details-zone-grid > div > button > .popup-icon { width: 14px; height: 14px; color: var(--cv-t3); }
+/* Chip text stays neutral; identity chips (agent, entry, vault) separate their coloured icon with a hairline. */
+.audit-chips span > span.chip-identity-divider[aria-hidden] { display: inline-block; width: 1px; height: 10px; padding: 0; border: 0; border-radius: 0; background: var(--cv-border); }
