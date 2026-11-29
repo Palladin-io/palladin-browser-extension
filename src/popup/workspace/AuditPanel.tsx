@@ -178,11 +178,11 @@ const reasonLabel = (item: AuditLogItem): TranslationKey =>
   item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request';
 
 /** Keeps both ends of a long name visible; the title and screen-reader text carry the full value. */
-function Chip({ className, icon, leading, identity = false, value }: { className?: string; icon: PopupIconName; leading?: React.ReactNode; identity?: boolean; value: string }): React.JSX.Element {
+function Chip({ className, icon, leading, value }: { className?: string; icon: PopupIconName; leading?: React.ReactNode; value: string }): React.JSX.Element {
   return (
     <span className={className} title={value}>
       {leading ?? <PopupIcon name={icon} />}
-      {identity ? <span className="chip-identity-divider" aria-hidden="true" /> : null}
+      <span className="chip-divider" aria-hidden="true" />
       <span aria-hidden="true">{middleEllipsis(value)}</span>
       <span className="sr-only">{value}</span>
     </span>
@@ -447,7 +447,7 @@ export function AuditPanel({
                       aria-controls={detailsId}
                       onClick={toggle}
                     >
-                      <PopupIcon name="reason" />
+                      <PopupIcon name="reason" /><span className="chip-divider" aria-hidden="true" />
                       {t('audit.reason.short')}
                       <PopupIcon name="expand" />
                     </button>
@@ -456,7 +456,6 @@ export function AuditPanel({
                   {agentName ? (
                     <Chip
                       className="audit-agent"
-                      identity
                       icon="agent"
                       value={agentName}
                       leading={agentIdentity ? <AgentIcon agentId={agentIdentity.agentId} name={agentIdentity.name} iconKey={agentIdentity.iconKey} iconColor={agentIdentity.iconColor} /> : undefined}
@@ -466,7 +465,7 @@ export function AuditPanel({
                   {item.actorType === 'agent' && agentName ? null : item.actorType === 'user' && userName ? (
                     <Chip icon="user" value={userName} />
                   ) : (
-                    <span><PopupIcon name={item.actorType === 'externalRecipient' ? 'link' : item.actorType === 'system' ? 'settings' : 'user'} />{t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownActor')}</span>
+                    <span><PopupIcon name={item.actorType === 'externalRecipient' ? 'link' : item.actorType === 'system' ? 'settings' : 'user'} /><span className="chip-divider" aria-hidden="true" />{t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownActor')}</span>
                   )}
                   {item.eventType.startsWith('org.member-') && item.metadata.memberName ? (
                     <Chip icon="user" value={item.metadata.memberName} />
@@ -474,32 +473,31 @@ export function AuditPanel({
                   {entry && !preview ? (
                     <Chip
                       className="audit-entry"
-                      identity
                       icon="key"
                       value={entry.name}
                       leading={<EntryIcon name={entry.name} type={entry.type} {...(entry.icon ? { icon: entry.icon } : {})} {...(entry.color ? { color: entry.color } : {})} />}
                     />
                   ) : item.entryId && !entry && !preview ? (
-                    <span className="audit-entry" data-unavailable="true"><PopupIcon name="key" /><span className="chip-identity-divider" aria-hidden="true" />{t('share.unavailableEntry')} · {shorten(item.entryId)}</span>
+                    <span className="audit-entry" data-unavailable="true"><PopupIcon name="key" /><span className="chip-divider" aria-hidden="true" />{t('share.unavailableEntry')} · {shorten(item.entryId)}</span>
                   ) : null}
                   {entry?.username && !preview ? (
-                    <span className="audit-login" title={entry.username}><PopupIcon name="at" /><span aria-hidden="true">{t(loginKey(entry, item), { login: middleEllipsis(entry.username) })}</span><span className="sr-only">{t(loginKey(entry, item), { login: entry.username })}</span></span>
+                    <span className="audit-login" title={entry.username}><PopupIcon name="at" /><span className="chip-divider" aria-hidden="true" /><span aria-hidden="true">{t(loginKey(entry, item), { login: middleEllipsis(entry.username) })}</span><span className="sr-only">{t(loginKey(entry, item), { login: entry.username })}</span></span>
                   ) : null}
-                  {vaultName && !preview ? <span><PopupIcon name="vault" /><span className="chip-identity-divider" aria-hidden="true" />{vaultName}</span> : null}
+                  {vaultName && !preview ? <span><PopupIcon name="vault" /><span className="chip-divider" aria-hidden="true" />{vaultName}</span> : null}
                   {item.metadata.grantType?.toLowerCase() === 'full' ? (
-                    <span><PopupIcon name="vaults" />{t('audit.chip.full')}</span>
+                    <span><PopupIcon name="vaults" /><span className="chip-divider" aria-hidden="true" />{t('audit.chip.full')}</span>
                   ) : null}
-                  {method ? <span><PopupIcon name={method.icon} />{t(method.label)}</span> : null}
+                  {method ? <span><PopupIcon name={method.icon} /><span className="chip-divider" aria-hidden="true" />{t(method.label)}</span> : null}
                   {item.eventType.startsWith('apikey.') && item.metadata.keyName ? (
                     <Chip icon="apikey" value={item.metadata.keyName} />
                   ) : null}
                   {role && (item.eventType.startsWith('org.member-') || item.eventType.startsWith('org.invitation-')) ? (
-                    <span><PopupIcon name="role" />{role}</span>
+                    <span><PopupIcon name="role" /><span className="chip-divider" aria-hidden="true" />{role}</span>
                   ) : null}
                   {item.eventType === 'vault.exported' && item.metadata.entryCount ? (
-                    <span><PopupIcon name="download" />{t('audit.chip.entries', { count: item.metadata.entryCount })}</span>
+                    <span><PopupIcon name="download" /><span className="chip-divider" aria-hidden="true" />{t('audit.chip.entries', { count: item.metadata.entryCount })}</span>
                   ) : item.eventType === 'audit.export.requested' ? (
-                    <span><PopupIcon name="download" />{t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull')}</span>
+                    <span><PopupIcon name="download" /><span className="chip-divider" aria-hidden="true" />{t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull')}</span>
                   ) : null}
                 </ChipOverflowRow>
                 <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open}>
