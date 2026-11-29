@@ -254,7 +254,7 @@ export function AuditPanel({
       const nextCursors = Object.fromEntries(pages.flatMap(result => result.page.nextCursor ? [[result.key, result.page.nextCursor]] : []));
 
       const [identities, agentIdentities] = await Promise.all([
-        client.members(page.items.flatMap((item) => [item.userId, item.metadata.targetUserId].filter((id): id is string => Boolean(id)))),
+        client.members(page.items.flatMap((item) => [item.userId, item.metadata.targetUserId, item.metadata.memberId].filter((id): id is string => Boolean(id)))),
         client.agents(page.items.flatMap((item) => (item.agentId ? [item.agentId] : []))),
       ]);
       if (revision.current !== run) return;
@@ -293,7 +293,7 @@ export function AuditPanel({
   const memberNameOf = (id: string | null | undefined) => (id ? members.find((member) => member.userId === id)?.displayName : undefined);
   const needle = query.trim().toLocaleLowerCase();
   // Matches what the row shows: agent, resource (Entry or Vault) and author; all resolved locally.
-  const matchesQuery = (item: AuditLogItem) => !needle || [
+  const searchTexts = (item: AuditLogItem) => [
     agentNameOf(item.agentId) ?? item.agentName ?? item.metadata.agentName,
     memberNameOf(item.userId) ?? item.actorName,
     memberNameOf(item.metadata.targetUserId),
@@ -301,7 +301,10 @@ export function AuditPanel({
     entries.find((entry) => entry.id === item.entryId)?.name,
     entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName,
     item.metadata.keyName,
-  ].some((value) => value?.toLocaleLowerCase().includes(needle));
+  ];
+  const matchesText = (item: AuditLogItem, text: string) =>
+    searchTexts(item).some((value) => value?.toLocaleLowerCase().includes(text));
+  const matchesQuery = (item: AuditLogItem) => !needle || matchesText(item, needle);
   const visibleItems = (target ? items.filter(item => matchesAuditTarget(item, target)) : items).filter(matchesQuery);
   return (
     <section
@@ -356,7 +359,8 @@ export function AuditPanel({
           const memberName = memberId
             ? (members.find((member) => member.userId === memberId)?.displayName ?? shorten(memberId))
             : undefined;
-          const vaultName = entry?.vaultName ?? entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName;
+          const vaultName = entry?.vaultName ?? entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName
+            ?? (item.vaultId ? shorten(item.vaultId) : undefined);
           const method = methodKeys[item.metadata.method?.toLowerCase() ?? ''];
           const role = item.metadata.newRoles ?? item.metadata.role;
           const unknownAgent = t('audit.unknownAgent');
@@ -384,7 +388,7 @@ export function AuditPanel({
               : undefined;
           // Every property of the row, in the same order as the mobile details sheet.
           const fields: DetailField[] = [
-            { label: t('audit.detail.who'), value: slots.actor, open: () => setQuery(slots.actor) },
+            { label: t('audit.detail.who'), value: slots.actor, ...searchLink(slots.actor) },
             {
               label: t('audit.detail.event'),
               value: isKnownEvent(item.eventType) ? t(eventLabel(item.eventType)) : item.eventType,
@@ -418,9 +422,13 @@ export function AuditPanel({
           function linkFor(label: TranslationKey, value: string): Pick<DetailField, 'open'> {
             if (label === 'audit.detail.entry') return entry && onOpenEntry ? { open: () => onOpenEntry(entry) } : {};
             if (label === 'audit.detail.agent' || label === 'audit.detail.vault' || label === 'audit.detail.account' || label === 'audit.detail.member') {
-              return { open: () => setQuery(value) };
+              return searchLink(value);
             }
             return {};
+          }
+          // A name links to a search only when that search keeps this row, so ID fallbacks and "System" stay plain.
+          function searchLink(value: string): Pick<DetailField, 'open'> {
+            return matchesText(item, value.toLocaleLowerCase()) ? { open: () => setQuery(value) } : {};
           }
           const open = expanded === item.id;
           const detailsId = `audit-details-${item.id}`;

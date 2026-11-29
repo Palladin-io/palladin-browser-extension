@@ -223,3 +223,25 @@ it('keeps collapsed details out of keyboard navigation until the row is expanded
   fireEvent.click(reason);
   expect(reveal.hasAttribute('inert')).toBe(false);
 });
+
+it('keeps an unresolved vault distinguishable by its shortened ID', async () => {
+  const { container } = renderRows([{ id: 'v', eventType: 'vault.updated', actorType: 'system', vaultId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', entryId: null, metadata: {}, createdAt: '2026-11-20T10:00:00Z' }]);
+  await waitFor(() => expect(chipTexts(container).some((text) => text?.includes('aaaa') && text.includes('eeee'))).toBe(true));
+});
+
+it('links Who to a search only when that search keeps the row', async () => {
+  const { container } = renderRows([accessRow({ actorType: 'system', agentId: null, agentName: null, reason: 'Synthetic deployment check' })]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Reason' }));
+  const details = container.querySelector<HTMLElement>('.details-zone')!;
+  expect(within(details).queryByRole('button', { name: /^Who/ })).toBeNull();
+});
+
+it('asks the member directory for membership targets so it can repair a stale cache', async () => {
+  const row: AuditLogItem = { id: 'm', eventType: 'org.member-joined', actorType: 'user', userId: 'user', vaultId: null, entryId: null, metadata: { memberId: 'member' }, createdAt: '2026-11-20T10:00:00Z' };
+  const client = createWorkspaceClient(vi.fn(async (command: WorkspaceCommand) => command.type === 'workspace/members' || command.type === 'workspace/agents'
+    ? { ok: true as const, data: { items: [] } }
+    : { ok: true as const, data: { items: [row], nextCursor: null } }));
+  const members = vi.spyOn(client, 'members');
+  render(<I18nProvider locale="en"><AuditPanel client={client} entries={[]} /></I18nProvider>);
+  await waitFor(() => expect(members).toHaveBeenCalledWith(expect.arrayContaining(['user', 'member'])));
+});
