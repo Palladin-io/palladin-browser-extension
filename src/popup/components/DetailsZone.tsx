@@ -1,19 +1,35 @@
-import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
 
-/** Neutral zone with the InfoZone geometry: "Details" header with an optional title. */
-export function DetailsZone({ title, children }: { title?: string | undefined; children: ReactNode }): React.JSX.Element {
+export interface DetailField {
+  readonly label: string;
+  readonly value: string;
+  readonly mono?: boolean;
+}
+
+/** Neutral "Details" zone: the reason, then a grid of the row's properties. */
+export function DetailsZone({ reason, reasonLabel, fields }: {
+  reason?: string | null | undefined;
+  reasonLabel: string;
+  fields: readonly DetailField[];
+}): React.JSX.Element {
   const { t } = useI18n();
   return (
     <section className="details-zone">
-      <h4>
-        <span>{t('audit.details')}</span>
-        {title ? <>
-          <span aria-hidden="true" className="details-zone-divider">|</span>
-          <span className="details-zone-title">{title}</span>
-        </> : null}
-      </h4>
-      <div className="details-zone-body">{children}</div>
+      <h4>{t('audit.details')}</h4>
+      {reason ? (
+        <div className="details-zone-reason">
+          <p className="details-zone-label">{reasonLabel}</p>
+          <p className="details-zone-reason-text">{reason}</p>
+        </div>
+      ) : null}
+      <dl className="details-zone-grid">
+        {fields.map((field) => (
+          <div key={field.label}>
+            <dt className="details-zone-label">{field.label}</dt>
+            <dd data-mono={field.mono ? 'true' : undefined}>{field.value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }

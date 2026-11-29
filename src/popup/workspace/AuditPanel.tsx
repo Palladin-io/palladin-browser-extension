@@ -15,7 +15,7 @@ import type { EntryMetadata } from '../../background/vault/entry-metadata';
 import { useI18n, type TranslationKey } from '../i18n';
 import { Button } from '../components/Button';
 import { PopupIcon, type PopupIconName } from '../components/PopupIcon';
-import { DetailsZone } from '../components/DetailsZone';
+import { DetailsZone, type DetailField } from '../components/DetailsZone';
 import { ChipOverflowRow } from '../components/ChipOverflowRow';
 import type { WorkspaceClient } from './client';
 
@@ -207,7 +207,7 @@ export function AuditPanel({
   vaultId?: string | undefined;
   onBack?: (() => void) | undefined;
 }): React.JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const listRevision = useWorkspaceListRevision(client, 'workspace/audit');
   const [items, setItems] = useState<AuditLogItem[]>([]);
   const [members, setMembers] = useState<MemberIdentity[]>([]);
@@ -348,11 +348,19 @@ export function AuditPanel({
               ?? t('audit.object.unnamed'),
           };
           if (item.actorType === 'user' && userName) slots.actor = userName;
-          const connection = [
-            ['audit.detail.ip', item.metadata.ipAddress],
-            ['audit.detail.host', item.metadata.hostname],
-          ].filter((row): row is [TranslationKey, string] => Boolean(row[1]));
-          const hasDetails = Boolean(item.reason) || connection.length > 0;
+          const createdAt = new Date(item.createdAt);
+          const fields: DetailField[] = [
+            { label: t('audit.detail.who'), value: slots.actor },
+            ...(item.actorType !== 'agent' && agentName ? [{ label: t('audit.detail.agent'), value: agentName }] : []),
+            ...(item.metadata.ipAddress ? [{ label: t('audit.detail.ip'), value: item.metadata.ipAddress, mono: true }] : []),
+            ...(item.metadata.hostname ? [{ label: t('audit.detail.host'), value: item.metadata.hostname, mono: true }] : []),
+            {
+              label: t('audit.detail.when'),
+              value: Number.isFinite(createdAt.getTime())
+                ? createdAt.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' })
+                : item.createdAt,
+            },
+          ];
           const open = expanded === item.id;
           const detailsId = `audit-details-${item.id}`;
           const toggle = () => setExpanded(current => current === item.id ? null : item.id);
@@ -423,31 +431,22 @@ export function AuditPanel({
                     <span><PopupIcon name="download" />{t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull')}</span>
                   ) : null}
                 </ChipOverflowRow>
-                {hasDetails ? (
-                  <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open}>
-                    <div>
-                      <DetailsZone title={item.reason ? t(reasonLabel(item)) : undefined}>
-                        {item.reason ? <p className="audit-reason">{item.reason}</p> : null}
-                        {connection.map(([label, value]) => (
-                          <p key={label} className="audit-detail"><span>{t(label)}</span><span>{value}</span></p>
-                        ))}
-                      </DetailsZone>
-                    </div>
+                <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open}>
+                  <div>
+                    <DetailsZone reason={item.reason} reasonLabel={t(reasonLabel(item))} fields={fields} />
                   </div>
-                ) : null}
+                </div>
               </div>
-              {hasDetails ? (
-                <button
-                  type="button"
-                  className="audit-details-toggle"
-                  aria-label={t('audit.details')}
-                  aria-expanded={open}
-                  aria-controls={detailsId}
-                  onClick={toggle}
-                >
-                  <PopupIcon name="expand" />
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="audit-details-toggle"
+                aria-label={t('audit.details')}
+                aria-expanded={open}
+                aria-controls={detailsId}
+                onClick={toggle}
+              >
+                <PopupIcon name="expand" />
+              </button>
             </article>
           );
         })}
