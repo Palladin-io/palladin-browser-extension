@@ -876,7 +876,7 @@
   "audit.event.entry-share.delivered": "Shared package delivered",
   "audit.sentence.entry-share.delivered": "{actor} received {entry}",
   "audit.event.entry-share.confirmed": "Display confirmed",
-  "audit.sentence.entry-share.confirmed": "{actor} viewed {entry}",
+  "audit.sentence.entry-share.confirmed": "{actor}: app confirmed display of {entry}",
   "audit.event.entry-share.revoked": "Sharing link revoked",
   "audit.sentence.entry-share.revoked": "{actor} revoked the link to {entry}",
   "audit.unknownAgent": "Unknown agent",

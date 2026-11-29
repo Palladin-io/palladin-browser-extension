@@ -19,7 +19,7 @@ export function ChipOverflowRow({ className, children }: { className: string; ch
       const chips = [...row.children].filter(
         (child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute('data-chip-more'),
       );
-      chips.forEach((chip) => { chip.style.display = ''; });
+      chips.forEach((chip) => { chip.style.display = ''; chip.style.maxWidth = ''; chip.style.overflow = ''; });
       // Measure natural widths in wrap mode, where a long chip cannot shrink below its content.
       row.style.flexWrap = 'wrap';
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
@@ -32,6 +32,11 @@ export function ChipOverflowRow({ className, children }: { className: string; ch
         visible--;
       }
       if (!expanded) chips.slice(visible).forEach((chip) => { chip.style.display = 'none'; });
+      // A lone wide chip is clipped so the "+N" toggle always stays reachable.
+      if (!expanded && visible < chips.length && needed(1) + MORE_WIDTH + gap > row.clientWidth) {
+        chips[0].style.maxWidth = `${Math.max(0, row.clientWidth - MORE_WIDTH - gap)}px`;
+        chips[0].style.overflow = 'hidden';
+      }
       setOverflow(chips.length - visible);
     };
     fit();

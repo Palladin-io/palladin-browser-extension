@@ -876,7 +876,7 @@
   "audit.event.entry-share.delivered": "Wydano udostępnioną paczkę",
   "audit.sentence.entry-share.delivered": "{actor} odebrał {entry}",
   "audit.event.entry-share.confirmed": "Potwierdzono wyświetlenie",
-  "audit.sentence.entry-share.confirmed": "{actor} wyświetlił {entry}",
+  "audit.sentence.entry-share.confirmed": "{actor}: aplikacja potwierdziła wyświetlenie {entry}",
   "audit.event.entry-share.revoked": "Odwołano link udostępnienia",
   "audit.sentence.entry-share.revoked": "{actor} odwołał link do {entry}",
   "audit.unknownAgent": "Nieznany agent",

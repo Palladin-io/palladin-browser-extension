@@ -297,7 +297,7 @@ export function AuditPanel({
     agentNameOf(item.agentId) ?? item.agentName ?? item.metadata.agentName,
     memberNameOf(item.userId) ?? item.actorName,
     memberNameOf(item.metadata.targetUserId),
-    item.metadata.memberName,
+    memberNameOf(item.metadata.memberId),
     entries.find((entry) => entry.id === item.entryId)?.name,
     entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName,
     item.metadata.keyName,
@@ -352,6 +352,10 @@ export function AuditPanel({
           const targetUserName = targetUserId
             ? (members.find((member) => member.userId === targetUserId)?.displayName ?? shorten(targetUserId))
             : undefined;
+          const memberId = item.eventType.startsWith('org.member-') ? item.metadata.memberId : undefined;
+          const memberName = memberId
+            ? (members.find((member) => member.userId === memberId)?.displayName ?? shorten(memberId))
+            : undefined;
           const vaultName = entry?.vaultName ?? entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName;
           const method = methodKeys[item.metadata.method?.toLowerCase() ?? ''];
           const role = item.metadata.newRoles ?? item.metadata.role;
@@ -362,7 +366,7 @@ export function AuditPanel({
               ? (agentName ?? unknownAgent)
               : t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownUser'),
             entry: entry?.name ?? (item.entryId ? shorten(item.entryId) : t('audit.unknownEntry')),
-            member: item.metadata.memberName ?? t('audit.unknownUser'),
+            member: memberName ?? t('audit.unknownUser'),
             object: targetUserName ?? (item.entryId ? entry?.name : undefined)
               ?? (item.vaultId ? vaultName : undefined)
               ?? (item.eventType.startsWith('apikey.') ? item.metadata.keyName : undefined)
@@ -389,7 +393,7 @@ export function AuditPanel({
             ...(([
               ['audit.detail.agent', item.actorType !== 'agent' ? agentName : undefined],
               ['audit.detail.account', targetUserName],
-              ['audit.detail.member', item.eventType.startsWith('org.member-') ? item.metadata.memberName : undefined],
+              ['audit.detail.member', memberName],
               ['audit.detail.role', role],
               ['audit.detail.entry', shownEntry],
               ['audit.detail.login', entry?.username ? t(loginKey(entry, item), { login: entry.username }) : undefined],
@@ -452,8 +456,8 @@ export function AuditPanel({
                   ) : (
                     <span><PopupIcon name={item.actorType === 'externalRecipient' ? 'link' : item.actorType === 'system' ? 'settings' : 'user'} /><span className="chip-divider" aria-hidden="true" />{t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownActor')}</span>
                   )}
-                  {item.eventType.startsWith('org.member-') && item.metadata.memberName ? (
-                    <Chip icon="user" value={item.metadata.memberName} />
+                  {memberName ? (
+                    <Chip icon="user" value={memberName} />
                   ) : null}
                   {entry && !preview ? (
                     <Chip

@@ -202,3 +202,15 @@ it('shows the reason first and links details to the Entry, the event filter and 
   fireEvent.click(within(details).getByRole('button', { name: /^Event/ }));
   await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'workspace/audit', eventType: 'credential.accessed' }));
 });
+
+it('names a membership target from the member directory, never the denormalized row name', async () => {
+  const client = createWorkspaceClient(vi.fn(async (command: WorkspaceCommand) => command.type === 'workspace/members'
+    ? { ok: true as const, data: { items: [{ userId: 'user', displayName: 'Synthetic owner' }, { userId: 'member', displayName: 'Synthetic member' }] } }
+    : command.type === 'workspace/agents'
+      ? { ok: true as const, data: { items: [] } }
+      : { ok: true as const, data: { items: [{ id: 'role', eventType: 'org.member-role-changed', actorType: 'user', userId: 'user', vaultId: null, entryId: null,
+        metadata: { memberId: 'member', memberName: 'Stale row name', newRoles: 'Admin' }, createdAt: '2026-11-20T10:00:00Z' }], nextCursor: null } }));
+  const { container } = render(<I18nProvider locale="en"><AuditPanel client={client} entries={[]} /></I18nProvider>);
+  await waitFor(() => expect(chipTexts(container)).toContain('Synthetic member'));
+  expect(container.textContent).not.toContain('Stale row name');
+});
