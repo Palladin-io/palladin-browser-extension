@@ -8,7 +8,7 @@ const secret = { schema: 'palladin.member-secret.v1', entryType: 'creditCard', m
 const vault = { id: 'v', organizationId: 'o', memberKeyGeneration: 1, currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1 }, discoveryKey: {} };
 const detail = { id: 'e', vaultId: 'v', organizationId: 'o', state: 'active', currentRevision: '1', memberIndexRevision: '1', agentDiscoveryRevisionHighWatermark: '1', currentKeyVersion: 1, deliveryPolicy: 'injectOnly', entryKey: {}, memberSecret: {} };
 const client = { listVaults: vi.fn(), getVault: vi.fn(), getEntry: vi.fn(), getActiveGrants: vi.fn(), updateEntry: vi.fn() };
-const data = { refresh: vi.fn(), getMetadata: vi.fn() };
+const data = { refresh: vi.fn(), refreshAfterWrite: vi.fn(async () => []), getMetadata: vi.fn() };
 const canWrite = vi.fn(); const authorized = vi.fn(); let writer: Protocol2CredentialWriter;
 const target = { id: 'e', vaultId: 'v', revision: '1', name: 'My Visa', vaultName: 'Personal', entry: { entryType: 'creditCard' as const, label: 'My Visa', ...secret.content } };
 beforeEach(() => {

@@ -998,6 +998,22 @@ describe('Protocol2VaultDataService canonical password capture', () => {
     })).resolves.toEqual({ status: 'blocked', reason: 'grant-refresh-required' })
   })
 
+  it('refreshes after a committed create instead of joining a refresh that read the Vault list before it', async () => {
+    const { service, client } = harness([head])
+    await service.refresh()
+    let resolveStale!: (value: EncryptedVaultSummary[]) => void
+    client.listVaults.mockImplementationOnce(() => new Promise((resolve) => { resolveStale = resolve }))
+    const stale = service.refresh()
+    await vi.waitFor(() => expect(client.listVaults).toHaveBeenCalledTimes(2))
+
+    const saving = service.saveEntry({ entryType: 'key', label: 'Example', value: 'synthetic' })
+    await vi.waitFor(() => expect(client.createEntry).toHaveBeenCalled())
+    resolveStale([vault])
+    await expect(saving).resolves.toMatchObject({ status: 'saved' })
+    await stale
+    expect(client.listVaults).toHaveBeenCalledTimes(3)
+  })
+
   it('does not save a draft in a replacement session after catalog lookup', async () => {
     const { service, client, session } = harness()
     await service.refresh()

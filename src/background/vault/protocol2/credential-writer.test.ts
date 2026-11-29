@@ -47,7 +47,7 @@ describe('captured Credential canonical writer', () => {
     listVaults: vi.fn(), getVault: vi.fn(), getEntry: vi.fn(), getActiveGrants: vi.fn(),
     issueEntryCreationChallenge: vi.fn(), createEntry: vi.fn(), updateEntry: vi.fn(), resolveWebsiteIcon: vi.fn(),
   }
-  const data = { refresh: vi.fn(), getMetadata: vi.fn() }
+  const data = { refresh: vi.fn(), refreshAfterWrite: vi.fn(), getMetadata: vi.fn() }
   const canWrite = vi.fn()
   const authorized = vi.fn()
 
@@ -313,7 +313,7 @@ describe('captured Credential canonical writer', () => {
     },
   )
   it('does not turn a refresh failure after commit into a retryable write', async () => {
-    data.refresh.mockRejectedValue(new Error('offline'))
+    data.refreshAfterWrite.mockRejectedValue(new Error('offline'))
     expect(await writer.save(credential, url, target, authorized)).toEqual({ action: 'updated', revision: '5', vaultId: VAULT, entryId: ENTRY })
     expect(client.updateEntry).toHaveBeenCalledTimes(1)
   })
@@ -321,7 +321,7 @@ describe('captured Credential canonical writer', () => {
     let finishRefresh!: () => void
     let refreshStarted!: () => void
     const started = new Promise<void>((resolve) => { refreshStarted = resolve })
-    data.refresh.mockImplementation(() => {
+    data.refreshAfterWrite.mockImplementation(() => {
       refreshStarted()
       return new Promise<void>((resolve) => { finishRefresh = resolve })
     })

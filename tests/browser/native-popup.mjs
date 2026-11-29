@@ -97,12 +97,47 @@ async function connectNativeSurface(worker, profile, extensionId, surface, attac
       assert(!exceptionDetails && result.value === true, 'Browser must identify the actual native side-panel context')
     } catch (error) { socket.close(); throw error }
   }
+  const nextFrames = () => command('Runtime.evaluate', { awaitPromise: true,
+    expression: 'new Promise(resolve => { requestAnimationFrame(() => requestAnimationFrame(resolve)); setTimeout(resolve, 100) })' })
+  // A point measured while the layout still moves (an expanding section, a floating
+  // list placed after its first paint) can hit a neighbouring control and change state.
+  const settledPoint = async (backendNodeId) => {
+    let previous = null
+    for (let frame = 0; frame < 20; frame++) {
+      const { model } = await command('DOM.getBoxModel', { backendNodeId })
+      const point = { x: Math.round((model.content[0] + model.content[4]) / 2), y: Math.round((model.content[1] + model.content[5]) / 2) }
+      if (previous?.x === point.x && previous.y === point.y) return point
+      previous = point
+      await nextFrames()
+    }
+    return null
+  }
+  const pointHitsNode = async (backendNodeId, point) => {
+    const hit = await command('DOM.getNodeForLocation', { ...point, includeUserAgentShadowDOM: false })
+    const [target, top] = await Promise.all([backendNodeId, hit.backendNodeId].map(id => command('DOM.resolveNode', { backendNodeId: id })))
+    try {
+      const { result } = await command('Runtime.callFunctionOn', { objectId: target.object.objectId, returnByValue: true,
+        arguments: [{ objectId: top.object.objectId }], functionDeclaration: 'function(top) { return this === top || this.contains(top) }' })
+      return result.value === true
+    } finally {
+      for (const { object } of [target, top]) try { await command('Runtime.releaseObject', { objectId: object.objectId }) } catch { /* target closed */ }
+    }
+  }
+  /** Dispatches a click only at a settled point that hits the node; false means nothing was dispatched. */
   const clickNode = async (backendNodeId) => {
-    await command('DOM.scrollIntoViewIfNeeded', { backendNodeId })
-    const { model } = await command('DOM.getBoxModel', { backendNodeId })
-    const point = { x: (model.content[0] + model.content[4]) / 2, y: (model.content[1] + model.content[5]) / 2 }
+    let point
+    try {
+      await command('DOM.scrollIntoViewIfNeeded', { backendNodeId })
+      point = await settledPoint(backendNodeId)
+      if (point === null || !await pointHitsNode(backendNodeId, point)) return false
+    } catch (error) {
+      // The node was replaced before any input was dispatched; the caller looks it up again.
+      if (String(error?.message).includes('-32000')) return false
+      throw error
+    }
     await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
     await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 })
+    return true
   }
   // React may replace a button between AX lookup and pointer dispatch. Observe
   // the actual trusted click on that exact node; never replay an observed click
@@ -227,7 +262,7 @@ async function connectNativeSurface(worker, profile, extensionId, surface, attac
       const node = (await command('Accessibility.getFullAXTree')).nodes.find(node =>
         !node.ignored && node.role?.value === 'button' && node.name?.value === name)
       assert(node?.backendDOMNodeId, 'Native dialog trigger must be visible')
-      await clickNode(node.backendDOMNodeId)
+      await wait(() => clickNode(node.backendDOMNodeId), 'native dialog trigger click')
     },
     async fill(selector, value, { replace = false } = {}) {
       await wait(() => evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), selector)
