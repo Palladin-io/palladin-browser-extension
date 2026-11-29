@@ -1230,10 +1230,8 @@ html[data-extension-surface='side-panel'] .popup-header {
 }
 .grant-status { margin-left: 6px; }
 .grant-status[data-pending='true'] { color: color-mix(in srgb, var(--cv-pending) 60%, black); }
-.audit-chips .audit-type { color: color-mix(in srgb, var(--event-color) 60%, black); }
 .audit-chips span > span[aria-hidden] { display: contents; }
 :root[data-theme='dark'] .grant-status[data-pending='true'] { color: var(--cv-pending); }
-:root[data-theme='dark'] .audit-chips .audit-type { color: var(--event-color); }
 .audit-icon, .grant-avatar { background: var(--cv-surface); border: 1px solid var(--cv-border); }
 .grant-detail { background: transparent; }
 .grant-sidebar, .vault-scroll, .settings-list { background: var(--cv-surface); }
@@ -1509,7 +1507,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 .audit-preview .workspace-toolbar { justify-content:space-between; margin-bottom:8px; }
 .audit-preview h3 { margin:0; font-size:13px; font-weight:600; }
 .audit-preview .audit-primary { align-items:flex-start; }
-.audit-preview .audit-chips[hidden] { display:none; }
 .audit-preview-footer { display:flex; justify-content:center; padding-top:12px; }
 @media(max-width:450px) { .share-management-card .share-detail-actions { flex-wrap:wrap; } .share-management-card .share-detail-actions .btn:last-child { margin-left:0; } }
 
@@ -1704,3 +1701,79 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .entry-icon-grid .entry-icon { border: 0; }
 .entry-icon-grid button { border-width: 1.5px; border-radius: 9px; }
 .entry-icon-grid button[aria-pressed=true] { border-color: var(--cv-border); background: transparent; outline: 2px solid var(--cv-t1); outline-offset: 2px; }
+/* Only the agent and the entry carry an accent; everything else stays neutral. */
+.audit-reason-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 7px; border: 1px solid var(--cv-border); border-radius: 6px;
+  font: inherit; font-size: 11px; font-weight: 500; line-height: 1.4;
+  background: var(--cv-surface); color: var(--cv-t2); cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.audit-reason-chip:hover, .audit-reason-chip[aria-expanded='true'] { border-color: var(--cv-t2); color: var(--cv-t1); }
+.audit-reason-chip .popup-icon { width: 12px; height: 12px; }
+.audit-reason-chip .popup-icon:last-child { transition: transform 0.2s ease; }
+.audit-reason-chip[aria-expanded='true'] .popup-icon:last-child { transform: rotate(180deg); }
+.audit-reason-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.2s ease-out, opacity 0.2s ease-out; }
+.audit-reason-reveal[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
+.audit-reason-reveal > div { overflow: hidden; }
+.audit-reason-reveal > div > :first-child { margin-top: 10px; }
+.audit-primary strong { font-weight: 600; color: var(--cv-t1); }
+.details-zone { overflow: hidden; border: 1px solid var(--cv-border); border-radius: 12px; background: var(--cv-surface); }
+.details-zone-main { padding: 14px; border-bottom: 1px solid var(--cv-border); }
+.details-zone h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: var(--cv-t1); }
+.details-zone-divider { color: var(--cv-t3); }
+.details-zone-title { color: var(--cv-t2); }
+.details-zone-label { margin: 0; font-size: 11px; font-weight: 500; color: var(--cv-t3); }
+.details-zone-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; }
+.details-zone-grid > div { min-width: 0; border-bottom: 1px solid var(--cv-border); }
+.details-zone-grid dd { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: var(--cv-t1); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.details-zone-grid dd[data-mono='true'] { font-family: var(--font-mono, monospace); }
+.details-zone-reason { margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: var(--cv-t1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.audit-details-toggle {
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--cv-t3); cursor: pointer; transition: color 0.15s;
+}
+.audit-details-toggle:hover, .audit-details-toggle[aria-expanded='true'] { color: var(--cv-t1); }
+.audit-details-toggle:focus-visible, .audit-reason-chip:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: 2px; }
+.audit-details-toggle .popup-icon { width: 16px; height: 16px; transition: transform 0.2s ease; }
+.audit-details-toggle[aria-expanded='true'] .popup-icon { transform: rotate(180deg); }
+.audit-event:has(.audit-details-toggle) { align-items: flex-start; }
+@media (prefers-reduced-motion: reduce) {
+  .audit-reason-reveal, .audit-reason-chip .popup-icon:last-child, .audit-details-toggle .popup-icon { transition: none; }
+}
+.audit-chips:not([data-expanded='true']) { flex-wrap: nowrap; min-width: 0; }
+.chip-overflow-toggle {
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; min-height: 22px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--cv-t3); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
+}
+.chip-overflow-toggle:hover { color: var(--cv-t1); }
+.chip-overflow-toggle:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: 2px; }
+.chip-overflow-toggle .popup-icon { width: 14px; height: 14px; transform: rotate(180deg); }
+/* Audit row: the event icon shares the Agent/Entry identity frame (neutral fill, 1.5px border in the event colour). */
+.audit-event .audit-icon { border-radius: 9px; border: 1.5px solid var(--event-color); background: var(--cv-surface); color: var(--event-color); }
+/* Identity icons shrink to the chip glyph size, without their frame. */
+.audit-chips span > span.grant-avatar[aria-hidden], .audit-chips span > span.entry-icon[aria-hidden] {
+  display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; padding: 0;
+  border: 0; border-radius: 3px; background: transparent; overflow: hidden; font-size: 7px; line-height: 1;
+}
+.audit-chips span > span.grant-avatar[aria-hidden] svg, .audit-chips span > span.entry-icon[aria-hidden] svg { width: 12px; height: 12px; }
+.audit-chips span > span.grant-avatar[aria-hidden] img, .audit-chips span > span.entry-icon[aria-hidden] img { width: 12px; height: 12px; object-fit: cover; }
+.audit-panel .workspace-toolbar .search-bar { flex: 1; min-width: 0; margin: 0; }
+/* Details grid: full separators like the mobile details card; linked cells open their target. */
+.details-zone-grid > div:nth-child(odd) { border-right: 1px solid var(--cv-border); }
+.details-zone-grid > div:nth-last-child(-n+2):nth-child(odd), .details-zone-grid > div:nth-last-child(-n+2):nth-child(odd) + div { border-bottom: 0; }
+.details-zone-grid > div > .details-zone-value { display: block; padding: 10px 14px; }
+.details-zone-grid > div > button {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 10px 14px; border: 0;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.15s;
+}
+.details-zone-grid > div > button:hover { background: var(--cv-card-hover, color-mix(in srgb, var(--cv-t1) 5%, transparent)); }
+.details-zone-grid > div > button:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: -2px; }
+.details-zone-grid > div > button > .details-zone-value { flex: 1; min-width: 0; }
+.details-zone-grid > div > button > .popup-icon { width: 14px; height: 14px; color: var(--cv-t3); }
+/* Chip text stays neutral; a full-height hairline separates every chip icon from its label. */
+.audit-chips span > span.chip-divider[aria-hidden], .audit-reason-chip > .chip-divider {
+  display: block; flex-shrink: 0; align-self: stretch; width: 1px; height: auto; margin: -2px 0; padding: 0; border: 0; border-radius: 0; background: var(--cv-border);
+}

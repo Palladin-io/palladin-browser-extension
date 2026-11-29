@@ -1,8 +1,9 @@
 import {
   QrCode, ListChecks, RefreshCw, Shield, Layers, Hourglass, CircleX, Trash2, UserPlus,
-  ExternalLink, ArrowLeft, Share2, Bot, Check, ChevronRight, CodeXml,
+  ExternalLink, ArrowLeft, Share2, Bot, Check, ChevronDown, ChevronRight, CodeXml,
   Copy, CreditCard, Dice5, Eye, EyeOff, History, KeyRound,
-  LockKeyhole, LogOut, PanelRight, Pencil, Plus, Settings, TerminalSquare, UserRound,
+  LockKeyhole, LogOut, MessageCircle, PanelRight, Pencil, Plus, Settings, TerminalSquare, TextCursorInput, UserRound,
+  AtSign, Download, KeySquare, Link, UserCog,
 } from 'lucide-react';
 
 const icons = {
@@ -37,6 +38,14 @@ const icons = {
   terminal: TerminalSquare,
   panel: PanelRight,
   user: UserRound,
+  reason: MessageCircle,
+  expand: ChevronDown,
+  input: TextCursorInput,
+  at: AtSign,
+  download: Download,
+  apikey: KeySquare,
+  link: Link,
+  role: UserCog,
 };
 export type PopupIconName = keyof typeof icons;
 

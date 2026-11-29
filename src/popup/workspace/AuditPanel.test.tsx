@@ -1,18 +1,39 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
 import { AuditPanel, middleEllipsis } from './AuditPanel';
 import { createWorkspaceClient } from './client';
 import type { WorkspaceCommand } from '../../shared/workspace/commands';
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+import type { AuditLogItem } from '../../shared/workspace/contracts';
+import type { EntryMetadata } from '../../background/vault/entry-metadata';
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+const syntheticEntry: EntryMetadata = { id: 'entry', vaultId: 'vault', vaultName: 'Personal', name: 'Example', type: 1, username: 'synthetic_user', updatedAt: '2026-01-01T00:00:00Z' };
+const accessRow = (overrides: Partial<AuditLogItem> = {}): AuditLogItem => ({
+  id: 'access', eventType: 'credential.accessed', actorType: 'agent', agentId: 'agent', agentName: 'Synthetic agent',
+  vaultId: 'vault', entryId: 'entry', metadata: { method: 'inject', grantId: 'grant' }, createdAt: '2026-11-20T10:00:00Z',
+  reason: 'Synthetic deployment check', ...overrides,
+});
+function renderRows(rows: AuditLogItem[], props: Partial<Parameters<typeof AuditPanel>[0]> = {}) {
+  const send = vi.fn(async (command: WorkspaceCommand) => command.type === 'workspace/members' || command.type === 'workspace/agents'
+    ? { ok: true as const, data: { items: [] } }
+    : { ok: true as const, data: { items: rows, nextCursor: null } });
+  const view = render(<I18nProvider locale="en"><AuditPanel client={createWorkspaceClient(send)} entries={[syntheticEntry]} {...props} /></I18nProvider>);
+  return { send, ...view };
+}
+const chipTexts = (container: HTMLElement) =>
+  [...container.querySelector('.audit-chips')!.children].map(chip => chip.querySelector('.sr-only')?.textContent ?? chip.textContent);
 it('renders translated lifecycle events and compact context chips with resolved actor names', async () => {
   const client = createWorkspaceClient(vi.fn(async (command: WorkspaceCommand) => command.type === 'workspace/members'
     ? { ok: true as const, data: { items: [{ userId: 'user', displayName: 'Synthetic member' }] } }
     : { ok: true as const, data: { items: [{ id: 'event', eventType: 'vault.created', actorType: 'user', userId: 'user', vaultId: 'vault', entryId: null, metadata: {}, createdAt: '2026-10-05T10:00:00Z' }], nextCursor: null } }));
   const { container } = render(<AuditPanel client={client} entries={[{ id: 'entry', vaultId: 'vault', vaultName: 'Personal', name: 'Example', type: 1, updatedAt: '' }]} />);
-  await screen.findByText('Synthetic member');
-  expect(container.querySelector('.audit-type')?.textContent).toBe('Vault Created');
+  await screen.findAllByText('Synthetic member');
+  expect(container.querySelector('.audit-primary p')?.textContent).toBe('Synthetic member created vault Personal');
   expect(container.querySelector('.audit-chips')?.textContent).toContain('Personal');
   expect(container.querySelector('.audit-event')?.textContent).not.toContain('vault.created');
 });
@@ -40,7 +61,7 @@ it('uses server-resolved agent names instead of displaying their IDs', async () 
     ? { ok: true as const, data: { items: [] } }
     : { ok: true as const, data: { items: [{ id: 'event', eventType: 'grant.requested', actorType: 'agent', agentId: 'opaque-agent-id', agentName: 'Synthetic agent', metadata: {}, createdAt: '2026-10-05T10:00:00Z' }], nextCursor: null } }));
   render(<AuditPanel client={client} entries={[]} />);
-  await screen.findByText('Synthetic agent');
+  await screen.findAllByText('Synthetic agent');
   expect(screen.queryByText('opaque-agent-id')).toBeNull();
 });
 
@@ -55,7 +76,7 @@ it('resolves a system grant.expired row for an Agent enrolled after the director
   await client.agents([]);
   agents = [{ agentId: 'new-agent-identifier', name: 'Synthetic new agent' }];
   render(<AuditPanel client={client} entries={[]} />);
-  await screen.findByText('Synthetic new agent');
+  await screen.findAllByText('Synthetic new agent');
   expect(screen.queryByText('new-agen…tifier')).toBeNull();
 });
 
@@ -118,4 +139,115 @@ it('keeps both ends of a long Entry name or login and leaves short values intact
   expect(shortened.startsWith('marek.demo.with.a.v')).toBe(true);
   expect(shortened.endsWith('.example.com')).toBe(true);
   expect(middleEllipsis('@anna.demo')).toBe('@anna.demo');
+});
+
+it('orders chips by type and keeps the Reason chip last', async () => {
+  const { container } = renderRows([accessRow()]);
+  await screen.findByText('Synthetic deployment check');
+  expect(container.querySelector('.audit-primary p')?.textContent).toBe('Synthetic agent used Example');
+  expect(chipTexts(container)).toEqual(['Synthetic agent', 'Example', 'synthetic_user', 'Personal', 'Inject', 'Reason']);
+});
+
+it('folds chips that do not fit, including the Reason chip, behind "+N"', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('audit-chips') ? 200 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 60 } as DOMRect);
+  const { container } = renderRows([accessRow()]);
+  const more = await screen.findByRole('button', { name: 'Show 4 more' });
+  expect(more.textContent).toBe('+4');
+  const reasonChip = container.querySelector<HTMLElement>('.audit-reason-chip')!;
+  expect(reasonChip.style.display).toBe('none');
+  fireEvent.click(more);
+  expect(reasonChip.style.display).toBe('');
+  expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument();
+});
+
+it('shows no Reason chip or reason text when the worker attached none', async () => {
+  const { container } = renderRows([accessRow({ reason: null })]);
+  await waitFor(() => expect(container.querySelector('.audit-primary p')?.textContent).toBe('Synthetic agent used Example'));
+  expect(container.querySelector('.audit-reason-chip')).toBeNull();
+  expect(container.querySelector('.details-zone-reason')).toBeNull();
+});
+
+it('filters rows by agent, resource, author and API key names', async () => {
+  const { container } = renderRows([
+    accessRow(),
+    { id: 'member', eventType: 'vault.created', actorType: 'user', userId: 'user', actorName: 'Synthetic author', vaultId: 'other-vault', metadata: {}, createdAt: '2026-11-19T10:00:00Z' },
+    { id: 'key', eventType: 'apikey.created', actorType: 'user', actorName: 'Synthetic author', metadata: { keyName: 'Synthetic CI key' }, createdAt: '2026-11-18T10:00:00Z' },
+  ]);
+  await waitFor(() => expect(container.querySelectorAll('.audit-event')).toHaveLength(3));
+  const search = screen.getByRole('textbox', { name: 'Search the log…' });
+  const visible = () => [...container.querySelectorAll('.audit-event')].map(row => row.querySelector('.audit-primary p')?.textContent);
+  fireEvent.change(search, { target: { value: 'synthetic agent' } });
+  expect(visible()).toEqual(['Synthetic agent used Example']);
+  fireEvent.change(search, { target: { value: 'personal' } });
+  expect(visible()).toEqual(['Synthetic agent used Example']);
+  fireEvent.change(search, { target: { value: 'author' } });
+  expect(visible()).toHaveLength(2);
+  fireEvent.change(search, { target: { value: 'ci key' } });
+  expect(visible()).toHaveLength(1);
+});
+
+it('shows the reason first and links details to the Entry, the event filter and a name search', async () => {
+  const onOpenEntry = vi.fn();
+  const { container, send } = renderRows([accessRow()], { onOpenEntry });
+  fireEvent.click(await screen.findByRole('button', { name: 'Reason' }));
+  const details = container.querySelector<HTMLElement>('.details-zone')!;
+  expect(details.querySelector('.details-zone-main')?.textContent).toBe('Details|Access reasonSynthetic deployment check');
+  fireEvent.click(within(details).getByRole('button', { name: /^Entry/ }));
+  expect(onOpenEntry).toHaveBeenCalledWith(syntheticEntry);
+  fireEvent.click(within(details).getByRole('button', { name: /^Who/ }));
+  expect(screen.getByRole('textbox', { name: 'Search the log…' })).toHaveValue('Synthetic agent');
+  fireEvent.click(within(details).getByRole('button', { name: /^Event/ }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'workspace/audit', eventType: 'credential.accessed' }));
+});
+
+it('names a membership target from the member directory, never the denormalized row name', async () => {
+  const client = createWorkspaceClient(vi.fn(async (command: WorkspaceCommand) => command.type === 'workspace/members'
+    ? { ok: true as const, data: { items: [{ userId: 'user', displayName: 'Synthetic owner' }, { userId: 'member', displayName: 'Synthetic member' }] } }
+    : command.type === 'workspace/agents'
+      ? { ok: true as const, data: { items: [] } }
+      : { ok: true as const, data: { items: [{ id: 'role', eventType: 'org.member-role-changed', actorType: 'user', userId: 'user', vaultId: null, entryId: null,
+        metadata: { memberId: 'member', memberName: 'Stale row name', newRoles: 'Admin' }, createdAt: '2026-11-20T10:00:00Z' }], nextCursor: null } }));
+  const { container } = render(<I18nProvider locale="en"><AuditPanel client={client} entries={[]} /></I18nProvider>);
+  await waitFor(() => expect(chipTexts(container)).toContain('Synthetic member'));
+  expect(container.textContent).not.toContain('Stale row name');
+});
+
+it('keeps collapsed details out of keyboard navigation until the row is expanded', async () => {
+  const { container } = renderRows([accessRow()]);
+  const reason = await screen.findByRole('button', { name: 'Reason' });
+  const reveal = container.querySelector<HTMLElement>('.audit-reason-reveal')!;
+  expect(reveal.hasAttribute('inert')).toBe(true);
+  fireEvent.click(reason);
+  expect(reveal.hasAttribute('inert')).toBe(false);
+});
+
+it('keeps an unresolved vault distinguishable by its shortened ID', async () => {
+  const { container } = renderRows([{ id: 'v', eventType: 'vault.updated', actorType: 'system', vaultId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', entryId: null, metadata: {}, createdAt: '2026-11-20T10:00:00Z' }]);
+  await waitFor(() => expect(chipTexts(container).some((text) => text?.includes('aaaa') && text.includes('eeee'))).toBe(true));
+});
+
+it('links Who to a search only when that search keeps the row', async () => {
+  const { container } = renderRows([accessRow({ actorType: 'system', agentId: null, agentName: null, reason: 'Synthetic deployment check' })]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Reason' }));
+  const details = container.querySelector<HTMLElement>('.details-zone')!;
+  expect(within(details).queryByRole('button', { name: /^Who/ })).toBeNull();
+});
+
+it('asks the member directory for membership targets so it can repair a stale cache', async () => {
+  const row: AuditLogItem = { id: 'm', eventType: 'org.member-joined', actorType: 'user', userId: 'user', vaultId: null, entryId: null, metadata: { memberId: 'member' }, createdAt: '2026-11-20T10:00:00Z' };
+  const client = createWorkspaceClient(vi.fn(async (command: WorkspaceCommand) => command.type === 'workspace/members' || command.type === 'workspace/agents'
+    ? { ok: true as const, data: { items: [] } }
+    : { ok: true as const, data: { items: [row], nextCursor: null } }));
+  const members = vi.spyOn(client, 'members');
+  render(<I18nProvider locale="en"><AuditPanel client={client} entries={[]} /></I18nProvider>);
+  await waitFor(() => expect(members).toHaveBeenCalledWith(expect.arrayContaining(['user', 'member'])));
+});
+
+it('names an unavailable Entry by its shortened ID, never by its Vault', async () => {
+  const { container } = renderRows([{ id: 'd', eventType: 'entry.deleted', actorType: 'system', vaultId: 'vault', entryId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', metadata: {}, createdAt: '2026-11-20T10:00:00Z' }]);
+  await waitFor(() => expect(container.querySelector('.audit-primary p')?.textContent).toMatch(/aaaa.*eeee/));
+  expect(container.querySelector('.audit-primary p')?.textContent).not.toContain('Personal');
 });

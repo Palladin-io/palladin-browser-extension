@@ -5,6 +5,7 @@ import {
   type WorkspaceErrorCode,
   type WorkspaceReply,
 } from '../../shared/workspace/commands';
+import type { AuditLogItem, Page } from '../../shared/workspace/contracts';
 
 export class WorkspaceError extends Error {
   constructor(readonly code: WorkspaceErrorCode, readonly httpStatus?: number) {
@@ -28,6 +29,7 @@ export interface WorkspaceDependencies {
       command: WorkspaceCommand,
       operation: WorkspaceOperation,
     ): Promise<WorkspaceReply | null>;
+    attachAuditReasons?(page: Page<AuditLogItem>, operation: WorkspaceOperation): Promise<Page<AuditLogItem>>;
     clear(): void;
   };
   session: WorkspaceSession;
@@ -78,7 +80,7 @@ export class WorkspaceService {
           throw new WorkspaceError('locked');
       };
       assertCurrent();
-      const action = await this.deps.actions?.handle(command, {
+      const operation: WorkspaceOperation = {
         assertCurrent,
         signal: controller.signal,
         request: async (path, method, body, beforeSend) => {
@@ -87,12 +89,17 @@ export class WorkspaceService {
           assertCurrent();
           return result;
         },
-      });
+      };
+      const action = await this.deps.actions?.handle(command, operation);
       assertCurrent();
       if (action) return action;
       const route = this.route(command);
-      const data = await this.request(route.path, route.method, route.body);
+      let data = await this.request(route.path, route.method, route.body);
       assertCurrent();
+      if (command.type === 'workspace/audit' && this.deps.actions?.attachAuditReasons) {
+        data = await this.deps.actions.attachAuditReasons(data as Page<AuditLogItem>, operation);
+        assertCurrent();
+      }
       return {
         ok: true,
         data: (route.method === 'GET' ? data : null) as Extract<

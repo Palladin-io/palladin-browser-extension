@@ -8,10 +8,12 @@ import { useI18n } from "../i18n";
 export interface SearchBarProps {
   value: string;
   onChange(value: string): void;
+  placeholder?: string;
 }
 
-export function SearchBar({ value, onChange }: SearchBarProps): React.JSX.Element {
+export function SearchBar({ value, onChange, placeholder }: SearchBarProps): React.JSX.Element {
   const { t } = useI18n();
+  const label = placeholder ?? t("vault.search");
   return (
     <div className="search-bar">
       <svg className="search-icon" viewBox="0 0 20 20" aria-hidden="true" width="16" height="16">
@@ -25,8 +27,8 @@ export function SearchBar({ value, onChange }: SearchBarProps): React.JSX.Elemen
         className="search-input"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder={t("vault.search")}
-        aria-label={t("vault.search")}
+        placeholder={label}
+        aria-label={label}
         autoComplete="off"
         spellCheck={false}
       />
