@@ -6,7 +6,20 @@ export interface DetailField {
   readonly mono?: boolean;
 }
 
-/** Neutral "Details" zone: the row's properties, then the reason across the full width. */
+function DetailGrid({ fields }: { fields: readonly DetailField[] }): React.JSX.Element {
+  return (
+    <dl className="details-zone-grid">
+      {fields.map((field) => (
+        <div key={field.label}>
+          <dt className="details-zone-label">{field.label}</dt>
+          <dd data-mono={field.mono ? 'true' : undefined}>{field.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Neutral "Details" zone: the reason first, then the row's properties below a full-width separator. */
 export function DetailsZone({ reason, reasonLabel, fields }: {
   reason?: string | null | undefined;
   reasonLabel: string;
@@ -23,16 +36,9 @@ export function DetailsZone({ reason, reasonLabel, fields }: {
             <span className="details-zone-title">{reasonLabel}</span>
           </> : null}
         </h4>
-        <dl className="details-zone-grid">
-          {fields.map((field) => (
-            <div key={field.label}>
-              <dt className="details-zone-label">{field.label}</dt>
-              <dd data-mono={field.mono ? 'true' : undefined}>{field.value}</dd>
-            </div>
-          ))}
-        </dl>
+        {reason ? <p className="details-zone-reason">{reason}</p> : <DetailGrid fields={fields} />}
       </div>
-      {reason ? <p className="details-zone-reason">{reason}</p> : null}
+      {reason ? <div className="details-zone-rest"><DetailGrid fields={fields} /></div> : null}
     </section>
   );
 }

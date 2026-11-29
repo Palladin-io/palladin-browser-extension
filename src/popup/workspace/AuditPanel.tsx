@@ -403,8 +403,9 @@ export function AuditPanel({
                     : t('audit.unknownEvent', { event: item.eventType })}
                 </p>
                 <RelativeTime value={item.createdAt} /></div>
-                <ChipOverflowRow className="audit-chips">
-                  {item.reason ? (
+                <ChipOverflowRow
+                  className="audit-chips"
+                  trailing={item.reason ? (
                     <button
                       type="button"
                       className="audit-reason-chip"
@@ -417,13 +418,14 @@ export function AuditPanel({
                       <PopupIcon name="expand" />
                     </button>
                   ) : null}
+                >
                   {agentName ? <Chip className="audit-agent" icon="agent" value={agentName} /> : null}
+                  {targetUserName ? <Chip icon="user" value={targetUserName} /> : null}
                   {item.actorType === 'agent' && agentName ? null : item.actorType === 'user' && userName ? (
                     <Chip icon="user" value={userName} />
                   ) : (
                     <span><PopupIcon name={item.actorType === 'externalRecipient' ? 'link' : item.actorType === 'system' ? 'settings' : 'user'} />{t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownActor')}</span>
                   )}
-                  {targetUserName ? <Chip icon="user" value={targetUserName} /> : null}
                   {item.eventType.startsWith('org.member-') && item.metadata.memberName ? (
                     <Chip icon="user" value={item.metadata.memberName} />
                   ) : null}
