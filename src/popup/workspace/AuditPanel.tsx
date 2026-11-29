@@ -16,6 +16,7 @@ import { useI18n, type TranslationKey } from '../i18n';
 import { Button } from '../components/Button';
 import { PopupIcon, type PopupIconName } from '../components/PopupIcon';
 import { DetailsZone } from '../components/DetailsZone';
+import { ChipOverflowRow } from '../components/ChipOverflowRow';
 import type { WorkspaceClient } from './client';
 
 const tones: Record<string, string> = {
@@ -371,7 +372,20 @@ export function AuditPanel({
                     : t('audit.unknownEvent', { event: item.eventType })}
                 </p>
                 <RelativeTime value={item.createdAt} /></div>
-                <div className="audit-chips">
+                <ChipOverflowRow className="audit-chips">
+                  {item.reason ? (
+                    <button
+                      type="button"
+                      className="audit-reason-chip"
+                      aria-expanded={open}
+                      aria-controls={detailsId}
+                      onClick={toggle}
+                    >
+                      <PopupIcon name="reason" />
+                      {t('audit.reason.short')}
+                      <PopupIcon name="expand" />
+                    </button>
+                  ) : null}
                   {item.actorType === 'agent' && agentName ? (
                     <Chip className="audit-agent" icon="agent" value={agentName} />
                   ) : item.actorType === 'user' && userName ? (
@@ -408,20 +422,7 @@ export function AuditPanel({
                   ) : item.eventType === 'audit.export.requested' ? (
                     <span><PopupIcon name="download" />{t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull')}</span>
                   ) : null}
-                  {item.reason ? (
-                    <button
-                      type="button"
-                      className="audit-reason-chip"
-                      aria-expanded={open}
-                      aria-controls={detailsId}
-                      onClick={toggle}
-                    >
-                      <PopupIcon name="reason" />
-                      {t('audit.reason.short')}
-                      <PopupIcon name="expand" />
-                    </button>
-                  ) : null}
-                </div>
+                </ChipOverflowRow>
                 {hasDetails ? (
                   <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open}>
                     <div>
