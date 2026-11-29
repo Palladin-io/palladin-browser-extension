@@ -63,7 +63,7 @@ export type SignInWriteTarget =
 export interface CredentialWriterDeps {
   readonly client: Protocol2VaultClient
   readonly session: Protocol2SessionAccessor
-  readonly data: Pick<Protocol2VaultDataService, 'refresh' | 'getMetadata'>
+  readonly data: Pick<Protocol2VaultDataService, 'refresh' | 'refreshAfterWrite' | 'getMetadata'>
   readonly keyEpochFloor: VaultKeyEpochFloor
   canWrite(): Promise<boolean>
 }
@@ -583,7 +583,7 @@ export class Protocol2CredentialWriter {
   private async refreshAfterWrite(): Promise<void> {
     // The mutation response is authoritative. Cache repair must not delay its
     // acknowledgement, opt-in persistence, or wiping this write's owned keys.
-    try { await this.deps.data.refresh() } catch { /* A committed write must not be offered a second time. */ }
+    try { await this.deps.data.refreshAfterWrite() } catch { /* A committed write must not be offered a second time. */ }
   }
 }
 

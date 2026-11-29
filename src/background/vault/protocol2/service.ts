@@ -172,6 +172,17 @@ export class Protocol2VaultDataService implements VaultDataSource {
     return this.startRefresh(false)
   }
 
+  /**
+   * Refresh after a committed mutation. A refresh already in flight may have read
+   * the Vault list before the commit, so joining it could cache the old state as fresh.
+   */
+  async refreshAfterWrite(): Promise<EntryMetadata[]> {
+    const earlier = this.refreshInFlight
+    if (earlier !== null) await earlier.catch(() => undefined)
+    const current = this.refreshInFlight
+    return current !== null && current !== earlier ? current : this.startRefresh(false)
+  }
+
   async repair(): Promise<EntryMetadata[]> {
     const current = this.refreshInFlight
     if (current !== null) {
@@ -793,7 +804,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
 
   private async refreshAfterCommittedMutation(): Promise<void> {
     try {
-      await this.refresh()
+      await this.refreshAfterWrite()
     } catch {
       // The server mutation is already committed. Keep the successful result so the
       // caller cannot accidentally retry it; the next scheduled/manual refresh heals
