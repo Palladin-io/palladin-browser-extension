@@ -502,7 +502,7 @@ export function AuditPanel({
                     </button>
                   ) : null}
                 </ChipOverflowRow>
-                <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open}>
+                <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open} inert={!open}>
                   <div>
                     <DetailsZone reason={item.reason} reasonLabel={t(reasonLabel(item))} fields={fields} />
                   </div>

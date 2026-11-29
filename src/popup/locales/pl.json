@@ -784,7 +784,7 @@
   "audit.event.org.member-removed": "Członek usunięty",
   "audit.sentence.org.member-removed": "{actor} usunął {member}",
   "audit.event.audit.export.requested": "Eksport dziennika zlecony",
-  "audit.sentence.audit.export.requested": "{actor} wyeksportował dziennik",
+  "audit.sentence.audit.export.requested": "{actor} zlecił eksport dziennika",
   "audit.event.agent-submission.submitted": "Zgłoszenie agenta",
   "audit.sentence.agent-submission.submitted": "{agent} przesłał sekret",
   "audit.event.agent-submission.approved": "Zgłoszenie zatwierdzone",

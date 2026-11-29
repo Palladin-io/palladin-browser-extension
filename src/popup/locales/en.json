@@ -784,7 +784,7 @@
   "audit.event.org.member-removed": "Member removed",
   "audit.sentence.org.member-removed": "{actor} removed {member}",
   "audit.event.audit.export.requested": "Audit export requested",
-  "audit.sentence.audit.export.requested": "{actor} exported the log",
+  "audit.sentence.audit.export.requested": "{actor} requested a log export",
   "audit.event.agent-submission.submitted": "Submission received",
   "audit.sentence.agent-submission.submitted": "{agent} submitted a secret",
   "audit.event.agent-submission.approved": "Submission approved",

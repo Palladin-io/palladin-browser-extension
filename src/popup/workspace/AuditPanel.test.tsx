@@ -214,3 +214,12 @@ it('names a membership target from the member directory, never the denormalized 
   await waitFor(() => expect(chipTexts(container)).toContain('Synthetic member'));
   expect(container.textContent).not.toContain('Stale row name');
 });
+
+it('keeps collapsed details out of keyboard navigation until the row is expanded', async () => {
+  const { container } = renderRows([accessRow()]);
+  const reason = await screen.findByRole('button', { name: 'Reason' });
+  const reveal = container.querySelector<HTMLElement>('.audit-reason-reveal')!;
+  expect(reveal.hasAttribute('inert')).toBe(true);
+  fireEvent.click(reason);
+  expect(reveal.hasAttribute('inert')).toBe(false);
+});
