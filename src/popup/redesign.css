@@ -1727,7 +1727,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .audit-reason-reveal > div > :first-child { margin-top: 10px; }
 .audit-primary strong { font-weight: 600; color: var(--cv-t1); }
 .details-zone { overflow: hidden; border: 1px solid var(--cv-border); border-radius: 12px; background: var(--cv-surface); }
-.details-zone-main { padding: 14px; }
+.details-zone-main { padding: 14px; border-bottom: 1px solid var(--cv-border); }
 .details-zone h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: var(--cv-t1); }
 .details-zone-divider { color: var(--cv-t3); }
 .details-zone-title { color: var(--cv-t2); }
@@ -1737,7 +1737,6 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .details-zone-grid dd { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: var(--cv-t1); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .details-zone-grid dd[data-mono='true'] { font-family: var(--font-mono, monospace); }
 .details-zone-reason { margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: var(--cv-t1); white-space: pre-wrap; overflow-wrap: anywhere; }
-.details-zone-rest { padding: 0 14px 14px; border-top: 1px solid var(--cv-border); }
 .audit-details-toggle {
   flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
@@ -1761,3 +1760,27 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .chip-overflow-toggle:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: 2px; }
 .chip-overflow-toggle .popup-icon { width: 14px; height: 14px; transform: rotate(180deg); }
 .chip-overflow-trailing { display: flex; flex-shrink: 1; min-width: 0; }
+/* Audit row: the event icon shares the Agent/Entry identity frame (neutral fill, 1.5px border in the event colour). */
+.audit-event .audit-icon { border-radius: 9px; border: 1.5px solid var(--event-color); background: var(--cv-surface); color: var(--event-color); }
+/* Identity icons shrink to the chip glyph size, without their frame. */
+.audit-chips span > span.grant-avatar[aria-hidden], .audit-chips span > span.entry-icon[aria-hidden] {
+  display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; padding: 0;
+  border: 0; border-radius: 3px; background: transparent; overflow: hidden; font-size: 7px; line-height: 1;
+}
+.audit-chips span > span.grant-avatar[aria-hidden] svg, .audit-chips span > span.entry-icon[aria-hidden] svg { width: 12px; height: 12px; }
+.audit-chips span > span.grant-avatar[aria-hidden] img, .audit-chips span > span.entry-icon[aria-hidden] img { width: 12px; height: 12px; object-fit: cover; }
+.audit-panel .workspace-toolbar .search-bar { flex: 1; min-width: 0; margin: 0; }
+/* Details grid: full separators like the mobile details card; linked cells open their target. */
+.details-zone-grid { gap: 0; margin: 0; }
+.details-zone-grid > div { border-bottom: 1px solid var(--cv-border); }
+.details-zone-grid > div:nth-child(odd) { border-right: 1px solid var(--cv-border); }
+.details-zone-grid > div:nth-last-child(-n+2):nth-child(odd), .details-zone-grid > div:nth-last-child(-n+2):nth-child(odd) + div { border-bottom: 0; }
+.details-zone-grid > div > .details-zone-value { display: block; padding: 10px 14px; }
+.details-zone-grid > div > button {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 10px 14px; border: 0;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.15s;
+}
+.details-zone-grid > div > button:hover { background: var(--cv-card-hover, color-mix(in srgb, var(--cv-t1) 5%, transparent)); }
+.details-zone-grid > div > button:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: -2px; }
+.details-zone-grid > div > button > .details-zone-value { flex: 1; min-width: 0; }
+.details-zone-grid > div > button > .popup-icon { width: 14px; height: 14px; color: var(--cv-t3); }

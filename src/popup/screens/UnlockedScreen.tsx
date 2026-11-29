@@ -236,6 +236,7 @@ function UnlockedContent({
             client={workspaceClient}
             entries={list.all}
             onBack={() => { setScope(null); setView(auditTarget?.kind === 'share' ? 'shares' : auditTarget ? 'grants' : 'vault'); }}
+            onOpenEntry={(entry) => { setAuditTarget(undefined); navigation.update({ view: 'vault', scope: null, selected: entryRef(entry) }); }}
             entryId={scope?.id}
             vaultId={auditTarget?.vaultId ?? scope?.vaultId}
           />

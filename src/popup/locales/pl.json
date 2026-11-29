@@ -763,6 +763,7 @@
   "audit.method.get": "Odczyt",
   "audit.method.exec": "Polecenie",
   "audit.method.inject": "Formularz",
+  "audit.search": "Szukaj w dzienniku…",
   "audit.chips.more": "Pokaż jeszcze: {count}",
   "audit.chips.less": "Pokaż mniej",
   "audit.reason.short": "Powód",

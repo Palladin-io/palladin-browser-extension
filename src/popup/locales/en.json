@@ -763,6 +763,7 @@
   "audit.method.get": "Get",
   "audit.method.exec": "Exec",
   "audit.method.inject": "Inject",
+  "audit.search": "Search the log…",
   "audit.chips.more": "Show {count} more",
   "audit.chips.less": "Show less",
   "audit.reason.short": "Reason",

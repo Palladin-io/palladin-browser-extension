@@ -16,6 +16,9 @@ import { useI18n, type TranslationKey } from '../i18n';
 import { Button } from '../components/Button';
 import { PopupIcon, type PopupIconName } from '../components/PopupIcon';
 import { DetailsZone, type DetailField } from '../components/DetailsZone';
+import { AgentIcon } from '../components/AgentIcon';
+import { EntryIcon } from '../components/EntryIcon';
+import { SearchBar } from '../components/SearchBar';
 import { ChipOverflowRow } from '../components/ChipOverflowRow';
 import type { WorkspaceClient } from './client';
 
@@ -175,10 +178,10 @@ const reasonLabel = (item: AuditLogItem): TranslationKey =>
   item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request';
 
 /** Keeps both ends of a long name visible; the title and screen-reader text carry the full value. */
-function Chip({ className, icon, value }: { className?: string; icon: PopupIconName; value: string }): React.JSX.Element {
+function Chip({ className, icon, leading, value }: { className?: string; icon: PopupIconName; leading?: React.ReactNode; value: string }): React.JSX.Element {
   return (
     <span className={className} title={value}>
-      <PopupIcon name={icon} />
+      {leading ?? <PopupIcon name={icon} />}
       <span aria-hidden="true">{middleEllipsis(value)}</span>
       <span className="sr-only">{value}</span>
     </span>
@@ -196,8 +199,10 @@ export function AuditPanel({
   entryId,
   vaultId,
   onBack,
+  onOpenEntry,
   target, preview = false, onViewAll,
 }: {
+  onOpenEntry?: ((entry: EntryMetadata) => void) | undefined;
   target?: AuditTarget | undefined;
   preview?: boolean;
   onViewAll?: (() => void) | undefined;
@@ -221,6 +226,7 @@ export function AuditPanel({
   const inFlight = useRef(false);
   const [pageError, setPageError] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   useEffect(
     () => () => {
       revision.current++;
@@ -282,7 +288,20 @@ export function AuditPanel({
     observer.observe(target);
     return () => observer.disconnect();
   }, [cursor, busy, pageError, preview, scoped]);
-  const visibleItems = target ? items.filter(item => matchesAuditTarget(item, target)) : items;
+  const agentNameOf = (id: string | null | undefined) => (id ? agents.find((agent) => agent.agentId === id)?.name : undefined);
+  const memberNameOf = (id: string | null | undefined) => (id ? members.find((member) => member.userId === id)?.displayName : undefined);
+  const needle = query.trim().toLocaleLowerCase();
+  // Matches what the row shows: agent, resource (Entry or Vault) and author; all resolved locally.
+  const matchesQuery = (item: AuditLogItem) => !needle || [
+    agentNameOf(item.agentId) ?? item.agentName ?? item.metadata.agentName,
+    memberNameOf(item.userId) ?? item.actorName,
+    memberNameOf(item.metadata.targetUserId),
+    item.metadata.memberName,
+    entries.find((entry) => entry.id === item.entryId)?.name,
+    entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName,
+    item.metadata.keyName,
+  ].some((value) => value?.toLocaleLowerCase().includes(needle));
+  const visibleItems = (target ? items.filter(item => matchesAuditTarget(item, target)) : items).filter(matchesQuery);
   return (
     <section
       className={`workspace-panel audit-panel${preview ? " audit-preview" : ""}`}
@@ -302,6 +321,7 @@ export function AuditPanel({
             </option>
           ))}
         </FilterSelect>)}
+        <SearchBar value={query} onChange={setQuery} placeholder={t('audit.search')} />
         <RefreshButton busy={busy} onClick={() => { client.invalidate?.(['workspace/audit'], false); void load(); }} />
         </>}
       </div>
@@ -320,8 +340,9 @@ export function AuditPanel({
               entry.id === item.entryId &&
               (!item.vaultId || entry.vaultId === item.vaultId),
           );
+          const agentIdentity = item.agentId ? agents.find((agent) => agent.agentId === item.agentId) : undefined;
           const agentName = item.agentId
-            ? (agents.find((agent) => agent.agentId === item.agentId)?.name ?? item.agentName ?? item.metadata.agentName ?? shorten(item.agentId))
+            ? (agentIdentity?.name ?? item.agentName ?? item.metadata.agentName ?? shorten(item.agentId))
             : item.metadata.agentName;
           const userName = item.userId
             ? (members.find((member) => member.userId === item.userId)?.displayName ?? item.actorName ?? shorten(item.userId))
@@ -358,8 +379,12 @@ export function AuditPanel({
               : undefined;
           // Every property of the row, in the same order as the mobile details sheet.
           const fields: DetailField[] = [
-            { label: t('audit.detail.who'), value: slots.actor },
-            { label: t('audit.detail.event'), value: isKnownEvent(item.eventType) ? t(eventLabel(item.eventType)) : item.eventType },
+            { label: t('audit.detail.who'), value: slots.actor, open: () => setQuery(slots.actor) },
+            {
+              label: t('audit.detail.event'),
+              value: isKnownEvent(item.eventType) ? t(eventLabel(item.eventType)) : item.eventType,
+              ...(!entryId && !target && isKnownEvent(item.eventType) ? { open: () => setFilter([item.eventType]) } : {}),
+            },
             ...(([
               ['audit.detail.agent', item.actorType !== 'agent' ? agentName : undefined],
               ['audit.detail.account', targetUserName],
@@ -373,7 +398,7 @@ export function AuditPanel({
               ['audit.detail.apiKey', item.eventType.startsWith('apikey.') ? item.metadata.keyName : undefined],
               ['audit.detail.export', exportLabel],
             ] satisfies [TranslationKey, string | undefined][])
-              .flatMap(([label, value]) => (value ? [{ label: t(label), value }] : []))),
+              .flatMap(([label, value]) => (value ? [{ label: t(label), value, ...linkFor(label, value) }] : []))),
             ...(item.metadata.shareId ? [{ label: t('audit.detail.sharing'), value: shorten(item.metadata.shareId), mono: true }] : []),
             ...(item.metadata.ipAddress ? [{ label: t('audit.detail.ip'), value: item.metadata.ipAddress, mono: true }] : []),
             ...(item.metadata.hostname ? [{ label: t('audit.detail.host'), value: item.metadata.hostname, mono: true }] : []),
@@ -384,6 +409,14 @@ export function AuditPanel({
                 : item.createdAt,
             },
           ];
+          // Entries open in the Vault tab; other people and resources narrow this log by name.
+          function linkFor(label: TranslationKey, value: string): Pick<DetailField, 'open'> {
+            if (label === 'audit.detail.entry') return entry && onOpenEntry ? { open: () => onOpenEntry(entry) } : {};
+            if (label === 'audit.detail.agent' || label === 'audit.detail.vault' || label === 'audit.detail.account' || label === 'audit.detail.member') {
+              return { open: () => setQuery(value) };
+            }
+            return {};
+          }
           const open = expanded === item.id;
           const detailsId = `audit-details-${item.id}`;
           const toggle = () => setExpanded(current => current === item.id ? null : item.id);
@@ -419,7 +452,14 @@ export function AuditPanel({
                     </button>
                   ) : null}
                 >
-                  {agentName ? <Chip className="audit-agent" icon="agent" value={agentName} /> : null}
+                  {agentName ? (
+                    <Chip
+                      className="audit-agent"
+                      icon="agent"
+                      value={agentName}
+                      leading={agentIdentity ? <AgentIcon agentId={agentIdentity.agentId} name={agentIdentity.name} iconKey={agentIdentity.iconKey} iconColor={agentIdentity.iconColor} /> : undefined}
+                    />
+                  ) : null}
                   {targetUserName ? <Chip icon="user" value={targetUserName} /> : null}
                   {item.actorType === 'agent' && agentName ? null : item.actorType === 'user' && userName ? (
                     <Chip icon="user" value={userName} />
@@ -430,7 +470,12 @@ export function AuditPanel({
                     <Chip icon="user" value={item.metadata.memberName} />
                   ) : null}
                   {entry && !preview ? (
-                    <Chip className="audit-entry" icon="key" value={entry.name} />
+                    <Chip
+                      className="audit-entry"
+                      icon="key"
+                      value={entry.name}
+                      leading={<EntryIcon name={entry.name} type={entry.type} {...(entry.icon ? { icon: entry.icon } : {})} {...(entry.color ? { color: entry.color } : {})} />}
+                    />
                   ) : item.entryId && !entry && !preview ? (
                     <span className="audit-entry" data-unavailable="true"><PopupIcon name="key" />{t('share.unavailableEntry')} · {shorten(item.entryId)}</span>
                   ) : null}

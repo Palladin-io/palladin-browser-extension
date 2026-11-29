@@ -1,9 +1,12 @@
 import { useI18n } from '../i18n';
+import { PopupIcon } from './PopupIcon';
 
 export interface DetailField {
   readonly label: string;
   readonly value: string;
   readonly mono?: boolean;
+  /** Opens the related view or narrows the log to this value, as on mobile. */
+  readonly open?: () => void;
 }
 
 function DetailGrid({ fields }: { fields: readonly DetailField[] }): React.JSX.Element {
@@ -11,11 +14,25 @@ function DetailGrid({ fields }: { fields: readonly DetailField[] }): React.JSX.E
     <dl className="details-zone-grid">
       {fields.map((field) => (
         <div key={field.label}>
-          <dt className="details-zone-label">{field.label}</dt>
-          <dd data-mono={field.mono ? 'true' : undefined}>{field.value}</dd>
+          {field.open ? (
+            <button type="button" onClick={field.open}>
+              <DetailValue field={field} />
+              <PopupIcon name="chevron" />
+            </button>
+          ) : <DetailValue field={field} />}
         </div>
       ))}
+      {fields.length % 2 ? <div aria-hidden="true" /> : null}
     </dl>
+  );
+}
+
+function DetailValue({ field }: { field: DetailField }): React.JSX.Element {
+  return (
+    <span className="details-zone-value">
+      <dt className="details-zone-label">{field.label}</dt>
+      <dd data-mono={field.mono ? 'true' : undefined}>{field.value}</dd>
+    </span>
   );
 }
 
@@ -36,9 +53,9 @@ export function DetailsZone({ reason, reasonLabel, fields }: {
             <span className="details-zone-title">{reasonLabel}</span>
           </> : null}
         </h4>
-        {reason ? <p className="details-zone-reason">{reason}</p> : <DetailGrid fields={fields} />}
+        {reason ? <p className="details-zone-reason">{reason}</p> : null}
       </div>
-      {reason ? <div className="details-zone-rest"><DetailGrid fields={fields} /></div> : null}
+      <DetailGrid fields={fields} />
     </section>
   );
 }

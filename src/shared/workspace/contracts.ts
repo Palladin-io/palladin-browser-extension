@@ -131,6 +131,8 @@ export interface Page<T> {
 export interface AgentIdentity {
   agentId: string;
   name: string | null;
+  iconKey?: string | null;
+  iconColor?: string | null;
 }
 export interface MemberIdentity {
   userId: string;
