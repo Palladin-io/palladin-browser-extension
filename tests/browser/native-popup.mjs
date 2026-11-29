@@ -35,14 +35,14 @@ async function connectNativeSurface(worker, profile, extensionId, surface, attac
     if (!call) return
     calls.delete(message.id)
     clearTimeout(call.timer)
-    if (message.error) call.reject(new Error(`Browser protocol error: ${message.error.code}`))
+    if (message.error) call.reject(new Error(`Browser protocol error: ${message.error.code} (${call.method})`))
     else call.resolve(message.result)
   }
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     if (socket.readyState !== WebSocket.OPEN) { reject(new Error('Browser protocol socket closed')); return }
     const id = ++serial
     const timer = setTimeout(() => { calls.delete(id); reject(new Error(`Browser protocol timeout: ${method}`)) }, 15000)
-    calls.set(id, { resolve, reject, timer })
+    calls.set(id, { resolve, reject, timer, method })
     socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
   })
   const popupUrl = `chrome-extension://${extensionId}/src/${surface}/index.html`
