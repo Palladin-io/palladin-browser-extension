@@ -1755,7 +1755,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .details-zone-label { margin: 0; font-size: 11px; font-weight: 500; color: var(--cv-t3); }
 .details-zone-reason { margin-top: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--cv-border); }
 .details-zone-reason-text { margin: 2px 0 0; font-size: 12px; line-height: 1.6; color: var(--cv-t1); white-space: pre-wrap; overflow-wrap: anywhere; }
-.details-zone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 20px; margin: 10px 0 0; }
+.details-zone-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin: 10px 0 0; }
 .details-zone-grid > div { min-width: 0; }
 .details-zone-grid dd { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: var(--cv-t1); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .details-zone-grid dd[data-mono='true'] { font-family: var(--font-mono, monospace); }
