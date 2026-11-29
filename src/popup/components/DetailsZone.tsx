@@ -6,7 +6,7 @@ export interface DetailField {
   readonly mono?: boolean;
 }
 
-/** Neutral "Details" zone: the reason, then a grid of the row's properties. */
+/** Neutral "Details" zone: the row's properties, then the reason across the full width. */
 export function DetailsZone({ reason, reasonLabel, fields }: {
   reason?: string | null | undefined;
   reasonLabel: string;
@@ -15,21 +15,24 @@ export function DetailsZone({ reason, reasonLabel, fields }: {
   const { t } = useI18n();
   return (
     <section className="details-zone">
-      <h4>{t('audit.details')}</h4>
-      {reason ? (
-        <div className="details-zone-reason">
-          <p className="details-zone-label">{reasonLabel}</p>
-          <p className="details-zone-reason-text">{reason}</p>
-        </div>
-      ) : null}
-      <dl className="details-zone-grid">
-        {fields.map((field) => (
-          <div key={field.label}>
-            <dt className="details-zone-label">{field.label}</dt>
-            <dd data-mono={field.mono ? 'true' : undefined}>{field.value}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="details-zone-main">
+        <h4>
+          <span>{t('audit.details')}</span>
+          {reason ? <>
+            <span aria-hidden="true" className="details-zone-divider">|</span>
+            <span className="details-zone-title">{reasonLabel}</span>
+          </> : null}
+        </h4>
+        <dl className="details-zone-grid">
+          {fields.map((field) => (
+            <div key={field.label}>
+              <dt className="details-zone-label">{field.label}</dt>
+              <dd data-mono={field.mono ? 'true' : undefined}>{field.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      {reason ? <p className="details-zone-reason">{reason}</p> : null}
     </section>
   );
 }

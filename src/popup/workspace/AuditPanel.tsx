@@ -349,9 +349,32 @@ export function AuditPanel({
           };
           if (item.actorType === 'user' && userName) slots.actor = userName;
           const createdAt = new Date(item.createdAt);
+          const scope = item.metadata.grantType?.toLowerCase();
+          const shownEntry = entry ? entry.name : item.entryId ? `${t('share.unavailableEntry')} · ${shorten(item.entryId)}` : undefined;
+          const exportLabel = item.eventType === 'vault.exported' && item.metadata.entryCount
+            ? t('audit.chip.entries', { count: item.metadata.entryCount })
+            : item.eventType === 'audit.export.requested'
+              ? t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull')
+              : undefined;
+          // Every property of the row, in the same order as the mobile details sheet.
           const fields: DetailField[] = [
             { label: t('audit.detail.who'), value: slots.actor },
-            ...(item.actorType !== 'agent' && agentName ? [{ label: t('audit.detail.agent'), value: agentName }] : []),
+            { label: t('audit.detail.event'), value: isKnownEvent(item.eventType) ? t(eventLabel(item.eventType)) : item.eventType },
+            ...(([
+              ['audit.detail.agent', item.actorType !== 'agent' ? agentName : undefined],
+              ['audit.detail.account', targetUserName],
+              ['audit.detail.member', item.eventType.startsWith('org.member-') ? item.metadata.memberName : undefined],
+              ['audit.detail.role', role],
+              ['audit.detail.entry', shownEntry],
+              ['audit.detail.login', entry?.username ? t(loginKey(entry, item), { login: entry.username }) : undefined],
+              ['audit.detail.vault', vaultName],
+              ['audit.detail.method', method ? t(method.label) : undefined],
+              ['audit.detail.scope', scope === 'full' ? t('audit.chip.full') : scope === 'granular' ? t('audit.scope.entry') : undefined],
+              ['audit.detail.apiKey', item.eventType.startsWith('apikey.') ? item.metadata.keyName : undefined],
+              ['audit.detail.export', exportLabel],
+            ] satisfies [TranslationKey, string | undefined][])
+              .flatMap(([label, value]) => (value ? [{ label: t(label), value }] : []))),
+            ...(item.metadata.shareId ? [{ label: t('audit.detail.sharing'), value: shorten(item.metadata.shareId), mono: true }] : []),
             ...(item.metadata.ipAddress ? [{ label: t('audit.detail.ip'), value: item.metadata.ipAddress, mono: true }] : []),
             ...(item.metadata.hostname ? [{ label: t('audit.detail.host'), value: item.metadata.hostname, mono: true }] : []),
             {
@@ -394,18 +417,16 @@ export function AuditPanel({
                       <PopupIcon name="expand" />
                     </button>
                   ) : null}
-                  {item.actorType === 'agent' && agentName ? (
-                    <Chip className="audit-agent" icon="agent" value={agentName} />
-                  ) : item.actorType === 'user' && userName ? (
+                  {agentName ? <Chip className="audit-agent" icon="agent" value={agentName} /> : null}
+                  {item.actorType === 'agent' && agentName ? null : item.actorType === 'user' && userName ? (
                     <Chip icon="user" value={userName} />
                   ) : (
                     <span><PopupIcon name={item.actorType === 'externalRecipient' ? 'link' : item.actorType === 'system' ? 'settings' : 'user'} />{t(item.actorType === 'system' ? 'audit.system' : item.actorType === 'externalRecipient' ? 'audit.recipient' : 'audit.unknownActor')}</span>
                   )}
-                  {item.actorType !== 'agent' && agentName ? <Chip className="audit-agent" icon="agent" value={agentName} /> : null}
+                  {targetUserName ? <Chip icon="user" value={targetUserName} /> : null}
                   {item.eventType.startsWith('org.member-') && item.metadata.memberName ? (
                     <Chip icon="user" value={item.metadata.memberName} />
                   ) : null}
-                  {targetUserName ? <Chip icon="user" value={targetUserName} /> : null}
                   {entry && !preview ? (
                     <Chip className="audit-entry" icon="key" value={entry.name} />
                   ) : item.entryId && !entry && !preview ? (
