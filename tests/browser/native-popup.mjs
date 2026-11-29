@@ -35,14 +35,14 @@ async function connectNativeSurface(worker, profile, extensionId, surface, attac
     if (!call) return
     calls.delete(message.id)
     clearTimeout(call.timer)
-    if (message.error) call.reject(new Error(`Browser protocol error: ${message.error.code}`))
+    if (message.error) call.reject(new Error(`Browser protocol error: ${message.error.code} (${call.method})`))
     else call.resolve(message.result)
   }
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     if (socket.readyState !== WebSocket.OPEN) { reject(new Error('Browser protocol socket closed')); return }
     const id = ++serial
     const timer = setTimeout(() => { calls.delete(id); reject(new Error(`Browser protocol timeout: ${method}`)) }, 15000)
-    calls.set(id, { resolve, reject, timer })
+    calls.set(id, { resolve, reject, timer, method })
     socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
   })
   const popupUrl = `chrome-extension://${extensionId}/src/${surface}/index.html`
@@ -148,6 +148,7 @@ async function connectNativeSurface(worker, profile, extensionId, surface, attac
       return exceptionDetails ? {error:true} : result.value;
     },
     async hasCaptureReview() { return evaluate('Boolean(document.querySelector(".capture-review"))') },
+    async captureIdentityName() { return evaluate('document.querySelector(".capture-review-identity strong")?.textContent ?? ""') },
     async captureVaultIs(name) { return evaluate(`document.querySelector('.capture-review [role="combobox"][aria-label="Destination Vault"]')?.textContent === ${JSON.stringify(name)}`) },
     async captureCustomOptionNames() {
       return evaluate(`(() => {const options=[...document.querySelectorAll('.capture-custom-fields [role="option"]')];return {nativeSelect:!!document.querySelector('.capture-custom-fields select'),options:options.map(option=>option.textContent.trim()),geometry:options.map(option=>{const rect=option.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,viewportWidth:innerWidth,viewportHeight:innerHeight,hitClass:hit?.className,hitTag:hit?.tagName};}),allReachable:options.every(option=>{const rect=option.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);return rect.top>=0&&rect.bottom<=innerHeight&&!!hit&&(hit===option||option.contains(hit));})};})()`);

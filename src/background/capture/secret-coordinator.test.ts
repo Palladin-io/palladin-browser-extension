@@ -75,7 +75,7 @@ describe('secret capture coordinator', () => {
     const pending = f.coordinator.save(('id' in first ? first.id : ''), 'v', entry); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
     expect(await f.coordinator.save(('id' in first ? first.id : ''), 'v', entry)).toEqual({ status: 'busy' });
     await vi.waitFor(() => expect(release).toBeTypeOf('function'));
-    f.lock(); release(); expect(await pending).toEqual({ status: 'stale' }); expect(f.writes()).toBe(0);
+    f.lock(); release(); expect(await pending).toEqual({ status: 'locked' }); expect(f.writes()).toBe(0);
   });
 });
 
@@ -174,6 +174,29 @@ it('rejects an observation when its own tab closes during admission', async () =
   f.coordinator.clear();
 });
 
+it('tells a late save that the review timed out, Palladin locked or the page changed', async () => {
+  const timed = fixture(); const first = await timed.coordinator.observe(candidate, source);
+  timed.setNow(1 + 180_001);
+  expect(await timed.coordinator.save('id' in first ? first.id : '', 'v', entry)).toEqual({ status: 'expired' });
+  const locked = fixture(); const second = await locked.coordinator.observe(candidate, source);
+  locked.lock();
+  expect(await locked.coordinator.save('id' in second ? second.id : '', 'v', entry)).toEqual({ status: 'locked' });
+  const moved = fixture(); const third = await moved.coordinator.observe(candidate, source);
+  moved.navigate();
+  expect(await moved.coordinator.save('id' in third ? third.id : '', 'v', entry)).toEqual({ status: 'stale' });
+  expect(timed.writes() + locked.writes() + moved.writes()).toBe(0);
+});
+
+it('reports expiry when the real three-minute timer removed the capture first', async () => {
+  vi.useFakeTimers();
+  try {
+    const f = fixture(); const observed = await f.coordinator.observe(candidate, source);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(await f.coordinator.save('id' in observed ? observed.id : '', 'v', entry)).toEqual({ status: 'expired' });
+    expect(f.writes()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
 it('mutes all queued candidates for the site while retaining a different site', async () => {
   const f = fixture(); const first = await f.coordinator.observe(candidate, source);
   const second = await f.coordinator.observe({ ...candidate, value: 'synthetic-other-key' }, { ...source, url: 'https://other.example.test/keys' });
@@ -189,8 +212,10 @@ it('exposes only masked card identity and no key material in page notice metadat
   const f = fixture();
   const card = await f.coordinator.observe({kind:'card',cardNumber:'4242424242424242',cardholderName:'Synthetic',expiryMonth:'05',expiryYear:'2030',cvv:'987'},source);
   expect(card).toMatchObject({status:'accepted',notice:{kind:'card',name:'Visa',site:'pay.example.test',detail:'•••• 4242',cardBrand:'Visa'}});
-  expect(JSON.stringify(card)).not.toContain('4242424242424242');
-  expect(JSON.stringify(card)).not.toContain('987');
+  // The random notice id may contain any digits, so check everything except it.
+  const { id: _cardId, ...cardMetadata } = card as { id?: string };
+  expect(JSON.stringify(cardMetadata)).not.toContain('4242424242424242');
+  expect(JSON.stringify(cardMetadata)).not.toContain('987');
   const key = await f.coordinator.observe(candidate,source);
   expect(key).toMatchObject({status:'accepted',notice:{kind:'key',name:'pay.example.test',detail:''}});
   expect(JSON.stringify(key)).not.toContain(candidate.value);
