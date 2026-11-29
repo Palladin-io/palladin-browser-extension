@@ -1754,7 +1754,6 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .chip-overflow-toggle:hover { color: var(--cv-t1); }
 .chip-overflow-toggle:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: 2px; }
 .chip-overflow-toggle .popup-icon { width: 14px; height: 14px; transform: rotate(180deg); }
-.chip-overflow-trailing { display: flex; flex-shrink: 1; min-width: 0; }
 /* Audit row: the event icon shares the Agent/Entry identity frame (neutral fill, 1.5px border in the event colour). */
 .audit-event .audit-icon { border-radius: 9px; border: 1.5px solid var(--event-color); background: var(--cv-surface); color: var(--event-color); }
 /* Identity icons shrink to the chip glyph size, without their frame. */

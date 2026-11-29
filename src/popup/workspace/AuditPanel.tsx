@@ -437,22 +437,7 @@ export function AuditPanel({
                     : t('audit.unknownEvent', { event: item.eventType })}
                 </p>
                 <RelativeTime value={item.createdAt} /></div>
-                <ChipOverflowRow
-                  className="audit-chips"
-                  trailing={item.reason ? (
-                    <button
-                      type="button"
-                      className="audit-reason-chip"
-                      aria-expanded={open}
-                      aria-controls={detailsId}
-                      onClick={toggle}
-                    >
-                      <PopupIcon name="reason" /><span className="chip-divider" aria-hidden="true" />
-                      {t('audit.reason.short')}
-                      <PopupIcon name="expand" />
-                    </button>
-                  ) : null}
-                >
+                <ChipOverflowRow className="audit-chips">
                   {agentName ? (
                     <Chip
                       className="audit-agent"
@@ -498,6 +483,19 @@ export function AuditPanel({
                     <span><PopupIcon name="download" /><span className="chip-divider" aria-hidden="true" />{t('audit.chip.entries', { count: item.metadata.entryCount })}</span>
                   ) : item.eventType === 'audit.export.requested' ? (
                     <span><PopupIcon name="download" /><span className="chip-divider" aria-hidden="true" />{t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull')}</span>
+                  ) : null}
+                  {item.reason ? (
+                    <button
+                      type="button"
+                      className="audit-reason-chip"
+                      aria-expanded={open}
+                      aria-controls={detailsId}
+                      onClick={toggle}
+                    >
+                      <PopupIcon name="reason" /><span className="chip-divider" aria-hidden="true" />
+                      {t('audit.reason.short')}
+                      <PopupIcon name="expand" />
+                    </button>
                   ) : null}
                 </ChipOverflowRow>
                 <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open}>
