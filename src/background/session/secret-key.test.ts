@@ -10,10 +10,11 @@ import {
   toBase64Url,
   type PairingEnvelope,
 } from "@palladin/crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AuthClient, type FetchLike } from "./auth-client";
 import { AutoLock } from "./auto-lock";
+import { SecretKeyEnrollment } from "./secret-key-enrollment";
 import { SessionManager } from "./session-manager";
 import { SessionStore } from "./session-store";
 import {
@@ -216,6 +217,33 @@ describe("Identity v2 sign-in with the Secret Key", () => {
 
     expect(device.secrets.size).toBe(0);
   });
+
+  it("forgets a Secret Key whose write was still pending when sign-out ran", async () => {
+    let storeStarted!: () => void;
+    let releaseStore!: () => void;
+    const started = new Promise<void>((resolve) => { storeStarted = resolve; });
+    const released = new Promise<void>((resolve) => { releaseStore = resolve; });
+    class SlowDevice extends FakeAccountSecretDevice {
+      override async store(accountId: string, accountSecret: Uint8Array): Promise<void> {
+        storeStarted();
+        await released;
+        await super.store(accountId, accountSecret);
+      }
+    }
+    const device = new SlowDevice();
+    const { mgr } = harness(account, device);
+    await mgr.login(account.email, account.password);
+    mgr.secretKey.submitSecretKey(formatSecretKey(account.accountId, secret));
+
+    const login = mgr.login(account.email, account.password);
+    await started;
+    await mgr.logout("manual");
+    releaseStore();
+
+    await expect(login).rejects.toBeDefined();
+    expect(device.secrets.size).toBe(0);
+    expect(await mgr.getStatus()).toBe("signed-out");
+  });
 });
 
 describe("Secret Key transfer to this browser (recipient-shows-qr)", () => {
@@ -301,5 +329,48 @@ describe("Secret Key transfer to this browser (recipient-shows-qr)", () => {
     const { mgr } = harness(account);
 
     await expect(mgr.secretKey.startTransfer()).rejects.toMatchObject({ code: "secret-key-transfer-failed" });
+  });
+});
+
+describe("Overlapping Secret Key transfer starts", () => {
+  it("keeps only the newest transfer and cancels a superseded one", async () => {
+    const olderId = "01010101-0101-4101-8101-010101010101";
+    const newerId = "02020202-0202-4202-8202-020202020202";
+    const created: ((transferId: string) => void)[] = [];
+    const claimed: string[] = [];
+    const cancelled: string[] = [];
+    const doFetch: FetchLike = async (input, init) => {
+      const url = String(input);
+      if (url === `${API}/api/auth/secret-key-transfers`) {
+        const transferId = await new Promise<string>((respond) => { created.push(respond); });
+        return Response.json({ transferId, challenge: CHALLENGE, pollToken: `poll-${transferId}`,
+          expiresAt: new Date(1_000_000 + 300_000).toISOString() });
+      }
+      if (url.endsWith("/claim")) {
+        claimed.push(url);
+        return new Response(null, { status: 202 });
+      }
+      if (init?.method === "DELETE") {
+        cancelled.push(url);
+        return new Response(null, { status: 204 });
+      }
+      return new Response(null, { status: 404 });
+    };
+    const enrollment = new SecretKeyEnrollment(new AuthClient(doFetch, API), () => 1_000_000);
+    enrollment.require({ accountId: OTHER_ACCOUNT_ID, apiUrl: API });
+
+    const older = enrollment.startTransfer();
+    await vi.waitFor(() => expect(created).toHaveLength(1));
+    const newer = enrollment.startTransfer();
+    await vi.waitFor(() => expect(created).toHaveLength(2));
+    created[1]!(newerId);
+    const offer = await newer;
+    created[0]!(olderId);
+
+    await expect(older).rejects.toMatchObject({ code: "secret-key-transfer-failed" });
+    expect(cancelled).toEqual([`${API}/api/auth/secret-key-transfers/${olderId}`]);
+    await expect(enrollment.pollTransfer()).resolves.toBe("pending");
+    expect(claimed).toEqual([`${API}/api/auth/secret-key-transfers/${newerId}/claim`]);
+    expect(parsePairingQr(offer.qrPayload)).toMatchObject({ flow: "recipient-shows-qr" });
   });
 });

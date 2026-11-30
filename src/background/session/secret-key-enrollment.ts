@@ -79,6 +79,7 @@ export class SecretKeyEnrollment {
   private scope: SecretKeyScope | null = null;
   private transfer: ActiveTransfer | null = null;
   private pending: PendingSecret | null = null;
+  private transferAttempt = 0;
 
   constructor(
     private readonly authClient: AuthClient,
@@ -95,11 +96,17 @@ export class SecretKeyEnrollment {
   async startTransfer(): Promise<SecretKeyTransferOffer> {
     const scope = this.requiredScope();
     this.endTransfer();
+    const attempt = this.transferAttempt;
     const keyPair = await generatePairingKeyPair();
     let adopted = false;
     try {
       const session = await this.authClient.createSecretKeyTransfer(toBase64Url(keyPair.publicKey), scope.apiUrl);
-      if (this.scope !== scope) throw transferFailed();
+      // A later start, cancel or typed Secret Key supersedes this request; the
+      // popup shows only the newest QR, so an older session must not be polled.
+      if (this.scope !== scope || this.transferAttempt !== attempt) {
+        void this.authClient.cancelSecretKeyTransfer(session.transferId, session.pollToken, scope.apiUrl);
+        throw transferFailed();
+      }
       const now = this.now();
       const serverExpiry = Date.parse(session.expiresAt);
       const expiresAt = Math.min(Number.isFinite(serverExpiry) ? serverExpiry : now, now + MAXIMUM_TRANSFER_MS);
@@ -226,6 +233,7 @@ export class SecretKeyEnrollment {
   }
 
   private endTransfer(): void {
+    this.transferAttempt += 1;
     const transfer = this.transfer;
     if (!transfer) return;
     this.transfer = null;

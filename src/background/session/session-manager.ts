@@ -194,6 +194,7 @@ export class SessionManager {
   private sharedUnlockLimits: SessionUnlockLimits | null = null;
   private sharedUnlockLocalDeadline = Infinity;
   private sessionClearGeneration = 0;
+  private signOutGeneration = 0;
 
   constructor(deps: SessionManagerDeps) {
     this.store = deps.store;
@@ -915,6 +916,8 @@ export class SessionManager {
     this.trackInFlightKeyMaterial(masterKey);
     this.trackInFlightKeyMaterial(authCredential);
     let encryptedPrivateKey: Uint8Array | null = null;
+    const signOutGeneration = this.signOutGeneration;
+    let storedAccountSecretFor: string | null = null;
     try {
       this.assertLifecycleGeneration(generation);
       this.assertApiUrl(apiUrl);
@@ -968,6 +971,7 @@ export class SessionManager {
       if (accountSecret) {
         // The private-key unwrap just proved this Secret Key for the account.
         try {
+          storedAccountSecretFor = material.accountId;
           await this.accountSecrets.store(material.accountId, accountSecret);
         } catch {
           throw new SessionError("network", "Secret Key could not be kept on this browser");
@@ -1021,6 +1025,11 @@ export class SessionManager {
       if (!handedToSession) wipe(masterKey);
       if (!handedToSession && persistedEnvelope) {
         await this.clearSealedSessionForGeneration(persistedEnvelope, generation);
+      }
+      // A sign-out that ran before this login published its session could not
+      // name the account, so it is this login's job to forget the Secret Key.
+      if (!handedToSession && storedAccountSecretFor && signOutGeneration !== this.signOutGeneration) {
+        await this.accountSecrets.delete(storedAccountSecretFor).catch(() => undefined);
       }
     }
   }
@@ -1289,6 +1298,7 @@ export class SessionManager {
   /** Lock, revoke the refresh token server-side, and clear ALL session state. */
   async logout(reason?: "manual"): Promise<void> {
     this.sessionClearGeneration += 1;
+    this.signOutGeneration += 1;
     this.beginLifecycleTermination();
     const generation = this.lifecycleGeneration;
     try {
