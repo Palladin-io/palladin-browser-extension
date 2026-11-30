@@ -348,7 +348,8 @@ describe('encrypted workspace operations', () => {
       expect(page.items.map(item => item.reason)).toEqual(['Synthetic approved purpose', 'Synthetic approved purpose']);
       expect(request.mock.calls.filter(([path]) => path.endsWith(`/grants/${grantId}`))).toHaveLength(1);
       expect(client.getVault).toHaveBeenCalledTimes(1);
-      expect(cryptoMocks.openEncryptedReason.mock.calls[0]?.[4]).toEqual({ organizationId, vaultId, entryId, grantId, agentId });
+      expect(cryptoMocks.openEncryptedReason.mock.calls[0]?.[4]).toEqual({ organizationId, vaultId, entryId, grantId, agentId,
+        vaultAgentMessageKeySuiteId: KEY_WRAPPER_SUITE.active });
     });
 
     it('keeps no reason on rows whose agent or entry differs from the grant record', async () => {

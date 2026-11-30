@@ -91,7 +91,8 @@ async function setup(options: { replacementSequence?: number; confirmLocalLink?:
   if (options.replacementSequence !== undefined) {
     const initial = await manager.beginSharedUnlockInstall(original.accountId, apiUrl, () => {});
     await initial.install({ tokens: { apiUrl, userId: original.accountId, accessToken: "old-own-access", refreshToken: "old-own-refresh" },
-      keys: { masterKey: masterKey.slice(), privateKey: member.privateKey.slice() },
+      keys: { masterKey: masterKey.slice(), privateKey: member.privateKey.slice(),
+        memberKeySuiteId: KEY_WRAPPER_SUITE.legacy, memberKeyVersion: keyContext.memberKeyVersion },
       material: { accountId: keyContext.accountId, encryptedPrivateKey: keyContext.encryptedPrivateKey,
         kdf: { securityVersion: keyContext.securityVersion, minimumSecurityVersion: keyContext.minimumSecurityVersion,
           profileId: keyContext.kdfProfileId, kdfSalt: keyContext.kdfSalt } },

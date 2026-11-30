@@ -104,6 +104,7 @@ export async function assertSameSharedUnlockKeys(candidate: SessionKeys, own: Se
   const sodium = await loadSodium()
   if (candidate.masterKey.length !== 32 || own.masterKey.length !== 32
     || candidate.privateKey.length !== 32 || own.privateKey.length !== 32
+    || candidate.memberKeySuiteId !== own.memberKeySuiteId || candidate.memberKeyVersion !== own.memberKeyVersion
     || !sodium.memcmp(candidate.masterKey, own.masterKey) || !sodium.memcmp(candidate.privateKey, own.privateKey)) {
     throw new Error('Shared unlock account keys changed')
   }

@@ -531,7 +531,7 @@ export class SessionManager {
             if (checkpoint) inherited.idleDeadlineMs = Math.min(inherited.idleDeadlineMs, await checkpoint(unlockDeadline(inherited)));
             check();
             const issuedAt = this.now();
-            const envelope = await this.sealDurablePayload({ state: "active", ...tokens }, keys.masterKey, {
+            const envelope = await this.sealDurablePayload({ state: "active", ...tokens, memberKeyVersion: keys.memberKeyVersion }, keys.masterKey, {
               apiUrl, accountId, clientId: this.clientId, identitySecurityVersion: material.kdf.securityVersion,
               minimumIdentitySecurityVersion: material.kdf.minimumSecurityVersion, kdfProfileId: material.kdf.profileId,
               kdfSalt: material.kdf.kdfSalt, encryptedPrivateKey: material.encryptedPrivateKey,
