@@ -13,18 +13,23 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
   const email = 'capture-user@example.test'
   const password = 'Synthetic master password for browser acceptance 373!'
   const sodium = await crypto.loadSodium()
-  const member = sodium.crypto_box_keypair()
+  const suite = crypto.KEY_WRAPPER_SUITE.active
+  const profile = crypto.IDENTITY_ACCOUNT_SECRET_PROFILE
+  const accountSecret = await crypto.generateAccountSecret()
+  const member = await crypto.generateRecipientKeyPair()
   const salt = await crypto.randomBytes(16)
-  const identity = await crypto.deriveIdentityV1(password, userId, salt)
+  const identity = await crypto.deriveIdentityV2(password, accountSecret, userId, salt)
   const encryptedPrivateKey = crypto.toBase64Url(await crypto.encryptWithKey(member.privateKey, identity.masterKey))
   const expectedAuth = crypto.toBase64Url(identity.authCredential)
   crypto.wipe(identity.masterKey)
   crypto.wipe(identity.authCredential)
-  const recipientFingerprint = crypto.toBase64Url(await crypto.computeVaultKeyFingerprint(member.publicKey, 5))
+  const memberRecipient = { keySuiteId: suite, keyKind: crypto.RECIPIENT_KEY_KIND.memberEncryption, keyVersion: 1, publicKey: member.publicKey }
+  const recipientFingerprint = crypto.toBase64Url(crypto.computeRecipientFingerprint(suite, memberRecipient.keyKind, member.publicKey))
+  const transfers = new Map()
   const accessToken = `fixture.${Buffer.from(JSON.stringify({ sub: userId, permissions: '8', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.unsigned`
   const auth = { accessToken, refreshToken: 'synthetic-refresh-token', userId, isOnboarded: true, emailVerified: true }
-  const bootstrap = { accountId: userId, profileId: crypto.IDENTITY_KDF_PROFILE_ID,
-    securityVersion: crypto.IDENTITY_SECURITY_VERSION, kdfSalt: crypto.toBase64Url(salt), ...crypto.IDENTITY_KDF_PROFILE }
+  const bootstrap = { accountId: userId, profileId: profile.id, securityVersion: profile.securityVersion,
+    kdfSalt: crypto.toBase64Url(salt), memoryKiB: profile.memoryKiB, iterations: profile.iterations, parallelism: profile.parallelism }
   const vaults = []
   const writes = []
   const requests = []
@@ -37,14 +42,12 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
     const vaultKey = await crypto.randomBytes(32)
     const discoveryKey = await crypto.randomBytes(32)
     const scope = { organizationId, vaultId: id }
-    const memberVaultKey = { wrappedVaultKey: { descriptor: {
-      protocolVersion: 2, wrapperSuiteId: crypto.X25519_SEALED_BOX_V1, purpose: 1,
-      scope: { ...scope, memberId: userId }, resourceRevision: '1', wrappedKeyVersion: 1,
-      memberKeyGeneration: 1, recipientKeyKind: 5, recipientKeyVersion: 1,
-      recipientFingerprint, parentDescriptorHash: null,
-    }, encodedSealedKeyPackage: '' } }
-    memberVaultKey.wrappedVaultKey.encodedSealedKeyPackage = crypto.toBase64Url(await crypto.sealKeyToX25519Recipient(
-      vaultKey, member.publicKey, crypto.wrapperContextFromMemberVaultKey(memberVaultKey)))
+    const memberKeyDescriptor = { protocolVersion: crypto.KEY_WRAPPER_PROTOCOL_VERSION, wrapperSuiteId: suite,
+      purpose: crypto.KEY_WRAPPER_PURPOSE.memberVaultKey, scope: { ...scope, entryId: null, grantOrRequestId: null, agentId: null, memberId: userId },
+      resourceRevision: '1', wrappedKeyVersion: 1, memberKeyGeneration: 1, recipientKeyKind: memberRecipient.keyKind,
+      recipientKeyVersion: 1, recipientFingerprint, parentDescriptorHash: null }
+    const memberVaultKey = { wrappedVaultKey: { descriptor: crypto.toWireKeyWrapperDescriptor(memberKeyDescriptor),
+      encodedSealedKeyPackage: await crypto.sealKey(memberKeyDescriptor, vaultKey, memberRecipient) } }
     const seal = async (purpose, bytes) => {
       const descriptor = { protocolVersion: 2, cryptoSuiteId: crypto.VAULT_XCHACHA20_POLY1305_V1,
         purpose, scope, resourceRevision: '1', keyVersion: 1, memberKeyGeneration: 1,
@@ -55,12 +58,11 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
       try { return await crypto.sealVaultEnvelope(descriptor, bytes, key, purpose === 1 ? undefined : { wrappingVkVersion: 1 }) }
       finally { crypto.wipe(key) }
     }
-    const message = sodium.crypto_box_keypair()
+    const message = await crypto.generateRecipientKeyPair()
     const signing = sodium.crypto_sign_keypair()
     const stamp = new Date().toISOString()
-    const publicKey = async (bytes, kind, keyKind, schemeId) => ({ protocolVersion: 2, schemeId,
-      keyKind, keyVersion: 1, encodedPublicKey: crypto.toBase64Url(bytes),
-      fingerprint: crypto.toBase64Url(await crypto.computeVaultKeyFingerprint(bytes, kind)) })
+    const publicKey = (bytes, fingerprint, keyKind, schemeId) => ({ protocolVersion: 2, schemeId,
+      keyKind, keyVersion: 1, encodedPublicKey: crypto.toBase64Url(bytes), fingerprint: crypto.toBase64Url(fingerprint) })
     const detail = {
       id, organizationId, isDefault: name === 'Personal', protocolVersion: 2, metadataRevision: '1',
       memberSequence: '1', discoverySequence: '1', memberKeyGeneration: 1,
@@ -69,8 +71,11 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
         schema: 'palladin.member-vault-metadata.v1', name, description: null, icon: null, color: null, grantMode: 'granular' })),
       memberVaultKey, discoveryKey: await seal(2, discoveryKey),
       vaultPrivateKeys: [await seal(3, message.privateKey), await seal(4, signing.privateKey)],
-      vaultAgentMessagePublicKey: await publicKey(message.publicKey, 4, 'agentMessageX25519', 'palladin-x25519-v1'),
-      vaultManifestSigningPublicKey: await publicKey(signing.publicKey, 3, 'manifestSigningEd25519', 'palladin-ed25519-v1'),
+      vaultAgentMessageKeySuiteId: suite,
+      vaultAgentMessagePublicKey: publicKey(message.publicKey, crypto.computeRecipientFingerprint(suite,
+        crypto.RECIPIENT_KEY_KIND.vaultAgentMessage, message.publicKey), 'agentMessage', suite),
+      vaultManifestSigningPublicKey: publicKey(signing.publicKey, vaultSigningFingerprint(signing.publicKey),
+        'manifestSigningEd25519', 'palladin-ed25519-v1'),
       createdAt: stamp, updatedAt: stamp, memberCount: 1, entryCount: 0, activeGrantCount: 0,
     }
     crypto.wipe(message.privateKey)
@@ -79,6 +84,13 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
     vaults.push({ name, detail, vaultKey, discoveryKey, grantFixture, entries: new Map(), challenges: new Set() })
   }
   crypto.wipe(member.privateKey)
+  // Stands in for the signed-in device that scans the QR, matches the SAS and approves this browser.
+  const approveTransfer = async (transfer) => {
+    const session = { accountId: userId, transferId: crypto.toBase64Url(Buffer.from(transfer.transferId.replaceAll('-', ''), 'hex')),
+      challenge: transfer.challenge, recipientPublicKey: transfer.recipientPublicKey }
+    return crypto.sealAccountSecretForPairing({ ...session, flow: 'recipient-shows-qr', sasConfirmed: true,
+      scannedRecipientPublicKeyDigest: crypto.pairingRecipientKeyDigest(transfer.recipientPublicKey) }, accountSecret)
+  }
   const head = (entry) => ({ entryId: entry.id, kind: 'head', state: entry.state, updatedAt: entry.updatedAt,
     currentRevision: entry.currentRevision, memberIndexRevision: entry.memberIndexRevision,
     currentKeyVersion: entry.currentKeyVersion, entryKey: entry.entryKey, memberIndex: entry.memberIndex, memberSecret: entry.memberSecret })
@@ -121,9 +133,24 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
         return request.email === email && request.authCredential === expectedAuth ? send(auth) : send(null, 401)
       }
       if (url.pathname === '/api/auth/refresh') return send(auth)
+      if (req.method === 'POST' && url.pathname === '/api/auth/secret-key-transfers') {
+        const transfer = { transferId: randomUUID(), challenge: crypto.toBase64Url(await crypto.randomBytes(32)),
+          pollToken: randomUUID(), recipientPublicKey: crypto.fromBase64Url(request.recipientPublicKey) }
+        transfers.set(transfer.transferId, transfer)
+        const { recipientPublicKey: _key, ...session } = transfer
+        return send({ ...session, expiresAt: new Date(Date.now() + 120_000).toISOString() })
+      }
+      const transferPath = /^\/api\/auth\/secret-key-transfers\/([^/]+)(\/claim)?$/.exec(url.pathname)
+      if (transferPath) {
+        const transfer = transfers.get(transferPath[1])
+        if (!transfer || request.pollToken !== transfer.pollToken) return send(null, 404)
+        transfers.delete(transfer.transferId)
+        return transferPath[2] ? send(await approveTransfer(transfer)) : send(null, 204)
+      }
       if (url.pathname === '/api/account') return send({ userId, email, encryptedPrivateKey, kdf: {
-        securityVersion: 1, minimumSecurityVersion: 1, profileId: crypto.IDENTITY_KDF_PROFILE_ID,
-        kdfSalt: bootstrap.kdfSalt, credentialRevision: 1, privateKeyWrapRevision: 1, deviceWrapperMetadata: null } })
+        securityVersion: profile.securityVersion, minimumSecurityVersion: profile.securityVersion, profileId: profile.id,
+        kdfSalt: bootstrap.kdfSalt, credentialRevision: 1, privateKeyWrapRevision: 1, deviceWrapperMetadata: null },
+        memberKeyVersion: 1, memberPublicKeySuiteId: suite })
       if (url.pathname.startsWith('/hubs/')) return send(null, 404)
       if (url.pathname === '/api/public-assets/by-ids') {
         assert.deepEqual(Object.keys(request), ['assetIds'])
@@ -148,7 +175,8 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
         }) })
       }
       if (url.pathname === '/api/vaults') return send({ total: vaults.length, vaults: vaults.map(({ detail }) => {
-        const { organizationId: _org, metadataRevision: _rev, vaultAgentMessagePublicKey: _msg, vaultManifestSigningPublicKey: _sign, ...summary } = detail
+        const { organizationId: _org, metadataRevision: _rev, vaultAgentMessageKeySuiteId: _suite,
+          vaultAgentMessagePublicKey: _msg, vaultManifestSigningPublicKey: _sign, ...summary } = detail
         return summary
       }) })
       if (url.pathname === '/api/grants') return send({ items: vaults.find(({ detail }) => detail.id === url.searchParams.get('vaultId'))?.grantFixture.grants ?? [], nextCursor: null })
@@ -241,9 +269,14 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
       return crypto.openMemberSecret(entry.entryKey, entry.memberSecret, vault.vaultKey,
         { organizationId, vaultId: vault.detail.id, entryId: entry.id, revision: entry.currentRevision })
     },
-    async close() { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve));
+    async close() { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); crypto.wipe(accountSecret)
       for (const vault of vaults) { crypto.wipe(vault.vaultKey); crypto.wipe(vault.discoveryKey); vault.grantFixture.close() } },
   }
+}
+
+// Protocol 2 public-key fingerprint: SHA-256("PLDNV2FP" || u16 version 2 || u16 vaultSigning kind 3 || key).
+function vaultSigningFingerprint(publicKey) {
+  return crypto.sha256Digest(new Uint8Array([...Buffer.from('PLDNV2FP'), 0, 2, 0, 3, ...publicKey]))
 }
 
 const purposes = ['', 'memberVaultMetadata', 'vaultDiscoveryKey', 'vaultAgentMessagePrivateKey',
@@ -252,11 +285,10 @@ function wire(value) {
   if (Array.isArray(value)) return value.map(wire)
   if (value === null || typeof value !== 'object') return value
   const out = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, wire(item)]))
-  if ('scope' in value && 'purpose' in value) {
+  if ('scope' in value && typeof value.purpose === 'number' && !value.wrapperSuiteId) {
     out.scope = { entryId: null, grantOrRequestId: null, agentId: null, memberId: null, ...out.scope }
-    out.purpose = value.wrapperSuiteId ? ({ 1: 'memberVaultKey', 4: 'grantDek' })[value.purpose] : purposes[value.purpose]
-    if (value.wrapperSuiteId) out.recipientKeyKind = ({ 1: 'agentX25519', 5: 'memberX25519' })[value.recipientKeyKind]
-    if (value.purpose === 6 && !value.wrapperSuiteId) out.binding.operation = ['', 'created', 'updated', 'archived', 'restored', 'deleted'][value.binding.operation]
+    out.purpose = purposes[value.purpose]
+    if (value.purpose === 6) out.binding.operation = ['', 'created', 'updated', 'archived', 'restored', 'deleted'][value.binding.operation]
   }
   return out
 }
