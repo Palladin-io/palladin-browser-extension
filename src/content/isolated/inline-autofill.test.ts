@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 describe("inline autofill field discovery", () => {
-  it("labels the vault explicitly in both locales", () => {
+  it("leads with the account, then the vault", () => {
     const suggestion = {
       vaultId: "v1",
       entryId: "e1",
@@ -43,12 +43,11 @@ describe("inline autofill field discovery", () => {
       match: "exact" as const,
     };
 
-    expect(suggestionDetail(suggestion, "en")).toBe("TMo 10 · rogal_s_days");
-    expect(suggestionDetail(suggestion, "pl")).toBe("TMo 10 · rogal_s_days");
-    expect(suggestionDetail({ ...suggestion, username: "allegro.pl" }, "en")).toBe("TMo 10");
+    expect(suggestionDetail(suggestion)).toBe("rogal_s_days · TMo 10");
+    expect(suggestionDetail({ ...suggestion, username: "allegro.pl" })).toBe("TMo 10");
   });
 
-  it("identifies a related host", () => {
+  it("leads a related host with the account so identical names stay distinguishable", () => {
     const suggestion = {
       vaultId: "v1",
       entryId: "e1",
@@ -60,8 +59,8 @@ describe("inline autofill field discovery", () => {
       match: "related" as const,
     };
 
-    expect(suggestionDetail(suggestion, "en"))
-      .toBe("Related site: 1login.wp.pl · Personal · ada@wp.pl");
+    expect(suggestionDetail(suggestion)).toBe("ada@wp.pl · Personal · 1login.wp.pl");
+    expect(suggestionDetail({ ...suggestion, name: "1login.wp.pl" })).toBe("ada@wp.pl · Personal");
   });
 
   it("submits only the form owning the launcher field", () => {
@@ -519,7 +518,7 @@ describe("inline autofill field discovery", () => {
       const root = document.querySelector("palladin-autofill")!.shadowRoot!;
       root.querySelector<HTMLButtonElement>(".launcher")!.click();
       await vi.waitFor(() => expect(root.querySelector(".option strong")?.textContent).toBe("Shopping account"));
-      expect(root.querySelector(".entry-name")?.textContent).toBe("Personal · 12345678");
+      expect(root.querySelector(".entry-name")?.textContent).toBe("12345678 · Personal");
       expect([...root.querySelectorAll(".option strong")].map(el => el.textContent)).toEqual(["Shopping account", "Shopping account"]);
       expect(root.querySelector(".entry-icon img")?.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
       expect(root.querySelector(".account-avatar")).toBeNull();
