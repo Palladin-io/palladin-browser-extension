@@ -171,6 +171,7 @@ export class SecretKeyEnrollment {
     if (this.transfer !== transfer) throw transferFailed();
     if (claim.status === "pending") return "pending";
     this.transfer = null;
+    const attempt = this.transferAttempt;
     let secret: Uint8Array;
     try {
       secret = await openPairingEnvelope(
@@ -182,6 +183,11 @@ export class SecretKeyEnrollment {
       throw transferFailed();
     } finally {
       wipe(transfer.keyPair.privateKey);
+    }
+    // Sign-out, Back, a new transfer or a typed Secret Key during decryption wins.
+    if (this.transferAttempt !== attempt || this.scope !== transfer.scope) {
+      wipe(secret);
+      throw transferFailed();
     }
     this.setPending(transfer.scope, secret);
     return "ready";
