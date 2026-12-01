@@ -186,7 +186,7 @@ body {
 .tabs-scroll--left { left: 0; background: transparent; }
 .tabs-scroll--right { right: 0; background: transparent; }
 .tabs-scroll--left svg { transform: rotate(180deg); }
-.tabs-scroll:hover { }
+.tabs-scroll:hover { color: var(--cv-t1); }
 .tabs-scroll:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: -2px; }
 .vault-tabs button {
   min-height: 36px;
@@ -1088,7 +1088,7 @@ html[data-extension-surface='side-panel'] .popup-header {
 .grant-metadata { margin: 0 0 16px; font-size: 12px; }
 .grant-metadata > div { padding: 10px 0; border-bottom: 1px solid var(--cv-divider); }
 .grant-metadata dt { color: var(--cv-t3); font-size: 11px; margin-bottom: 4px; }
-.grant-metadata dd { margin: 0; }
+.grant-metadata dd { margin: 0; color: var(--cv-t1); }
 
 .vault-filter-identity { display: flex; align-items: center; gap: 10px; }
 .vault-filter summary .vault-filter-identity .popup-icon { width: 32px; height: 32px; padding: 7px; box-sizing: border-box; transform: none; }
@@ -1156,8 +1156,8 @@ html[data-extension-surface='side-panel'] .popup-header {
 .generator-candidate { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--cv-t2); text-align: left; cursor: pointer; }
 .generator-candidate > svg { width: 16px; height: 16px; flex-shrink: 0; }
 .generator-candidate > span { min-width: 0; overflow-wrap: anywhere; font: 12px/1.6 var(--font-mono, monospace); }
-.generator-candidate:hover { background: var(--cv-selection); }
-.generator-candidate[aria-pressed='true'] { background: transparent; }
+.generator-candidate:hover { background: var(--cv-selection); color: var(--cv-t1); }
+.generator-candidate[aria-pressed='true'] { background: transparent; color: var(--cv-t1); }
 .generator-split > .generator { max-height: none; min-height: 0; overflow: auto; padding: 20px; }
 @media (max-width: 450px) { .generator-split { grid-template-columns: 140px minmax(0, 1fr); } .generator-split > .generator { padding: 12px; } .generator-footer { display: flex; flex-direction: column; align-items: stretch; } }
 
@@ -1468,7 +1468,7 @@ html[data-extension-surface='side-panel'] .popup-header {
 
 .btn--contrast { background: transparent; color: var(--cv-t1); border: 1px solid var(--cv-t1); box-shadow: none; }
 .btn--contrast:hover:not(:disabled) { background: var(--cv-selection); }
-.settings-check { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--cv-border); border-radius: 6px; background: var(--cv-input-bg); font-size: 12px; }
+.settings-check { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--cv-border); border-radius: 6px; background: var(--cv-input-bg); font-size: 12px; color: var(--cv-t1); }
 .settings-check input { width: 15px; height: 15px; flex-shrink: 0; margin: 0; accent-color: var(--cv-primary-hover); }
 .settings-check:has(input:checked) { border-color: var(--cv-t1); }
 .vault-content:has(> .entry-form) { overflow: hidden; scrollbar-gutter: auto; }
@@ -1710,7 +1710,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
   background: var(--cv-surface); color: var(--cv-t2); cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
-.audit-reason-chip:hover, .audit-reason-chip[aria-expanded='true'] { border-color: var(--cv-t2); }
+.audit-reason-chip:hover, .audit-reason-chip[aria-expanded='true'] { border-color: var(--cv-t2); color: var(--cv-t1); }
 .audit-reason-chip .popup-icon { width: 12px; height: 12px; }
 .audit-chip-link { display: inline-flex; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .audit-chip-link > span { transition: background 0.15s; }
@@ -1722,10 +1722,10 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .audit-reason-reveal[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
 .audit-reason-reveal > div { overflow: hidden; }
 .audit-reason-reveal > div > :first-child { margin-top: 10px; }
-.audit-primary strong { font-weight: 600; }
+.audit-primary strong { font-weight: 600; color: var(--cv-t1); }
 .details-zone { overflow: hidden; border: 1px solid var(--cv-border); border-radius: 12px; background: var(--cv-surface); }
 .details-zone-main { padding: 14px; border-bottom: 1px solid var(--cv-border); }
-.details-zone h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; }
+.details-zone h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: var(--cv-t1); }
 .details-zone-divider { color: var(--cv-t3); }
 .details-zone-title { color: var(--cv-t2); }
 .details-zone-label { margin: 0; font-size: 11px; font-weight: 500; color: var(--cv-t3); }
@@ -1739,7 +1739,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
   width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: var(--cv-t3); cursor: pointer; transition: color 0.15s;
 }
-.audit-details-toggle:hover, .audit-details-toggle[aria-expanded='true'] { }
+.audit-details-toggle:hover, .audit-details-toggle[aria-expanded='true'] { color: var(--cv-t1); }
 .audit-details-toggle:focus-visible, .audit-reason-chip:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: 2px; }
 .audit-details-toggle .popup-icon { width: 16px; height: 16px; transition: transform 0.2s ease; }
 .audit-details-toggle[aria-expanded='true'] .popup-icon { transform: rotate(180deg); }
@@ -1753,7 +1753,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
   width: 32px; min-height: 22px; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: var(--cv-t3); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
 }
-.chip-overflow-toggle:hover { }
+.chip-overflow-toggle:hover { color: var(--cv-t1); }
 .chip-overflow-toggle:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: 2px; }
 .chip-overflow-toggle .popup-icon { width: 14px; height: 14px; transform: rotate(180deg); }
 /* Audit row: the event icon shares the Agent/Entry identity frame (neutral fill, 1.5px border in the event colour). */
