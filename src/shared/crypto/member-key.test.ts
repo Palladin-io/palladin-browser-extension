@@ -25,14 +25,13 @@ async function wireEnvelope(recipient: RecipientKeyPair) {
     protocolVersion: 2,
     wrapperSuiteId: recipient.keySuiteId as string,
     purpose: 'memberVaultKey',
-    scope: { organizationId: ORGANIZATION_ID, vaultId: VAULT_ID, entryId: null, grantOrRequestId: null, agentId: null, memberId: MEMBER_ID },
+    scope: { organizationId: ORGANIZATION_ID, vaultId: VAULT_ID, memberId: MEMBER_ID },
     resourceRevision: '3',
     wrappedKeyVersion: 3,
     memberKeyGeneration: 2,
     recipientKeyKind: 'memberEncryption',
     recipientKeyVersion: 4,
     recipientFingerprint: fingerprint,
-    parentDescriptorHash: null,
   }
   const descriptor = { ...wire, purpose: 1, recipientKeyKind: RECIPIENT_KEY_KIND.memberEncryption }
   const encodedSealedKeyPackage = await sealKey(descriptor, VAULT_KEY, {
@@ -89,6 +88,10 @@ describe('member Vault key through the neutral key wrapper', () => {
   it.each([
     ['an algorithm-named key kind', { recipientKeyKind: 'memberX25519' }],
     ['a non-member purpose', { purpose: 'grantDek' }],
+    // key-wrapper v1 descriptor.absentFields: an explicitly present null is malformed.
+    ['scope-null-agent', { scope: { organizationId: ORGANIZATION_ID, vaultId: VAULT_ID, memberId: MEMBER_ID, agentId: null } }],
+    ['member-key-generation-null-where-forbidden', { memberKeyGeneration: null }],
+    ['parent-descriptor-hash-null-where-forbidden', { parentDescriptorHash: null }],
   ])('rejects %s at the wire boundary', (_name, change) => {
     const wire = { wrappedVaultKey: { ...envelope.wrappedVaultKey, descriptor: { ...envelope.wrappedVaultKey.descriptor, ...change } } }
 

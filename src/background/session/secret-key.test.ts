@@ -326,6 +326,17 @@ describe("Secret Key transfer to this browser (recipient-shows-qr)", () => {
     await expect(mgr.secretKey.pollTransfer()).rejects.toMatchObject({ code: "secret-key-transfer-failed" });
   });
 
+  it("rejects a sealed claim without its ciphertext", async () => {
+    const { mgr, transfer } = harness(account);
+    await mgr.login(account.email, account.password);
+    const offer = await mgr.secretKey.startTransfer();
+    const { envelope } = await approveFromSender(offer.qrPayload, transfer.recipientPublicKey!, account.accountId, secret);
+    transfer.envelope = { kemCiphertext: envelope.kemCiphertext } as PairingEnvelope;
+
+    await expect(mgr.secretKey.pollTransfer()).rejects.toMatchObject({ code: "secret-key-transfer-failed" });
+    await expect(mgr.login(account.email, account.password)).resolves.toEqual({ status: "secret-key-required" });
+  });
+
   it("ends an expired or consumed session", async () => {
     const { mgr, transfer, now } = harness(account);
     await mgr.login(account.email, account.password);

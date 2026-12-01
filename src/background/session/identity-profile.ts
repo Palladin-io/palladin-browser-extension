@@ -1,6 +1,7 @@
 import {
   deleteAccountSecretFromDevice,
   IDENTITY_ACCOUNT_SECRET_PROFILE,
+  IDENTITY_KDF_PROFILE,
   identityKdfProfileVersion,
   loadAccountSecretFromDevice,
   storeAccountSecretOnDevice,
@@ -25,9 +26,11 @@ export function assertSecretKeyProfile(metadata: {
   readonly iterations?: number;
   readonly parallelism?: number;
 }): void {
-  let version: number;
+  if (metadata.securityVersion === IDENTITY_KDF_PROFILE.securityVersion) {
+    throw new SessionError("upgrade-required", "Password-only accounts are no longer supported");
+  }
   try {
-    version = identityKdfProfileVersion({
+    identityKdfProfileVersion({
       profileId: metadata.profileId,
       securityVersion: metadata.securityVersion,
       kdfSalt: metadata.kdfSalt,
@@ -37,9 +40,6 @@ export function assertSecretKeyProfile(metadata: {
     });
   } catch {
     throw new SessionError("unsupported-security", "Unsupported Identity KDF profile");
-  }
-  if (version !== IDENTITY_ACCOUNT_SECRET_PROFILE.securityVersion) {
-    throw new SessionError("upgrade-required", "Password-only accounts are no longer supported");
   }
 }
 

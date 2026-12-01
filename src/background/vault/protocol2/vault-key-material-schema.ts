@@ -56,20 +56,31 @@ export function vaultEnvelopeSchema<T extends z.ZodType>(binding: T) {
 const vaultKeyBindingSchema = z.object({ wrappingVaultKeyVersion: u32Schema }).strict()
 const emptyBindingSchema = z.object({}).strict()
 
+// key-wrapper v1 omits an unselected or forbidden field; an explicitly present
+// null is malformed (descriptor.absentFields).
+const wrapperScopeSchema = z.object({
+  organizationId: canonicalUuidSchema,
+  vaultId: canonicalUuidSchema,
+  entryId: canonicalUuidSchema.exactOptional(),
+  grantOrRequestId: canonicalUuidSchema.exactOptional(),
+  agentId: canonicalUuidSchema.exactOptional(),
+  memberId: canonicalUuidSchema.exactOptional(),
+}).strict()
+
 // The algorithm travels only in wrapperSuiteId; registry names map to the
 // numeric descriptor through @palladin/crypto, which fails closed on unknown names.
 const wrapperDescriptorSchema = z.object({
   protocolVersion: z.literal(2),
   wrapperSuiteId: z.string().min(1),
   purpose: z.string().min(1),
-  scope: envelopeScopeSchema,
+  scope: wrapperScopeSchema,
   resourceRevision: canonicalU64Schema,
   wrappedKeyVersion: u32Schema,
-  memberKeyGeneration: u32Schema.nullable(),
+  memberKeyGeneration: u32Schema.exactOptional(),
   recipientKeyKind: z.string().min(1),
   recipientKeyVersion: u32Schema,
   recipientFingerprint: z.string().min(1),
-  parentDescriptorHash: z.string().min(1).nullable(),
+  parentDescriptorHash: z.string().min(1).exactOptional(),
 }).strict().transform((wire, context) => {
   try {
     const { purpose, recipientKeyKind } = fromWireKeyWrapperDescriptor(wire as WireKeyWrapperDescriptor)

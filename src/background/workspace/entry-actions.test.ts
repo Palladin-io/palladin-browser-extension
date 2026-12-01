@@ -148,7 +148,7 @@ function mockGrantRequests(request: ReturnType<typeof setup>['request']) {
         protocolVersion: 2,
         wrapperSuiteId: 'palladin-x25519-sealed-box-v1',
         purpose: 'reasonDek',
-        scope,
+        scope: { organizationId, vaultId, entryId, grantOrRequestId: grantId, agentId },
         resourceRevision: '1',
         wrappedKeyVersion: 1,
         memberKeyGeneration: 1,

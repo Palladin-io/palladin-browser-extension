@@ -22,14 +22,14 @@ function json(body: unknown, status = 200, headers?: HeadersInit): Response {
   })
 }
 
-function scope(memberId: string | null = null) {
+function scope() {
   return {
     organizationId: ORGANIZATION_ID,
     vaultId: VAULT_ID,
     entryId: null,
     grantOrRequestId: null,
     agentId: null,
-    memberId,
+    memberId: null,
   }
 }
 
@@ -76,14 +76,13 @@ function vaultDetail(metadataRevision: unknown = '1') {
           protocolVersion: 2,
           wrapperSuiteId: KEY_WRAPPER_SUITE.active,
           purpose: 'memberVaultKey',
-          scope: scope(MEMBER_ID),
+          scope: { organizationId: ORGANIZATION_ID, vaultId: VAULT_ID, memberId: MEMBER_ID },
           resourceRevision: '1',
           wrappedKeyVersion: 1,
           memberKeyGeneration: 1,
           recipientKeyKind: 'memberEncryption',
           recipientKeyVersion: 1,
           recipientFingerprint: 'recipient-fingerprint',
-          parentDescriptorHash: null,
         },
         encodedSealedKeyPackage: 'sealed-key-package',
       },
