@@ -43,9 +43,9 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
     const discoveryKey = await crypto.randomBytes(32)
     const scope = { organizationId, vaultId: id }
     const memberKeyDescriptor = { protocolVersion: crypto.KEY_WRAPPER_PROTOCOL_VERSION, wrapperSuiteId: suite,
-      purpose: crypto.KEY_WRAPPER_PURPOSE.memberVaultKey, scope: { ...scope, entryId: null, grantOrRequestId: null, agentId: null, memberId: userId },
+      purpose: crypto.KEY_WRAPPER_PURPOSE.memberVaultKey, scope: { ...scope, memberId: userId },
       resourceRevision: '1', wrappedKeyVersion: 1, memberKeyGeneration: 1, recipientKeyKind: memberRecipient.keyKind,
-      recipientKeyVersion: 1, recipientFingerprint, parentDescriptorHash: null }
+      recipientKeyVersion: 1, recipientFingerprint }
     const memberVaultKey = { wrappedVaultKey: { descriptor: crypto.toWireKeyWrapperDescriptor(memberKeyDescriptor),
       encodedSealedKeyPackage: await crypto.sealKey(memberKeyDescriptor, vaultKey, memberRecipient) } }
     const seal = async (purpose, bytes) => {
