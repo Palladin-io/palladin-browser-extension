@@ -8,7 +8,7 @@ import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSharedUnlockOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url, generateRecipientKeyPair,
-  hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, hashSharedUnlockTranscript, loadSodium, randomBytes,
+  hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, IDENTITY_KDF_PROFILE_ID, hashSharedUnlockTranscript, loadSodium, randomBytes,
   toBase64Url,
 } from "@palladin/crypto";
 import * as keyRecovery from "../../shared/crypto/shared-unlock-keys";
@@ -281,6 +281,15 @@ describe("Extension own receiver transaction with real crypto and session instal
       expect(f.fetcher).not.toHaveBeenCalled();
     });
   }
+
+  it("rejects a password-only account before consuming the operation", async () => {
+    const f = await setup();
+    const keyContext = { ...f.operation.keyContext, securityVersion: 1, minimumSecurityVersion: 1, kdfProfileId: IDENTITY_KDF_PROFILE_ID };
+    await expect(f.receiver.receive({ ...f.input, operation: { ...f.operation, keyContext } }))
+      .rejects.toMatchObject({ code: "upgrade-required" });
+    expect(f.events).toEqual([]);
+    expect(f.manager.getKeys()).toBeNull();
+  });
 
   it("rejects a substituted consumed descriptor before commit", async () => {
     const f = await setup({ transformConsume: op => ({ ...op, keyContext: { ...op.keyContext, publicKey: toBase64Url(new Uint8Array(32)) } }) });

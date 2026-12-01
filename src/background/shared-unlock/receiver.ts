@@ -1,5 +1,6 @@
 import { wipe, type SharedUnlockContext } from "@palladin/crypto";
 import { createSharedUnlockReceiverCrypto } from "../../shared/crypto/shared-unlock-receiver";
+import { assertSecretKeyProfile } from "../session/identity-profile";
 import type { SessionManager } from "../session/session-manager";
 import type { SharedUnlockInstaller } from "../session/shared-unlock-install";
 import type { SessionKeys } from "../session/types";
@@ -120,6 +121,9 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         assertCurrent();
         const offered = { ...input.operation, context: { ...input.operation.context } };
         assertBinding(offered.context);
+        // A password-only account fails before the one-time operation is consumed.
+        assertSecretKeyProfile({ profileId: offered.keyContext.kdfProfileId,
+          securityVersion: offered.keyContext.securityVersion, kdfSalt: offered.keyContext.kdfSalt });
         const signature = await cryptoReceiver.consumeProof(offered, input.verifiedSourcePublicKey);
         assertCurrent();
         const consumed = await wait(api.consume(apiUrl, offered.context.operationId, signature, abort.signal));

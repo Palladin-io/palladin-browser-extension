@@ -236,6 +236,36 @@ describe("Identity v2 sign-in with the Secret Key", () => {
     expect(device.secrets.size).toBe(0);
     expect(await mgr.getStatus()).toBe("signed-out");
   });
+
+  it("wipes a Secret Key whose load was still pending when sign-out ran", async () => {
+    let loadStarted!: () => void;
+    let releaseLoad!: () => void;
+    const started = new Promise<void>((resolve) => { loadStarted = resolve; });
+    const released = new Promise<void>((resolve) => { releaseLoad = resolve; });
+    const loaded: Uint8Array[] = [];
+    class SlowDevice extends FakeAccountSecretDevice {
+      override async load(accountId: string): Promise<Uint8Array | null> {
+        loadStarted();
+        await released;
+        const value = await super.load(accountId);
+        if (value) loaded.push(value);
+        return value;
+      }
+    }
+    const device = new SlowDevice();
+    await device.store(account.accountId, secret);
+    const { mgr, loginBodies } = harness(account, device);
+
+    const login = mgr.login(account.email, account.password);
+    await started;
+    await mgr.logout("manual");
+    releaseLoad();
+
+    await expect(login).rejects.toBeDefined();
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0]).toEqual(new Uint8Array(loaded[0]!.length));
+    expect(loginBodies).toHaveLength(0);
+  });
 });
 
 describe("Secret Key transfer to this browser (recipient-shows-qr)", () => {

@@ -758,8 +758,13 @@ export class SessionManager {
     this.secretKey.require(scope);
     const accountSecret = this.secretKey.pendingSecret(scope)
       ?? await loadDeviceAccountSecret(this.accountSecrets, bootstrap.accountId);
-    this.assertLifecycleGeneration(generation);
-    this.assertApiUrl(apiUrl);
+    try {
+      this.assertLifecycleGeneration(generation);
+      this.assertApiUrl(apiUrl);
+    } catch (error) {
+      if (accountSecret) wipe(accountSecret);
+      throw error;
+    }
     if (!accountSecret) return { status: "secret-key-required" };
     let identity: Awaited<ReturnType<typeof deriveIdentityV2>>;
     const salt = fromBase64Url(bootstrap.kdfSalt, 16);
