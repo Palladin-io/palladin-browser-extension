@@ -1714,7 +1714,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .audit-reason-chip .popup-icon { width: 12px; height: 12px; }
 .audit-chip-link { display: inline-flex; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .audit-chip-link > span { transition: background 0.15s; }
-.audit-chip-link:hover > span { background: var(--cv-card-hover, color-mix(in srgb, var(--cv-t1) 5%, transparent)); color: var(--cv-t1); text-decoration: underline; }
+.audit-chip-link:hover > span { background: var(--cv-card-hover, color-mix(in srgb, var(--cv-t1) 5%, transparent)); color: var(--cv-t1); }
 .audit-chip-link:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: 2px; }
 .audit-reason-chip .popup-icon:last-child { transition: transform 0.2s ease; }
 .audit-reason-chip[aria-expanded='true'] .popup-icon:last-child { transform: rotate(180deg); }
