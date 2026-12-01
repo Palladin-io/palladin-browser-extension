@@ -366,8 +366,9 @@ export function AuditPanel({
             : undefined;
           const vaultName = entry?.vaultName ?? entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName
             ?? (item.vaultId ? shorten(item.vaultId) : undefined);
-          const { agentId, vaultId: itemVaultId } = item;
-          const openAgent = onOpenAgent && agentId && agentName ? () => onOpenAgent(agentIdentity ?? { agentId, name: agentName }) : undefined;
+          const itemVaultId = item.vaultId;
+          // Only directory-known agents link; a deleted agent keeps its historical name but has nothing to open.
+          const openAgent = onOpenAgent && agentIdentity ? () => onOpenAgent(agentIdentity) : undefined;
           const openVault = onOpenVault && itemVaultId && entries.some((known) => known.vaultId === itemVaultId) ? () => onOpenVault(itemVaultId) : undefined;
           const method = methodKeys[item.metadata.method?.toLowerCase() ?? ''];
           const role = item.metadata.newRoles ?? item.metadata.role;
