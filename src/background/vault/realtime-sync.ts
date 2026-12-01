@@ -124,13 +124,18 @@ function invalidationRank(invalidation: VaultSyncInvalidation): bigint {
   return BigInt(invalidation.mutationVersion) * 2n + (invalidation.removed ? 1n : 0n);
 }
 
+function isActionRequired(payload: unknown): boolean {
+  return typeof payload === "object" && payload !== null
+    && (payload as { category?: unknown }).category === "actionRequired";
+}
+
 export interface VaultRealtimeConnectionDeps {
   apiUrl(): string;
   accessToken(): Promise<string | null>;
   invalidation(raw: unknown): void;
   repair(): void;
   workspaceChanged?(): void;
-  /** A new Inbox notification arrived; reconnect repair is not one. */
+  /** A new Inbox item awaiting the user's decision arrived; outcomes and reconnect repair are not. */
   notification?(): void;
   connectivity?(connected: boolean): void;
 }
@@ -172,9 +177,9 @@ export class VaultRealtimeConnection {
     connection.on("ReceiveVaultSyncInvalidation", (raw: unknown) => {
       this.deps.invalidation(raw);
     });
-    connection.on('ReceiveNotification', () => {
+    connection.on('ReceiveNotification', (_type: unknown, payload: unknown) => {
       if (!this.desired || generation !== this.generation) return;
-      this.deps.notification?.();
+      if (isActionRequired(payload)) this.deps.notification?.();
       this.deps.workspaceChanged?.();
     });
     connection.onreconnecting(() => this.deps.connectivity?.(false));

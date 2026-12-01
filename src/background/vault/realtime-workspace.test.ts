@@ -14,13 +14,27 @@ it('forwards only a value-free notification invalidation and suppresses late eve
   const connection = new VaultRealtimeConnection({ apiUrl: () => 'https://example.test', accessToken: async () => 'synthetic-token', invalidation: vi.fn(), repair: vi.fn(), workspaceChanged, notification });
   connection.start();
   await vi.waitFor(() => expect(fixture.start).toHaveBeenCalledOnce());
-  fixture.handlers.get('ReceiveNotification')?.('GrantRequested', { reason: 'synthetic-private-text' });
+  fixture.handlers.get('ReceiveNotification')?.('grant_pending', { category: 'actionRequired', reason: 'synthetic-private-text' });
   expect(workspaceChanged).toHaveBeenCalledWith();
   expect(workspaceChanged).toHaveBeenCalledOnce();
   expect(notification).toHaveBeenCalledExactlyOnceWith();
   connection.stop();
-  fixture.handlers.get('ReceiveNotification')?.('GrantRequested', { reason: 'late-synthetic-text' });
+  fixture.handlers.get('ReceiveNotification')?.('grant_pending', { category: 'actionRequired', reason: 'late-synthetic-text' });
   expect(workspaceChanged).toHaveBeenCalledOnce();
   expect(notification).toHaveBeenCalledOnce();
   await vi.waitFor(() => expect(fixture.stop).toHaveBeenCalledOnce());
+});
+
+it('refreshes the workspace for an outcome without raising toolbar attention', async () => {
+  fixture.start.mockClear();
+  const workspaceChanged = vi.fn();
+  const notification = vi.fn();
+  const connection = new VaultRealtimeConnection({ apiUrl: () => 'https://example.test', accessToken: async () => 'synthetic-token', invalidation: vi.fn(), repair: vi.fn(), workspaceChanged, notification });
+  connection.start();
+  await vi.waitFor(() => expect(fixture.start).toHaveBeenCalledOnce());
+  fixture.handlers.get('ReceiveNotification')?.('grant_approved', { category: 'update' });
+  fixture.handlers.get('ReceiveNotification')?.('grant_approved', null);
+  expect(workspaceChanged).toHaveBeenCalledTimes(2);
+  expect(notification).not.toHaveBeenCalled();
+  connection.stop();
 });
