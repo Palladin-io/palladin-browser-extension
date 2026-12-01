@@ -423,9 +423,11 @@ unlocked as a repair mechanism for missed events after MV3 suspension or
 transport loss; it is not the primary synchronization channel. Local writes
 still reconcile immediately.
 
-`ReceiveNotification` is used only as a value-free signal: the worker ignores
-its payload, refreshes the open Inbox/Logs lists and counts the notification on
-the toolbar badge. The count lives in worker memory, starts from pending grant
+`ReceiveNotification` is used only as a value-free signal: the worker reads
+nothing from its payload except the structural `category`, refreshes the open
+Inbox/Logs lists and counts only `actionRequired` arrivals on the toolbar badge.
+Outcomes such as the echo of the user's own approval refresh lists but never
+raise the badge. The count lives in worker memory, starts from pending grant
 requests after unlock, resets when the Inbox tab is opened and clears on lock.
 Audit rows carry opaque principal IDs; the popup resolves Agent and member names
 from memory-only directories, refreshing a directory once when a visible ID is
