@@ -79,6 +79,7 @@
   "error.rateLimited": "Too many attempts. Try again later.",
   "error.noAccountMaterial": "This account isn't set up for unlock yet. Finish setup in the web panel.",
   "error.unsupportedSecurity": "This account requires a newer Palladin security version. Update the extension and try again.",
+  "error.upgradeRequired": "This account must be created again.",
   "error.sessionExpired": "Your session has expired. Sign in again.",
   "error.invalidSignIn": "Incorrect email or master password.",
   "error.invalidTotp": "That code didn't match. Try again.",

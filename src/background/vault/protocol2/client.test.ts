@@ -6,7 +6,6 @@ import {
   Protocol2ResetRequiredError,
   Protocol2VaultClient,
 } from './client'
-import { vaultAgentMessageKeySuiteId } from './contracts'
 import validSnapshotFixture from './fixtures/current-member-entry-sync-v2/vectors/valid-snapshot.json'
 
 const API = 'https://api.test'
@@ -75,7 +74,7 @@ function vaultDetail(metadataRevision: unknown = '1') {
       wrappedVaultKey: {
         descriptor: {
           protocolVersion: 2,
-          wrapperSuiteId: 'palladin-x25519-sealed-box-v1',
+          wrapperSuiteId: KEY_WRAPPER_SUITE.active,
           purpose: 'memberVaultKey',
           scope: scope(MEMBER_ID),
           resourceRevision: '1',
@@ -94,9 +93,10 @@ function vaultDetail(metadataRevision: unknown = '1') {
       vaultEnvelope('vaultAgentMessagePrivateKey', 1, { wrappingVaultKeyVersion: 1 }),
       vaultEnvelope('vaultManifestSigningPrivateKey', 1, { wrappingVaultKeyVersion: 1 }),
     ],
+    vaultAgentMessageKeySuiteId: KEY_WRAPPER_SUITE.active,
     vaultAgentMessagePublicKey: {
       protocolVersion: 2,
-      schemeId: 'palladin-x25519-sealed-box-v1',
+      schemeId: KEY_WRAPPER_SUITE.active,
       keyKind: 'agentMessage',
       keyVersion: 1,
       encodedPublicKey: 'agent-message-public-key',
@@ -281,15 +281,6 @@ describe('Protocol2VaultClient transport boundary', () => {
       organizationId: ORGANIZATION_ID,
       metadataRevision: '1',
     })
-  })
-
-  it('reads the Vault message key suite from the signed manifest field, legacy when absent', async () => {
-    const migrated = await new Protocol2VaultClient(async () => json({ ...vaultDetail(),
-      vaultAgentMessageKeySuiteId: KEY_WRAPPER_SUITE.active }), API).getVault(TOKEN, VAULT_ID)
-    const legacy = await new Protocol2VaultClient(async () => json(vaultDetail()), API).getVault(TOKEN, VAULT_ID)
-
-    expect(vaultAgentMessageKeySuiteId(migrated)).toBe(KEY_WRAPPER_SUITE.active)
-    expect(vaultAgentMessageKeySuiteId(legacy)).toBe(KEY_WRAPPER_SUITE.legacy)
   })
 
   it('rejects an algorithm-named Vault message key kind', async () => {

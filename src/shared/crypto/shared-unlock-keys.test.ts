@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   encryptWithKey, generateRecipientKeyPair, hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE,
-  IDENTITY_KDF_PROFILE_ID, KEY_WRAPPER_SUITE, loadSodium, randomBytes, toBase64Url, type SharedUnlockKeyContext,
+  IDENTITY_KDF_PROFILE_ID, loadSodium, randomBytes, toBase64Url, type SharedUnlockKeyContext,
 } from "@palladin/crypto";
 import { recoverSharedUnlockKeys } from "./shared-unlock-keys";
 
@@ -12,9 +12,9 @@ let descriptor: SharedUnlockKeyContext;
 let digest: string;
 beforeAll(async () => {
   masterKey = await randomBytes(32);
-  const pair = (await loadSodium()).crypto_box_keypair(); privateKey = pair.privateKey;
+  const pair = await generateRecipientKeyPair(); privateKey = pair.privateKey;
   descriptor = {
-    accountId, securityVersion: 1, minimumSecurityVersion: 1, kdfProfileId: IDENTITY_KDF_PROFILE_ID,
+    accountId, securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id,
     kdfSalt: toBase64Url(await randomBytes(16)), credentialRevision: 2, privateKeyWrapRevision: 3,
     memberKeyVersion: 4, publicKey: toBase64Url(pair.publicKey),
     encryptedPrivateKey: toBase64Url(await encryptWithKey(privateKey, masterKey)),
@@ -30,21 +30,22 @@ describe("shared unlock key recovery", () => {
     expect(keys.privateKey).toEqual(privateKey);
   });
 
-  it("accepts a migrated account: Secret Key profile and post-quantum member key", async () => {
-    const member = await generateRecipientKeyPair();
-    const v2 = { ...descriptor, securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id,
-      publicKey: toBase64Url(member.publicKey), encryptedPrivateKey: toBase64Url(await encryptWithKey(member.privateKey, masterKey)) };
+  it("rejects a password-only account as upgrade-required", async () => {
+    const candidate = masterKey.slice();
+    const v1 = { ...descriptor, securityVersion: 1, minimumSecurityVersion: 1, kdfProfileId: IDENTITY_KDF_PROFILE_ID };
 
-    const keys = await recoverSharedUnlockKeys(masterKey.slice(), v2, accountId, await hashSharedUnlockKeyContext(v2), () => {});
-
-    expect(keys).toMatchObject({ privateKey: member.privateKey, memberKeySuiteId: KEY_WRAPPER_SUITE.active, memberKeyVersion: 4 });
+    await expect(recoverSharedUnlockKeys(candidate, v1, accountId, await hashSharedUnlockKeyContext(v1), () => {}))
+      .rejects.toMatchObject({ code: "upgrade-required" });
+    expect(candidate).toEqual(new Uint8Array(32));
   });
 
-  it("rejects a migrated profile whose committed member key is not of the active suite", async () => {
+  it("rejects a committed member key that is not of the active suite", async () => {
     const candidate = masterKey.slice();
-    const v2 = { ...descriptor, securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id };
+    const x25519 = (await loadSodium()).crypto_box_keypair();
+    const context = { ...descriptor, publicKey: toBase64Url(x25519.publicKey),
+      encryptedPrivateKey: toBase64Url(await encryptWithKey(x25519.privateKey, masterKey)) };
 
-    await expect(recoverSharedUnlockKeys(candidate, v2, accountId, await hashSharedUnlockKeyContext(v2), () => {})).rejects.toThrow();
+    await expect(recoverSharedUnlockKeys(candidate, context, accountId, await hashSharedUnlockKeyContext(context), () => {})).rejects.toThrow();
     expect(candidate).toEqual(new Uint8Array(32));
   });
 
@@ -58,11 +59,11 @@ describe("shared unlock key recovery", () => {
       if (variant === "digest") expectedDigest = toBase64Url(new Uint8Array(32));
       if (variant === "wrapper") context.encryptedPrivateKey = toBase64Url(new Uint8Array(72));
       if (variant === "public-key") {
-        context.publicKey = toBase64Url(((await loadSodium()).crypto_box_keypair()).publicKey);
+        context.publicKey = toBase64Url((await generateRecipientKeyPair()).publicKey);
         expectedDigest = await hashSharedUnlockKeyContext(context);
       }
       if (variant === "minimum-version") {
-        context.minimumSecurityVersion = 2;
+        context.minimumSecurityVersion = 3;
         expectedDigest = await hashSharedUnlockKeyContext(context);
       }
       if (variant === "profile") context.kdfProfileId = "unknown";

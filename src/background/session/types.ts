@@ -46,8 +46,6 @@ export interface SessionKeys {
   readonly masterKey: Uint8Array;
   /** 32-byte member private key recovered by unwrapping {@link AccountMaterial.encryptedPrivateKey}. */
   readonly privateKey: Uint8Array;
-  /** Key-wrapper suite of {@link privateKey}, fixed by the Identity security version. */
-  readonly memberKeySuiteId: string;
   /** Directory version of {@link privateKey} from authenticated account state. */
   readonly memberKeyVersion: number;
 }
@@ -68,6 +66,7 @@ export type SessionErrorCode =
   | "incorrect-password"
   | "no-account-material"
   | "unsupported-security"
+  | "upgrade-required"
   | "not-authenticated"
   | "rate-limited"
   | "secret-key-required"

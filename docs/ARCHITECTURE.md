@@ -160,13 +160,14 @@ idle/absolute limits. Invalidated extension contexts do not reconnect.
    failure or HTTP 429 restores the prior sealed active envelope and keeps the
    unlocked session retryable; an explicit refresh rejection still clears the
    session fail-closed.
-   Password authentication runs only the registered profile named by the login
-   bootstrap: `identity-argon2id-password-v1` or the Secret Key profile
+   Password authentication runs only the Secret Key profile
    `identity-argon2id-account-secret-v2`, with strict bootstrap/account-state
-   binding. A browser that already holds an account's Secret Key refuses a
-   password-only profile for that account. Unknown emails receive a
-   same-shaped deterministic pseudo AccountId and salt under the current profile.
-   A v2 account on a browser without its Secret Key derives and sends nothing:
+   binding; the member key is X-Wing (`palladin-xwing-v1`). A password-only
+   `identity-argon2id-password-v1` account fails closed as `upgrade-required`
+   before any derivation or request: such accounts are re-created and their data
+   imported from a `palladin-json` export, never migrated in place. Unknown
+   emails receive a same-shaped deterministic pseudo AccountId and salt under
+   the current profile. A browser without the account's Secret Key derives and sends nothing:
    the popup offers the `recipient-shows-qr` device pairing (one-time X-Wing key
    in worker memory, SAS, five-minute session, ciphertext-only relay) or PSK2
    entry from the Emergency Kit. The received Secret Key stays in worker memory
@@ -191,7 +192,7 @@ idle/absolute limits. Invalidated extension contexts do not reconnect.
    Vault ciphertext envelopes plus structural sync cursors in IndexedDB. Decrypt
    only at the latest point required for a user-approved operation. Obsolete
    plaintext session records are deleted without migration. The one explicit
-   exception is the Identity v2 Secret Key: AES-256-GCM ciphertext under a
+   exception is the Secret Key: AES-256-GCM ciphertext under a
    non-extractable WebCrypto key in the extension-origin IndexedDB
    (`identity-kdf/v3` browser device wrapper). It opens nothing without the
    master password and is deleted on sign-out. Shared unlock from the web panel

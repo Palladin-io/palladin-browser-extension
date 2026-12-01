@@ -7,25 +7,22 @@
  */
 
 import {
-  deriveIdentityV1,
   deriveIdentityV2,
-  IDENTITY_ACCOUNT_SECRET_PROFILE,
   encryptWithKey,
   fromBase64Url,
-  IDENTITY_KDF_PROFILE,
-  IDENTITY_KDF_PROFILE_ID,
-  IDENTITY_SECURITY_VERSION,
-  KEY_WRAPPER_SUITE,
-  randomBytes,
+  generateAccountSecret,
+  generateRecipientKeyPair,
+  IDENTITY_ACCOUNT_SECRET_PROFILE,
   toBase64,
   toBase64Url,
+  randomBytes,
   wipe,
 } from "@palladin/crypto";
 
 import type { AlarmScheduler } from "./auto-lock";
 import type { StorageArea } from "./session-store";
 import type { FetchLike } from "./auth-client";
-import type { AccountSecretDevice } from "./identity-profile";
+import { browserAccountSecretDevice, type AccountSecretDevice } from "./identity-profile";
 import type { AccountMaterial } from "./types";
 
 /** In-memory stand-in for `chrome.storage.session` (structured values). */
@@ -108,8 +105,8 @@ export interface TestAccount {
   /** base64 of the private key the unlock must recover. */
   readonly privateKeyB64: string;
   readonly profile: { readonly id: string; readonly securityVersion: number };
-  /** Identity v2 only: the Secret Key the derivation needs. */
-  readonly accountSecret: Uint8Array | null;
+  /** The Secret Key the derivation needs. */
+  readonly accountSecret: Uint8Array;
 }
 
 /** In-memory stand-in for the browser device wrapper; copies in and out like the real one. */
@@ -142,18 +139,22 @@ export function accountMaterial(account: TestAccount): AccountMaterial {
   };
 }
 
-/** Build a fixture account with real salts, wrapped private key, and authHash. */
+/**
+ * Build a Secret Key fixture account with real salts, X-Wing member key, wrapped
+ * private key and authHash. Its Secret Key is also kept in this browser's
+ * device wrapper (fake IndexedDB in tests), as after a completed sign-in.
+ */
 export async function buildTestAccount(
   email = "user@palladin.test",
   password = "correct horse battery staple",
-  accountSecret: Uint8Array | null = null,
+  secret?: Uint8Array,
 ): Promise<TestAccount> {
   const accountId = "00112233-4455-4677-8899-aabbccddeeff";
+  const accountSecret = secret ?? await generateAccountSecret();
+  await browserAccountSecretDevice.store(accountId, accountSecret);
   const kdfSalt = await randomBytes(16);
-  const identity = accountSecret
-    ? await deriveIdentityV2(password, accountSecret, accountId, kdfSalt)
-    : await deriveIdentityV1(password, accountId, kdfSalt);
-  const privateKey = await randomBytes(32);
+  const identity = await deriveIdentityV2(password, accountSecret, accountId, kdfSalt);
+  const { privateKey } = await generateRecipientKeyPair();
   const encryptedPrivateKeyBytes = await encryptWithKey(privateKey, identity.masterKey);
   const encryptedPrivateKey = toBase64Url(encryptedPrivateKeyBytes);
   const expectedAuthCredential = toBase64Url(identity.authCredential);
@@ -172,11 +173,14 @@ export async function buildTestAccount(
     encryptedPrivateKey,
     expectedAuthCredential,
     privateKeyB64,
-    profile: accountSecret
-      ? { id: IDENTITY_ACCOUNT_SECRET_PROFILE.id, securityVersion: IDENTITY_ACCOUNT_SECRET_PROFILE.securityVersion }
-      : { id: IDENTITY_KDF_PROFILE_ID, securityVersion: IDENTITY_SECURITY_VERSION },
-    accountSecret: accountSecret ? accountSecret.slice() : null,
+    profile: { id: IDENTITY_ACCOUNT_SECRET_PROFILE.id, securityVersion: IDENTITY_ACCOUNT_SECRET_PROFILE.securityVersion },
+    accountSecret: accountSecret.slice(),
   };
+}
+
+/** Puts the Secret Key back on this browser after an earlier test signed out. */
+export function keepAccountSecretOnDevice(account: TestAccount): Promise<void> {
+  return browserAccountSecretDevice.store(account.accountId, account.accountSecret);
 }
 
 export interface MockBackendOptions {
@@ -186,7 +190,6 @@ export interface MockBackendOptions {
   unknownEmail?: string;
   logoutResponse?: Promise<Response>;
   memberKeyVersion?: number | null;
-  memberPublicKeySuiteId?: string;
 }
 
 const PSEUDO_ACCOUNT_ID = "ffeeddcc-bbaa-4a99-8877-665544332211";
@@ -233,9 +236,9 @@ export function mockBackend(
         profileId: account.profile.id,
         securityVersion: account.profile.securityVersion,
         kdfSalt: account.kdfSalt,
-        memoryKiB: IDENTITY_KDF_PROFILE.memoryKiB,
-        iterations: IDENTITY_KDF_PROFILE.iterations,
-        parallelism: IDENTITY_KDF_PROFILE.parallelism,
+        memoryKiB: IDENTITY_ACCOUNT_SECRET_PROFILE.memoryKiB,
+        iterations: IDENTITY_ACCOUNT_SECRET_PROFILE.iterations,
+        parallelism: IDENTITY_ACCOUNT_SECRET_PROFILE.parallelism,
       }));
     }
     if (url.endsWith("/api/auth/login")) {
@@ -285,8 +288,6 @@ export function mockBackend(
           },
           encryptedPrivateKey: account.encryptedPrivateKey,
           memberKeyVersion: options.memberKeyVersion === undefined ? 1 : options.memberKeyVersion,
-          memberPublicKeySuiteId: options.memberPublicKeySuiteId
-            ?? (account.accountSecret ? KEY_WRAPPER_SUITE.active : KEY_WRAPPER_SUITE.legacy),
         }),
       );
     }

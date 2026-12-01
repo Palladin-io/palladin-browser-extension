@@ -31,7 +31,6 @@ import type {
   ShareCreationChallenge,
 } from '../../shared/workspace/contracts';
 import type { Protocol2VaultClient } from '../vault/protocol2/client';
-import { vaultAgentMessageKeySuiteId } from '../vault/protocol2/contracts';
 import type { VaultKeyEpochFloor } from '../vault/protocol2/key-epoch-floor';
 import type { Protocol2VaultDataService, Protocol2SessionAccessor } from '../vault/protocol2/service';
 import { WorkspaceError, type WorkspaceOperation } from './service';
@@ -320,7 +319,7 @@ export class EntryActions {
         vaultId,
         grantId,
         agentId: grant.agentId,
-        vaultAgentMessageKeySuiteId: vaultAgentMessageKeySuiteId(vault),
+        vaultAgentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
         ...(grant.entryId ?? grant.scriptEntryId ? { entryId: (grant.entryId ?? grant.scriptEntryId)! } : {}),
       }).catch(() => { throw new WorkspaceError('reason-proof'); });
       operation.assertCurrent();
@@ -402,7 +401,7 @@ export class EntryActions {
             entryId,
             grantId: command.grantId,
             agentId: grant.agentId!,
-            vaultAgentMessageKeySuiteId: vaultAgentMessageKeySuiteId(vault),
+            vaultAgentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
           },
         );
         operation.assertCurrent();

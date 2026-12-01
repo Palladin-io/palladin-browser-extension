@@ -4,7 +4,7 @@ import {
   fromBase64Url,
   generateAccountSecret,
   generatePairingKeyPair,
-  KEY_WRAPPER_SUITE,
+  IDENTITY_KDF_PROFILE,
   parsePairingQr,
   sealAccountSecretForPairing,
   toBase64Url,
@@ -148,14 +148,15 @@ describe("Identity v2 sign-in with the Secret Key", () => {
       .toThrow(expect.objectContaining({ code: "secret-key-invalid" }));
   });
 
-  it("refuses a password-only profile for an account this browser knows uses a Secret Key", async () => {
-    const v1 = await buildTestAccount();
+  it("fails closed for a password-only account before deriving or sending anything", async () => {
+    const passwordOnly = { ...account, profile: { id: IDENTITY_KDF_PROFILE.id, securityVersion: IDENTITY_KDF_PROFILE.securityVersion } };
     const device = new FakeAccountSecretDevice();
-    await device.store(v1.accountId, secret);
-    const { mgr, loginBodies } = harness(v1, device);
+    await device.store(account.accountId, secret);
+    const { mgr, loginBodies } = harness(passwordOnly, device);
 
-    await expect(mgr.login(v1.email, v1.password)).rejects.toMatchObject({ code: "unsupported-security" });
+    await expect(mgr.login(account.email, account.password)).rejects.toMatchObject({ code: "upgrade-required" });
     expect(loginBodies).toHaveLength(0);
+    expect(await mgr.getStatus()).toBe("signed-out");
   });
 
   it("unlocks offline with the device Secret Key and fails closed without it", async () => {
@@ -181,21 +182,12 @@ describe("Identity v2 sign-in with the Secret Key", () => {
     const storage = new FakeStorageArea();
     const first = harness(account, device, undefined, { memberKeyVersion: 7 }, storage);
     await first.mgr.login(account.email, account.password);
-    expect(first.mgr.getKeys()).toMatchObject({ memberKeySuiteId: KEY_WRAPPER_SUITE.active, memberKeyVersion: 7 });
+    expect(first.mgr.getKeys()).toMatchObject({ memberKeyVersion: 7 });
 
     const restarted = harness(account, device, undefined, { memberKeyVersion: 99 }, storage);
     await restarted.mgr.unlock(new MasterPasswordUnlock(account.password, device));
 
-    expect(restarted.mgr.getKeys()).toMatchObject({ memberKeySuiteId: KEY_WRAPPER_SUITE.active, memberKeyVersion: 7 });
-  });
-
-  it("refuses a member key publication whose suite contradicts the Identity profile", async () => {
-    const device = new FakeAccountSecretDevice();
-    await device.store(account.accountId, secret);
-    const { mgr } = harness(account, device, undefined, { memberPublicKeySuiteId: KEY_WRAPPER_SUITE.legacy });
-
-    await expect(mgr.login(account.email, account.password)).rejects.toMatchObject({ code: "unsupported-security" });
-    expect(mgr.getKeys()).toBeNull();
+    expect(restarted.mgr.getKeys()).toMatchObject({ memberKeyVersion: 7 });
   });
 
   it("refuses to sign in when the account names no member key version", async () => {

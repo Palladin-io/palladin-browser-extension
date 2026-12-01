@@ -15,7 +15,6 @@
 
 import {
   decryptWithKey,
-  deriveIdentityV1,
   deriveIdentityV2,
   fromBase64Url,
   NotImplementedError,
@@ -24,10 +23,9 @@ import {
 
 import {
   browserAccountSecretDevice,
-  identityProfileVersion,
+  assertSecretKeyProfile,
   loadDeviceAccountSecret,
   MAXIMUM_SECURITY_VERSION,
-  memberKeySuiteForProfile,
   type AccountSecretDevice,
 } from "./identity-profile";
 import type { AccountMaterial, DerivedSessionKeys } from "./types";
@@ -46,8 +44,8 @@ export interface UnlockSource {
 
 /**
  * The default source: the login password re-derives the master key through the
- * canonical Identity KDF and unwraps the private key. An Identity v2 account
- * also needs this browser's Secret Key. A failed MAC on the unwrap means the
+ * Secret Key Identity KDF, with this browser's Secret Key, and unwraps the
+ * private key. A failed MAC on the unwrap means the
  * wrong password — surfaced as `incorrect-password`.
  */
 export class MasterPasswordUnlock implements UnlockSource {
@@ -59,27 +57,22 @@ export class MasterPasswordUnlock implements UnlockSource {
   ) {}
 
   async deriveKeys(material: AccountMaterial, onManualProof?: (authCredential: Uint8Array) => void): Promise<DerivedSessionKeys> {
-    const version = identityProfileVersion(material.kdf);
+    assertSecretKeyProfile(material.kdf);
     if (material.kdf.minimumSecurityVersion > MAXIMUM_SECURITY_VERSION) {
       throw new SessionError("unsupported-security", "A newer security version is required");
     }
-    let accountSecret: Uint8Array | null = null;
-    if (version === 2) {
-      accountSecret = await loadDeviceAccountSecret(this.accountSecrets, material.accountId);
-      if (!accountSecret) throw new SessionError("secret-key-required", "This browser has no Secret Key");
-    }
+    const accountSecret = await loadDeviceAccountSecret(this.accountSecrets, material.accountId);
+    if (!accountSecret) throw new SessionError("secret-key-required", "This browser has no Secret Key");
 
     const salt = fromBase64Url(material.kdf.kdfSalt, 16);
-    let identity: Awaited<ReturnType<typeof deriveIdentityV1>>;
+    let identity: Awaited<ReturnType<typeof deriveIdentityV2>>;
     try {
-      identity = accountSecret
-        ? await deriveIdentityV2(this.password, accountSecret, material.accountId, salt)
-        : await deriveIdentityV1(this.password, material.accountId, salt);
+      identity = await deriveIdentityV2(this.password, accountSecret, material.accountId, salt);
     } catch (error) {
       wipe(salt);
       throw error;
     } finally {
-      if (accountSecret) wipe(accountSecret);
+      wipe(accountSecret);
     }
     let encryptedPrivateKey: Uint8Array | null = null;
     try {
@@ -97,7 +90,7 @@ export class MasterPasswordUnlock implements UnlockSource {
         wipe(privateKey);
         throw error;
       }
-      return { masterKey: identity.masterKey, privateKey, memberKeySuiteId: memberKeySuiteForProfile(version) };
+      return { masterKey: identity.masterKey, privateKey };
     } catch (error) {
       wipe(identity.masterKey);
       throw error;

@@ -1,4 +1,3 @@
-import { KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { z } from 'zod'
 import {
   canonicalU64Schema as canonicalU64,
@@ -88,19 +87,11 @@ const vaultManifestSigningPublicKeySchema = z.object({
   keyKind: z.literal('manifestSigningEd25519'),
 }).strict()
 
-/**
- * Suite of the Vault Agent message key from the signed VaultManifest field.
- * recipient-key-publication v1: a manifest without it carries a read-only-suite key.
- */
-export function vaultAgentMessageKeySuiteId(vault: Pick<EncryptedVaultSummary, 'vaultAgentMessageKeySuiteId'>): string {
-  return vault.vaultAgentMessageKeySuiteId ?? KEY_WRAPPER_SUITE.legacy
-}
-
 export const encryptedVaultSummarySchema = z.object({
   ...encryptedVaultSummaryShape,
   organizationId: canonicalUuid,
   metadataRevision: canonicalU64,
-  vaultAgentMessageKeySuiteId: z.string().min(1).optional(),
+  vaultAgentMessageKeySuiteId: z.string().min(1),
   vaultAgentMessagePublicKey: vaultAgentMessagePublicKeySchema,
   vaultManifestSigningPublicKey: vaultManifestSigningPublicKeySchema,
 }).strict().superRefine((vault, context) => {

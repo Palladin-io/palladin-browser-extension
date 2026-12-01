@@ -26,6 +26,7 @@ const SHARED: Partial<Record<SessionErrorCode, TranslationKey>> = {
   "rate-limited": "error.rateLimited",
   "no-account-material": "error.noAccountMaterial",
   "unsupported-security": "error.unsupportedSecurity",
+  "upgrade-required": "error.upgradeRequired",
   "not-authenticated": "error.sessionExpired",
 };
 

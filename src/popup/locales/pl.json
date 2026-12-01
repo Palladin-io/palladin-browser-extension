@@ -79,6 +79,7 @@
   "error.rateLimited": "Zbyt wiele prób. Spróbuj ponownie później.",
   "error.noAccountMaterial": "To konto nie jest jeszcze skonfigurowane do odblokowania. Dokończ konfigurację w panelu webowym.",
   "error.unsupportedSecurity": "To konto wymaga nowszej wersji zabezpieczeń Palladin. Zaktualizuj rozszerzenie i spróbuj ponownie.",
+  "error.upgradeRequired": "To konto trzeba utworzyć ponownie.",
   "error.sessionExpired": "Sesja wygasła. Zaloguj się ponownie.",
   "error.invalidSignIn": "Nieprawidłowy e-mail lub hasło główne.",
   "error.invalidTotp": "Kod jest nieprawidłowy. Spróbuj ponownie.",

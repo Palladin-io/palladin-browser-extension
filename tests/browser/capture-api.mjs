@@ -150,7 +150,7 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
       if (url.pathname === '/api/account') return send({ userId, email, encryptedPrivateKey, kdf: {
         securityVersion: profile.securityVersion, minimumSecurityVersion: profile.securityVersion, profileId: profile.id,
         kdfSalt: bootstrap.kdfSalt, credentialRevision: 1, privateKeyWrapRevision: 1, deviceWrapperMetadata: null },
-        memberKeyVersion: 1, memberPublicKeySuiteId: suite })
+        memberKeyVersion: 1 })
       if (url.pathname.startsWith('/hubs/')) return send(null, 404)
       if (url.pathname === '/api/public-assets/by-ids') {
         assert.deepEqual(Object.keys(request), ['assetIds'])

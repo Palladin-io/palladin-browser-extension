@@ -1,8 +1,8 @@
 import { sendSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSharedUnlockOffer, createSharedUnlockIdentityProofSigner, randomBytes, encryptWithKey,
-  hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, toBase64Url,
+import { createSharedUnlockOffer, createSharedUnlockIdentityProofSigner, randomBytes, encryptWithKey, generateRecipientKeyPair,
+  hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, hashSharedUnlockTranscript, loadSodium, toBase64Url,
   type SharedUnlockEnvelope } from "@palladin/crypto";
 import { AuthClient } from "../session/auth-client";
 import { AutoLock } from "../session/auto-lock";
@@ -29,7 +29,7 @@ async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise
   transform?: (operation: SharedUnlockOperation) => SharedUnlockOperation | Promise<SharedUnlockOperation> } = {}) {
   const original = baseline.context;
   const masterKey = await randomBytes(32);
-  const member = (await loadSodium()).crypto_box_keypair();
+  const member = await generateRecipientKeyPair();
   const holder: { state: SharedUnlockSourceState } = { state: {
     preference: { sharedUnlockEnabled: true, revision: original.preferenceRevision }, sourceGeneration: original.extensionGeneration, failure: null,
     authorization: { authorizationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", sequence: 5,
@@ -47,7 +47,7 @@ async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise
   }, assertCurrent: () => { if (routeAbort.signal.aborted) throw new Error("retired"); } };
   const recipient = await createSharedUnlockOffer({ role: "recipient", assertCurrent: () => {} });
   const signer = await createSharedUnlockIdentityProofSigner({ assertCurrent: () => {} });
-  const keyContext = { ...baseline.keyContext, publicKey: toBase64Url(member.publicKey), encryptedPrivateKey: toBase64Url(await encryptWithKey(member.privateKey, masterKey)) };
+  const keyContext = { ...baseline.keyContext, securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, publicKey: toBase64Url(member.publicKey), encryptedPrivateKey: toBase64Url(await encryptWithKey(member.privateKey, masterKey)) };
   const pending = deferred<Response>();
   let operation: SharedUnlockOperation | null = null;
   const fetcher = vi.fn<typeof fetch>(async (url, init) => {
@@ -75,7 +75,7 @@ async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise
   // Establish a real own session independently of the source operation. The
   // authority snapshot stands in for already-tested Identity manual preparation.
   await (await manager.beginSharedUnlockInstall(original.accountId, apiUrl, () => {})).install({
-    keys: { masterKey, privateKey: member.privateKey, memberKeySuiteId: "test-member-key-suite", memberKeyVersion: 1 },
+    keys: { masterKey, privateKey: member.privateKey, memberKeyVersion: 1 },
     tokens: { apiUrl, userId: original.accountId, accessToken: "own-source-access", refreshToken: "own-source-refresh" },
     material: { accountId: keyContext.accountId, encryptedPrivateKey: keyContext.encryptedPrivateKey,
       kdf: { securityVersion: keyContext.securityVersion, minimumSecurityVersion: keyContext.minimumSecurityVersion,
@@ -173,7 +173,7 @@ describe("Extension source transaction with real SDK and own SessionManager", ()
     });
   }
   it("rejects a self-consistent substituted member descriptor against the own private key", async () => {
-    const other = (await loadSodium()).crypto_box_keypair();
+    const other = await generateRecipientKeyPair();
     const f = await setup({ transform: async op => {
       const keyContext = { ...op.keyContext, publicKey: toBase64Url(other.publicKey),
         encryptedPrivateKey: toBase64Url(await encryptWithKey(other.privateKey, f.masterKey)) };

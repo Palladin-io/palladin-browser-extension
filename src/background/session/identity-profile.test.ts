@@ -2,15 +2,19 @@ import 'fake-indexeddb/auto'
 import { generateAccountSecret, IDENTITY_ACCOUNT_SECRET_PROFILE, IDENTITY_KDF_PROFILE, toBase64Url } from '@palladin/crypto'
 import { describe, expect, it } from 'vitest'
 
-import { browserAccountSecretDevice, identityProfileVersion, loadDeviceAccountSecret } from './identity-profile'
+import { assertSecretKeyProfile, browserAccountSecretDevice, loadDeviceAccountSecret } from './identity-profile'
 
 const ACCOUNT_ID = '00112233-4455-4677-8899-aabbccddeeff'
 const SALT = toBase64Url(new Uint8Array(16).fill(1))
 
 describe('Identity KDF profile selection', () => {
-  it('derives only the registered password and Secret Key profiles', () => {
-    expect(identityProfileVersion({ profileId: IDENTITY_KDF_PROFILE.id, securityVersion: 1, kdfSalt: SALT })).toBe(1)
-    expect(identityProfileVersion({ ...IDENTITY_ACCOUNT_SECRET_PROFILE, profileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, kdfSalt: SALT })).toBe(2)
+  it('derives only the registered Secret Key profile', () => {
+    expect(() => assertSecretKeyProfile({ ...IDENTITY_ACCOUNT_SECRET_PROFILE, profileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, kdfSalt: SALT })).not.toThrow()
+  })
+
+  it('fails closed for a password-only account as upgrade-required', () => {
+    expect(() => assertSecretKeyProfile({ profileId: IDENTITY_KDF_PROFILE.id, securityVersion: 1, kdfSalt: SALT }))
+      .toThrow(expect.objectContaining({ code: 'upgrade-required' }))
   })
 
   it.each([
@@ -18,7 +22,7 @@ describe('Identity KDF profile selection', () => {
     ['weakened Argon2id parameters', { profileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, securityVersion: 2, kdfSalt: SALT, memoryKiB: 1024 }],
     ['a profile id from another version', { profileId: IDENTITY_KDF_PROFILE.id, securityVersion: 2, kdfSalt: SALT }],
   ])('fails closed for %s', (_name, metadata) => {
-    expect(() => identityProfileVersion(metadata)).toThrow(expect.objectContaining({ code: 'unsupported-security' }))
+    expect(() => assertSecretKeyProfile(metadata)).toThrow(expect.objectContaining({ code: 'unsupported-security' }))
   })
 })
 

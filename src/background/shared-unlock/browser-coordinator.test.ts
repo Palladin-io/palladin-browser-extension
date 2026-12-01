@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startSharedUnlockBrowserCoordinator, type SharedUnlockCoordinatorClient, type SharedUnlockCoordinatorRoute } from "./browser-coordinator";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import type { SharedUnlockOperation } from "./api-types";
-import type { SharedUnlockEnvelope } from "@palladin/crypto";
+import { IDENTITY_ACCOUNT_SECRET_PROFILE, type SharedUnlockEnvelope } from "@palladin/crypto";
 import fixtures from "./fixtures/session-api-v1.json";
 import { SharedUnlockAuthorizationRetiredError } from "./expiry-store";
 import { SharedUnlockPreferenceState } from "./preference-state";
@@ -15,7 +15,10 @@ afterEach(() => {
   else Reflect.deleteProperty(AbortSignal, 'any');
 });
 
-const operation = fixtures.responses.find(r => r.type === "operation")!.body as SharedUnlockOperation;
+const fixtureOperation = fixtures.responses.find(r => r.type === "operation")!.body as SharedUnlockOperation;
+// The shared protocol fixture still names a password-only account; only Secret Key accounts unlock.
+const operation: SharedUnlockOperation = { ...fixtureOperation, keyContext: { ...fixtureOperation.keyContext,
+  securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, publicKey: "M".repeat(1621) + "Q" } };
 const accountId = operation.context.accountId, organizationId = operation.context.organizationId, linkId = operation.context.linkId;
 const settle = async () => { for (let i = 0; i < 160; i++) await Promise.resolve(); };
 let counter = 0;

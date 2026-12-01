@@ -19,10 +19,8 @@ import {
   type BrowserSessionEnvelope,
   type BrowserSessionEnvelopeContext,
   decryptWithKey,
-  deriveIdentityV1,
   deriveIdentityV2,
   fromBase64Url,
-  KEY_WRAPPER_SUITE,
   openBrowserSessionEnvelope,
   sealBrowserSessionEnvelope,
   toBase64Url,
@@ -54,13 +52,11 @@ import type { PrepareManualUnlock, PreparedManualUnlock } from "./manual-unlock"
 import { unlockDeadline, type SessionUnlockLimits, type SharedUnlockInstaller } from "./shared-unlock-install";
 import { MasterPasswordUnlock, type UnlockSource } from "./unlock-source";
 import {
+  assertSecretKeyProfile,
   browserAccountSecretDevice,
-  hasDeviceAccountSecret,
-  identityProfileVersion,
-  isRegisteredProfile,
+  isSecretKeyProfile,
   loadDeviceAccountSecret,
   MAXIMUM_SECURITY_VERSION,
-  memberKeySuiteForProfile,
   type AccountSecretDevice,
 } from "./identity-profile";
 import { SecretKeyEnrollment } from "./secret-key-enrollment";
@@ -142,8 +138,8 @@ interface PendingTotpContext {
   readonly bootstrap: LoginKdfBootstrap & { readonly accountId: string };
   readonly masterKey: Uint8Array;
   readonly authCredential: Uint8Array;
-  /** Identity v2 only: proven by the private-key unwrap before it is stored on this device. */
-  readonly accountSecret: Uint8Array | null;
+  /** Proven by the private-key unwrap before it is stored on this device. */
+  readonly accountSecret: Uint8Array;
 }
 
 export class SessionManager {
@@ -756,36 +752,28 @@ export class SessionManager {
     const bootstrap = await this.authClient.fetchLoginKdf(email, apiUrl);
     this.assertLifecycleGeneration(generation);
     this.assertApiUrl(apiUrl);
-    const version = identityProfileVersion(bootstrap);
+    assertSecretKeyProfile(bootstrap);
     const scope = { accountId: bootstrap.accountId, apiUrl };
-    let accountSecret: Uint8Array | null = null;
-    if (version === 2) {
-      // Keep the account scope so a stale device Secret Key can be replaced after a failed sign-in.
-      this.secretKey.require(scope);
-      accountSecret = this.secretKey.pendingSecret(scope)
-        ?? await loadDeviceAccountSecret(this.accountSecrets, bootstrap.accountId);
-      this.assertLifecycleGeneration(generation);
-      this.assertApiUrl(apiUrl);
-      if (!accountSecret) return { status: "secret-key-required" };
-    } else if (await hasDeviceAccountSecret(this.accountSecrets, bootstrap.accountId)) {
-      // This browser already proved the account uses a Secret Key; a password-only
-      // profile now would hand the server an offline-guessable credential.
-      throw new SessionError("unsupported-security", "Identity security downgrade refused");
-    }
-    let identity: Awaited<ReturnType<typeof deriveIdentityV1>>;
+    // Keep the account scope so a stale device Secret Key can be replaced after a failed sign-in.
+    this.secretKey.require(scope);
+    const accountSecret = this.secretKey.pendingSecret(scope)
+      ?? await loadDeviceAccountSecret(this.accountSecrets, bootstrap.accountId);
+    this.assertLifecycleGeneration(generation);
+    this.assertApiUrl(apiUrl);
+    if (!accountSecret) return { status: "secret-key-required" };
+    let identity: Awaited<ReturnType<typeof deriveIdentityV2>>;
     const salt = fromBase64Url(bootstrap.kdfSalt, 16);
     try {
-      identity = accountSecret
-        ? await deriveIdentityV2(password, accountSecret, bootstrap.accountId, salt)
-        : await deriveIdentityV1(password, bootstrap.accountId, salt);
+      identity = await deriveIdentityV2(password, accountSecret, bootstrap.accountId, salt);
     } catch (error) {
       wipe(salt);
-      if (accountSecret) wipe(accountSecret);
+      wipe(accountSecret);
       throw error;
     }
     this.trackInFlightKeyMaterial(identity.masterKey);
     this.trackInFlightKeyMaterial(identity.authCredential);
     let transferredMasterKey = false;
+    let transferredAccountSecret = false;
     try {
       this.assertLifecycleGeneration(generation);
       this.assertApiUrl(apiUrl);
@@ -807,7 +795,7 @@ export class SessionManager {
           authCredential: identity.authCredential.slice(),
           accountSecret,
         };
-        accountSecret = null;
+        transferredAccountSecret = true;
         this.pendingTotp = pending;
         try {
           this.pendingTotpTimer = this.pendingTotpTimers.schedule(() => {
@@ -815,13 +803,13 @@ export class SessionManager {
             if (this.pendingTotp !== pending) return;
             wipe(pending.masterKey);
             wipe(pending.authCredential);
-            if (pending.accountSecret) wipe(pending.accountSecret);
+            wipe(pending.accountSecret);
             this.pendingTotp = null;
           }, PENDING_TOTP_TTL_MS);
         } catch (error) {
           this.pendingTotp = null;
           wipe(pending.authCredential);
-          if (pending.accountSecret) wipe(pending.accountSecret);
+          wipe(pending.accountSecret);
           throw error;
         }
         transferredMasterKey = true;
@@ -842,7 +830,7 @@ export class SessionManager {
       this.untrackInFlightKeyMaterial(identity.masterKey);
       this.untrackInFlightKeyMaterial(identity.authCredential);
       wipe(salt);
-      if (accountSecret) wipe(accountSecret);
+      if (!transferredAccountSecret) wipe(accountSecret);
       wipe(identity.authCredential);
       if (!transferredMasterKey) wipe(identity.masterKey);
     }
@@ -892,7 +880,7 @@ export class SessionManager {
         generation, pending.apiUrl, pending.authCredential, pending.accountSecret);
     } finally {
       wipe(pending.authCredential);
-      if (pending.accountSecret) wipe(pending.accountSecret);
+      wipe(pending.accountSecret);
     }
   }
 
@@ -907,7 +895,7 @@ export class SessionManager {
     generation: number,
     apiUrl: string,
     authCredential: Uint8Array,
-    accountSecret: Uint8Array | null,
+    accountSecret: Uint8Array,
   ): Promise<void> {
     let handedToSession = false;
     let persistedEnvelope: BrowserSessionEnvelope | null = null;
@@ -941,11 +929,6 @@ export class SessionManager {
         );
       }
       this.assertAuthenticatedAccount(account, bootstrap, auth.userId);
-      const memberKeySuiteId = memberKeySuiteForProfile(identityProfileVersion(bootstrap));
-      // The account's key publication must name the suite its security version requires.
-      if ((account.memberPublicKeySuiteId ?? KEY_WRAPPER_SUITE.legacy) !== memberKeySuiteId) {
-        throw new SessionError("unsupported-security", "Member key suite does not match the Identity profile");
-      }
       const material = {
         accountId: account.userId,
         kdf: {
@@ -968,17 +951,15 @@ export class SessionManager {
       trackedPrivateKey = privateKey;
       this.trackInFlightKeyMaterial(privateKey);
       this.assertLifecycleGeneration(generation);
-      if (accountSecret) {
-        // The private-key unwrap just proved this Secret Key for the account.
-        try {
-          storedAccountSecretFor = material.accountId;
-          await this.accountSecrets.store(material.accountId, accountSecret);
-        } catch {
-          throw new SessionError("network", "Secret Key could not be kept on this browser");
-        }
-        this.secretKey.cancel();
-        this.assertLifecycleGeneration(generation);
+      // The private-key unwrap just proved this Secret Key for the account.
+      try {
+        storedAccountSecretFor = material.accountId;
+        await this.accountSecrets.store(material.accountId, accountSecret);
+      } catch {
+        throw new SessionError("network", "Secret Key could not be kept on this browser");
       }
+      this.secretKey.cancel();
+      this.assertLifecycleGeneration(generation);
 
       const issuedAt = this.now();
       const context: BrowserSessionEnvelopeContext = {
@@ -1006,12 +987,7 @@ export class SessionManager {
       this.assertLifecycleGeneration(generation);
       this.assertApiUrl(apiUrl);
 
-      const keys = {
-        masterKey,
-        privateKey,
-        memberKeySuiteId,
-        memberKeyVersion,
-      };
+      const keys = { masterKey, privateKey, memberKeyVersion };
       privateKey = null;
       handedToSession = true;
       this.tokens = tokens;
@@ -1378,7 +1354,7 @@ export class SessionManager {
     if (
       context.apiUrl !== this.authClient.currentApiUrl()
       || context.clientId !== this.clientId
-      || !isRegisteredProfile(context.identitySecurityVersion, context.kdfProfileId)
+      || !isSecretKeyProfile(context.identitySecurityVersion, context.kdfProfileId)
       || context.expiresAt <= this.now()
     ) {
       await this.invalidateBoundSession(context.accountId);
@@ -1507,7 +1483,7 @@ export class SessionManager {
     if (this.pendingTotp) {
       wipe(this.pendingTotp.masterKey);
       wipe(this.pendingTotp.authCredential);
-      if (this.pendingTotp.accountSecret) wipe(this.pendingTotp.accountSecret);
+      wipe(this.pendingTotp.accountSecret);
     }
     this.pendingTotp = null;
   }

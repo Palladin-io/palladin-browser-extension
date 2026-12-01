@@ -7,9 +7,9 @@ import { receiveSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createSharedUnlockOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url,
-  hashSharedUnlockKeyContext, hashSharedUnlockTranscript, loadSodium, randomBytes,
-  toBase64Url, KEY_WRAPPER_SUITE,
+  createSharedUnlockOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url, generateRecipientKeyPair,
+  hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, hashSharedUnlockTranscript, loadSodium, randomBytes,
+  toBase64Url,
 } from "@palladin/crypto";
 import * as keyRecovery from "../../shared/crypto/shared-unlock-keys";
 import type { SessionKeys } from "../session/types";
@@ -83,16 +83,15 @@ async function setup(options: { replacementSequence?: number; confirmLocalLink?:
   manager = new SessionManager({ store, hooks, autoLock, authClient: new AuthClient(fetcher, () => environment.value) });
   const api = new SharedUnlockApi(fetcher, () => environment.value);
   const masterKey = await randomBytes(32);
-  const member = (await loadSodium()).crypto_box_keypair();
+  const member = await generateRecipientKeyPair();
   const source = await createSharedUnlockOffer({ role: "source", assertCurrent: () => {} });
-  const keyContext = { ...baseline.keyContext, publicKey: toBase64Url(member.publicKey),
+  const keyContext = { ...baseline.keyContext, securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, publicKey: toBase64Url(member.publicKey),
     encryptedPrivateKey: toBase64Url(await encryptWithKey(member.privateKey, masterKey)) };
   const context = { ...original, keyContextDigest: await hashSharedUnlockKeyContext(keyContext) };
   if (options.replacementSequence !== undefined) {
     const initial = await manager.beginSharedUnlockInstall(original.accountId, apiUrl, () => {});
     await initial.install({ tokens: { apiUrl, userId: original.accountId, accessToken: "old-own-access", refreshToken: "old-own-refresh" },
-      keys: { masterKey: masterKey.slice(), privateKey: member.privateKey.slice(),
-        memberKeySuiteId: KEY_WRAPPER_SUITE.legacy, memberKeyVersion: keyContext.memberKeyVersion },
+      keys: { masterKey: masterKey.slice(), privateKey: member.privateKey.slice(), memberKeyVersion: keyContext.memberKeyVersion },
       material: { accountId: keyContext.accountId, encryptedPrivateKey: keyContext.encryptedPrivateKey,
         kdf: { securityVersion: keyContext.securityVersion, minimumSecurityVersion: keyContext.minimumSecurityVersion,
           profileId: keyContext.kdfProfileId, kdfSalt: keyContext.kdfSalt } },
@@ -225,8 +224,7 @@ describe("Extension own receiver transaction with real crypto and session instal
     expect(Object.keys(result).sort()).toEqual(["authorizationId", "authorizationSequence", "operationId"]);
     expect(await f.manager.getStatus()).toBe("unlocked");
     expect(await f.manager.getAccessToken()).toBe(newSession.accessToken);
-    expect(f.manager.getKeys()).toEqual({ masterKey: f.masterKey, privateKey: f.member.privateKey,
-      memberKeySuiteId: KEY_WRAPPER_SUITE.legacy, memberKeyVersion: f.operation.keyContext.memberKeyVersion });
+    expect(f.manager.getKeys()).toEqual({ masterKey: f.masterKey, privateKey: f.member.privateKey, memberKeyVersion: f.operation.keyContext.memberKeyVersion });
     expect(f.manager.getSharedUnlockLimits()).toEqual({ unlockedAtMs: f.operation.context.unlockedAtMs,
       idleDeadlineMs: f.operation.context.idleDeadlineMs, absoluteDeadlineMs: f.operation.context.absoluteDeadlineMs,
       offlineDeadlineMs: f.operation.context.offlineDeadlineMs });

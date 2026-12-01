@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { receiveSharedUnlockBrowserTransfer, sendSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import type { SharedUnlockOperation } from "./api-types";
-import type { SharedUnlockEnvelope } from "@palladin/crypto";
+import { IDENTITY_ACCOUNT_SECRET_PROFILE, type SharedUnlockEnvelope } from "@palladin/crypto";
 import fixtures from "./fixtures/session-api-v1.json";
 
 const attemptId = "A".repeat(43);
-const operation = fixtures.responses.find(r => r.type === "operation")!.body as SharedUnlockOperation;
+const fixtureOperation = fixtures.responses.find(r => r.type === "operation")!.body as SharedUnlockOperation;
+// The shared protocol fixture still names a password-only account; only Secret Key accounts unlock.
+const operation: SharedUnlockOperation = { ...fixtureOperation, keyContext: { ...fixtureOperation.keyContext,
+  securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, publicKey: "M".repeat(1621) + "Q" } };
 const ack = { operationId: operation.context.operationId, webGeneration: operation.context.webGeneration,
   extensionGeneration: operation.context.extensionGeneration };
 const packet = { operation, envelope: { protocol: "palladin.shared-unlock.v1", suite: "X25519-HKDF-SHA256-XCHACHA20POLY1305",
@@ -65,14 +68,9 @@ describe("browser transfer orchestration (transport/transaction seams)", () => {
     { kind: "handoff", ...packet, operation: { ...operation, keyContext: { ...operation.keyContext, encryptedPrivateKey: "A".repeat(5463) } } },
     { kind: "handoff", ...packet, operation: { ...operation, keyContext: { ...operation.keyContext, publicKey: "A".repeat(1621) + "B" } } },
     { kind: "handoff", ...packet, operation: { ...operation, keyContext: { ...operation.keyContext, publicKey: "A".repeat(1000) } } },
+    { kind: "handoff", ...packet, operation: { ...operation, keyContext: { ...operation.keyContext, publicKey: "A".repeat(43) } } },
   ])("rejects malformed or expanded independent browser payload %#", payload => {
     expect(sharedUnlockOperationSchema.safeParse({ attemptId, payload }).success).toBe(false);
-  });
-
-  it("carries a migrated account's 1216-byte member public key in the handoff key context", () => {
-    const keyContext = { ...operation.keyContext, publicKey: "A".repeat(1621) + "Q" };
-    const payload = { kind: "handoff", ...packet, operation: { ...operation, keyContext } };
-    expect(sharedUnlockOperationSchema.safeParse({ attemptId, payload }).success).toBe(true);
   });
 
   it("exchanges bounded offers, handoff and exact ACK through both coordinators", async () => {
