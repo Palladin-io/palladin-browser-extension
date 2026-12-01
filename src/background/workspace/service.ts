@@ -149,7 +149,7 @@ export class WorkspaceService {
         throw new WorkspaceError('invalid');
       case 'workspace/grants':
         return {
-          path: `/api/grants?${query({ cursor: command.cursor, status: command.status, entryId: command.entryId, vaultId: command.vaultId })}`,
+          path: `/api/grants?${query({ cursor: command.cursor, status: command.status, agentId: command.agentId, entryId: command.entryId, vaultId: command.vaultId })}`,
           method: 'GET',
         };
       case 'workspace/audit':

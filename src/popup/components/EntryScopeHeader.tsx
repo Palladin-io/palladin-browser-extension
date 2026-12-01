@@ -3,12 +3,17 @@ import { useI18n } from '../i18n';
 import { EntryIcon } from './EntryIcon';
 import { PopupIcon } from './PopupIcon';
 
-export function EntryScopeHeader({ entry, onBack }: { entry?: EntryMetadata | undefined; onBack?: (() => void) | undefined }) {
+export function ScopeHeader({ icon, name, onBack }: { icon?: React.ReactNode; name: string; onBack?: (() => void) | undefined }) {
   const { t } = useI18n();
-  const name = entry?.name ?? t('grant.entry');
   return <div className="entry-scope-header">
     {onBack ? <button type="button" className="toolbar-icon" onClick={onBack} aria-label={t('common.back')} title={t('common.back')}><PopupIcon name="back" /></button> : null}
-    {entry ? <EntryIcon name={entry.name} type={entry.type} {...(entry.icon ? { icon: entry.icon } : {})} /> : null}
+    {icon}
     <strong title={name}>{name}</strong>
   </div>;
+}
+
+export function EntryScopeHeader({ entry, onBack }: { entry?: EntryMetadata | undefined; onBack?: (() => void) | undefined }) {
+  const { t } = useI18n();
+  return <ScopeHeader name={entry?.name ?? t('grant.entry')} onBack={onBack}
+    icon={entry ? <EntryIcon name={entry.name} type={entry.type} {...(entry.icon ? { icon: entry.icon } : {})} /> : null} />;
 }

@@ -1453,6 +1453,7 @@ html[data-extension-surface='side-panel'] .popup-header {
 
 .entry-scope-header { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .entry-scope-header .entry-icon { width: 30px; height: 30px; flex-shrink: 0; }
+.entry-scope-header .grant-avatar { flex-shrink: 0; }
 .entry-scope-header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
 .vault-content > .entry-form { height: 100%; min-height: 0; padding: 0; overflow: hidden; gap: 0; }
 .entry-create-header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--cv-border); background: var(--cv-surface); flex-shrink: 0; }
@@ -1711,6 +1712,10 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 }
 .audit-reason-chip:hover, .audit-reason-chip[aria-expanded='true'] { border-color: var(--cv-t2); color: var(--cv-t1); }
 .audit-reason-chip .popup-icon { width: 12px; height: 12px; }
+.audit-chip-link { display: inline-flex; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.audit-chip-link > span { transition: background 0.15s; }
+.audit-chip-link:hover > span { background: var(--cv-card-hover, color-mix(in srgb, var(--cv-t1) 5%, transparent)); color: var(--cv-t1); text-decoration: underline; }
+.audit-chip-link:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: 2px; }
 .audit-reason-chip .popup-icon:last-child { transition: transform 0.2s ease; }
 .audit-reason-chip[aria-expanded='true'] .popup-icon:last-child { transform: rotate(180deg); }
 .audit-reason-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.2s ease-out, opacity 0.2s ease-out; }

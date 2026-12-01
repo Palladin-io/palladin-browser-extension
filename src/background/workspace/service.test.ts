@@ -70,6 +70,14 @@ describe('workspace command boundary', () => {
     expect(url.searchParams.has('status')).toBe(false);
   });
 
+  it('narrows grants to one agent', async () => {
+    const { service, fetch } = setup();
+    fetch.mockResolvedValue(Response.json({ items: [], nextCursor: null }));
+    await service.handle({ type: 'workspace/grants', agentId: grantId });
+    expect(new URL(String(fetch.mock.calls[0]?.[0])).searchParams.get('agentId')).toBe(grantId);
+    expect(await service.handle({ type: 'workspace/grants', agentId: '' })).toMatchObject({ ok: false });
+  });
+
   it('sends denial only to its scoped endpoint', async () => {
     const { service, fetch } = setup();
     expect(

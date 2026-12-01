@@ -1,7 +1,7 @@
 import { AuditPanel, type AuditTarget } from './AuditPanel';
 import { RelativeTime } from '../components/RelativeTime';
 import { useWorkspaceListRevision } from './useWorkspaceListRevision';
-import { EntryScopeHeader } from '../components/EntryScopeHeader';
+import { EntryScopeHeader, ScopeHeader } from '../components/EntryScopeHeader';
 import { EntryIcon } from '../components/EntryIcon';
 import { PopupIcon } from '../components/PopupIcon';
 import { FilterSelect } from '../components/FilterSelect';
@@ -10,7 +10,7 @@ import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { WorkspaceError } from './WorkspaceError';
 import { useEffect, useRef, useState } from 'react';
 import type { EntryMetadata } from '../../background/vault/entry-metadata';
-import type { OrgGrant } from '../../shared/workspace/contracts';
+import type { AgentIdentity, OrgGrant } from '../../shared/workspace/contracts';
 import type {
   GrantReview,
   WorkspaceCommand,
@@ -37,8 +37,10 @@ export function GrantsPanel({
   entries,
   entryId,
   vaultId,
+  agent,
   onBack, onShowLogs,
 }: {
+  agent?: AgentIdentity | null | undefined;
   onShowLogs?: ((target: AuditTarget) => void) | undefined;
   client: WorkspaceClient;
   revision: number;
@@ -48,6 +50,7 @@ export function GrantsPanel({
   onBack?: (() => void) | undefined;
 }): React.JSX.Element {
   const { t } = useI18n();
+  const agentId = agent?.agentId;
   const listRevision = useWorkspaceListRevision(client, 'workspace/grants');
   const [items, setItems] = useState<OrgGrant[]>([]);
   const [status, setStatus] = useState<string[]>([]);
@@ -88,6 +91,7 @@ export function GrantsPanel({
       const pages = await Promise.all(keys.map(async key => ({ key, page: await client.send({
         type: 'workspace/grants',
         ...(key ? { status: key } : {}),
+        ...(agentId ? { agentId } : {}),
         ...(entryId ? { entryId } : {}),
         ...(vaultId ? { vaultId } : {}),
         ...(next?.[key] ? { cursor: next[key] } : {}),
@@ -116,10 +120,10 @@ export function GrantsPanel({
     return () => {
       generation.current++;
     };
-  }, [client, status, entryId, vaultId]);
+  }, [client, status, agentId, entryId, vaultId]);
   useEffect(() => {
     void load(undefined, items.length > 0);
-  }, [client, status, entryId, vaultId, revision, listRevision]);
+  }, [client, status, agentId, entryId, vaultId, revision, listRevision]);
   async function select(grant: OrgGrant) {
     setSelected(grant);
     setReview(null);
@@ -229,7 +233,10 @@ export function GrantsPanel({
       <div className="grants-layout">
         <div className="grant-sidebar">
           <div className="grant-list-controls">
-            {entryId ? <EntryScopeHeader entry={entries.find(entry => entry.id === entryId && entry.vaultId === vaultId)} onBack={onBack} /> : (<FilterSelect multiple aria-label={t('grant.filter')} value={status} disabled={actionBusy}
+            {entryId ? <EntryScopeHeader entry={entries.find(entry => entry.id === entryId && entry.vaultId === vaultId)} onBack={onBack} /> : agent ? (
+              <ScopeHeader name={agent.name ?? t('grant.agent')} onBack={onBack}
+                icon={<AgentIcon iconKey={agent.iconKey} iconColor={agent.iconColor} name={agent.name} agentId={agent.agentId} />} />
+            ) : (<FilterSelect multiple aria-label={t('grant.filter')} value={status} disabled={actionBusy}
               onValueChange={setStatus}>
               <option value="">{t('grant.all')}</option>
               {Object.entries(states).map(([value, key]) => <option key={value} value={value}>{t(key)}</option>)}

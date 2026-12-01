@@ -251,3 +251,24 @@ it('names an unavailable Entry by its shortened ID, never by its Vault', async (
   await waitFor(() => expect(container.querySelector('.audit-primary p')?.textContent).toMatch(/aaaa.*eeee/));
   expect(container.querySelector('.audit-primary p')?.textContent).not.toContain('Personal');
 });
+
+it('opens the agent, Entry and Vault a chip names and leaves attribute chips inert', async () => {
+  const onOpenAgent = vi.fn();
+  const onOpenEntry = vi.fn();
+  const onOpenVault = vi.fn();
+  renderRows([accessRow()], { onOpenAgent, onOpenEntry, onOpenVault });
+  fireEvent.click(await screen.findByRole('button', { name: 'Synthetic agent' }));
+  expect(onOpenAgent).toHaveBeenCalledWith({ agentId: 'agent', name: 'Synthetic agent' });
+  fireEvent.click(screen.getByRole('button', { name: 'Example' }));
+  expect(onOpenEntry).toHaveBeenCalledWith(syntheticEntry);
+  fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
+  expect(onOpenVault).toHaveBeenCalledWith('vault');
+  expect(screen.queryByRole('button', { name: 'Inject' })).toBeNull();
+});
+
+it('never links a Vault the extension cannot open', async () => {
+  renderRows([accessRow({ vaultId: 'other-vault', entryId: null })], { onOpenVault: vi.fn() });
+  await screen.findByText('Synthetic deployment check');
+  expect(screen.queryByRole('button', { name: /other-vault|other-…/ })).toBeNull();
+  expect(document.querySelectorAll('.audit-chip-link')).toHaveLength(0);
+});
