@@ -104,6 +104,7 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
       type: z.literal('workspace/grants'),
       cursor,
       status: z.string().max(32).optional(),
+      agentId: id.optional(),
       entryId: id.optional(),
       vaultId: id.optional(),
     })
