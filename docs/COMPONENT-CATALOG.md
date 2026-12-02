@@ -28,14 +28,14 @@ The root `design/workbench/COMPONENTS.md` routes the offline mockup workflow.
 | UI glyph | `components/PopupIcon.tsx` | Central glyph map; no remote icon fonts. |
 | Entry list and row | `components/EntryList.tsx`, `components/EntryRow.tsx` | Existing selection, truncation and icon geometry. |
 | Entry detail / fields | `components/EntryDetail.tsx`, `workspace/EntryFields.tsx`, `workspace/EntryTotpField.tsx` | Original identity/data/navigation cards; do not fork a read-only form. |
-| Entry-scoped navigation | `components/EntryScopeHeader.tsx` | Entry identity plus Back; preserve Vault/Entry scope. |
+| Scoped navigation | `components/EntryScopeHeader.tsx` | `ScopeHeader` (icon, name, Back) and its Entry form `EntryScopeHeader`; Inbox narrowed to one Agent from Logs uses `ScopeHeader` with the Agent icon. |
 | Relative dates | `components/RelativeTime.tsx` | Localized relative value and exact timestamp title. |
 | Settings group | `components/SettingsSection.tsx`, `screens/SettingsScreen.tsx` | Reuse section and existing settings rows. |
 | Loading | `components/ListSkeleton.tsx`, `components/LoadingSkeleton.tsx`, `components/Spinner.tsx` | Choose the existing state for the affected surface. |
 | Error | `workspace/WorkspaceError.tsx` | Existing workspace error treatment. |
 | Inbox / grant approval | `workspace/GrantsPanel.tsx` | Reuse policy form, duration/operation/field controls and decision actions; they are not separate exported design controls. |
 | Sharing | `workspace/SharingOverview.tsx`, `workspace/SharingPanel.tsx` | Overview/detail and Entry-context creation respectively. |
-| Logs / recent activity | `workspace/AuditPanel.tsx` | Full list and `preview` mode use the same rows; pass existing scope/target and navigation callbacks. |
+| Logs / recent activity | `workspace/AuditPanel.tsx` | Full list and `preview` mode use the same rows; pass existing scope/target and navigation callbacks. Agent, Entry and Vault chips become `.audit-chip-link` buttons when `onOpenAgent`/`onOpenEntry`/`onOpenVault` are given; only directory-known Agents and loaded Vaults link. |
 | Create Entry | `entries/AddEntryForm.tsx` | Pinned Back/type header, fields and footer; preserve the original composition. In capture, `compact` shows the essential fields (password; card holder, `MM/YYYY` expiry and CVC; API key value) and a `slot` (Vault choice) beside the Dismiss-styled "More" button, which reveals the remaining fields with the review expansion motion. `usernameOptions` renders the sign-up identity choice as one dropdown. |
 | Generator | `generator/GeneratorPanel.tsx` | Existing password generator. |
 

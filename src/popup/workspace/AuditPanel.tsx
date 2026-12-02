@@ -178,8 +178,8 @@ const reasonLabel = (item: AuditLogItem): TranslationKey =>
   item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request';
 
 /** Keeps both ends of a long name visible; the title and screen-reader text carry the full value. */
-function Chip({ className, icon, leading, value }: { className?: string; icon: PopupIconName; leading?: React.ReactNode; value: string }): React.JSX.Element {
-  return (
+function Chip({ className, icon, leading, value, onOpen }: { className?: string; icon: PopupIconName; leading?: React.ReactNode; value: string; onOpen?: (() => void) | undefined }): React.JSX.Element {
+  const chip = (
     <span className={className} title={value}>
       {leading ?? <PopupIcon name={icon} />}
       <span className="chip-divider" aria-hidden="true" />
@@ -187,6 +187,7 @@ function Chip({ className, icon, leading, value }: { className?: string; icon: P
       <span className="sr-only">{value}</span>
     </span>
   );
+  return onOpen ? <button type="button" className="audit-chip-link" onClick={onOpen}>{chip}</button> : chip;
 }
 
 export interface AuditTarget { kind: "grant" | "share"; id: string; vaultId: string; entryId?: string | undefined }
@@ -201,9 +202,13 @@ export function AuditPanel({
   vaultId,
   onBack,
   onOpenEntry,
+  onOpenAgent,
+  onOpenVault,
   target, preview = false, onViewAll,
 }: {
   onOpenEntry?: ((entry: EntryMetadata) => void) | undefined;
+  onOpenAgent?: ((agent: AgentIdentity) => void) | undefined;
+  onOpenVault?: ((vaultId: string) => void) | undefined;
   target?: AuditTarget | undefined;
   preview?: boolean;
   onViewAll?: (() => void) | undefined;
@@ -361,6 +366,10 @@ export function AuditPanel({
             : undefined;
           const vaultName = entry?.vaultName ?? entries.find((entry) => entry.vaultId === item.vaultId)?.vaultName
             ?? (item.vaultId ? shorten(item.vaultId) : undefined);
+          const itemVaultId = item.vaultId;
+          // Only directory-known agents link; a deleted agent keeps its historical name but has nothing to open.
+          const openAgent = onOpenAgent && agentIdentity ? () => onOpenAgent(agentIdentity) : undefined;
+          const openVault = onOpenVault && itemVaultId && entries.some((known) => known.vaultId === itemVaultId) ? () => onOpenVault(itemVaultId) : undefined;
           const method = methodKeys[item.metadata.method?.toLowerCase() ?? ''];
           const role = item.metadata.newRoles ?? item.metadata.role;
           const unknownAgent = t('audit.unknownAgent');
@@ -455,6 +464,7 @@ export function AuditPanel({
                       className="audit-agent"
                       icon="agent"
                       value={agentName}
+                      onOpen={openAgent}
                       leading={agentIdentity ? <AgentIcon agentId={agentIdentity.agentId} name={agentIdentity.name} iconKey={agentIdentity.iconKey} iconColor={agentIdentity.iconColor} /> : undefined}
                     />
                   ) : null}
@@ -472,6 +482,7 @@ export function AuditPanel({
                       className="audit-entry"
                       icon="key"
                       value={entry.name}
+                      onOpen={onOpenEntry ? () => onOpenEntry(entry) : undefined}
                       leading={<EntryIcon name={entry.name} type={entry.type} {...(entry.icon ? { icon: entry.icon } : {})} {...(entry.color ? { color: entry.color } : {})} />}
                     />
                   ) : item.entryId && !entry && !preview ? (
@@ -480,7 +491,13 @@ export function AuditPanel({
                   {entry?.username && !preview ? (
                     <span className="audit-login" title={entry.username}><PopupIcon name="at" /><span className="chip-divider" aria-hidden="true" /><span aria-hidden="true">{t(loginKey(entry, item), { login: middleEllipsis(entry.username) })}</span><span className="sr-only">{t(loginKey(entry, item), { login: entry.username })}</span></span>
                   ) : null}
-                  {vaultName && !preview ? <span><PopupIcon name="vault" /><span className="chip-divider" aria-hidden="true" />{vaultName}</span> : null}
+                  {vaultName && !preview ? (
+                    <Chip
+                      icon="vault"
+                      value={vaultName}
+                      onOpen={openVault}
+                    />
+                  ) : null}
                   {item.metadata.grantType?.toLowerCase() === 'full' ? (
                     <span><PopupIcon name="vaults" /><span className="chip-divider" aria-hidden="true" />{t('audit.chip.full')}</span>
                   ) : null}

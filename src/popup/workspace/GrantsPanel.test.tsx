@@ -230,3 +230,14 @@ it('reuses the list when returning to Inbox and refreshes visible rows after inv
   await screen.findByRole('button', { name: /Updated agent/ });
   expect(send).toHaveBeenCalledTimes(2);
 });
+
+it('narrows the list to the agent opened from the log and returns through Back', async () => {
+  const send = vi.fn().mockResolvedValue({ ok: true, data: { items: [], nextCursor: null } });
+  const onBack = vi.fn();
+  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} agent={{ agentId: 'agent', name: 'Synthetic agent' }} onBack={onBack} />);
+  expect(await screen.findByText('Synthetic agent')).toBeTruthy();
+  expect(screen.queryByRole('combobox', { name: 'Grant status' })).toBeNull();
+  expect(send).toHaveBeenCalledWith({ type: 'workspace/grants', agentId: 'agent' });
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(onBack).toHaveBeenCalled();
+});
