@@ -13,14 +13,14 @@
 
 import {
   computePairingSas,
+  createPairingRecipientSession,
   encodePairingQr,
   generatePairingKeyPair,
-  openPairingEnvelope,
   pairingRecipientKeyDigest,
   parseSecretKey,
   toBase64Url,
   wipe,
-  type PairingKeyPair,
+  type PairingRecipientSession,
 } from "@palladin/crypto";
 
 import type { AuthClient } from "./auth-client";
@@ -46,12 +46,10 @@ export type SecretKeyTransferStatus = "pending" | "ready";
 
 interface ActiveTransfer {
   readonly scope: SecretKeyScope;
-  readonly keyPair: PairingKeyPair;
+  /** Opens one envelope and wipes the pairing key on claim, dispose or the end of its lifetime. */
+  readonly recipient: PairingRecipientSession;
   /** API path identifier (UUID text). */
   readonly transferId: string;
-  /** The same identifier as the pairing protocol encodes it in the QR and transcript. */
-  readonly pairingTransferId: string;
-  readonly challenge: string;
   readonly pollToken: string;
   readonly expiresAt: number;
 }
@@ -134,10 +132,11 @@ export class SecretKeyEnrollment {
       }
       this.transfer = {
         scope,
-        keyPair,
+        recipient: createPairingRecipientSession(
+          { accountId: scope.accountId, transferId: pairingId, challenge: session.challenge },
+          keyPair,
+        ),
         transferId: session.transferId,
-        pairingTransferId: pairingId,
-        challenge: session.challenge,
         pollToken: session.pollToken,
         expiresAt,
       };
@@ -174,15 +173,9 @@ export class SecretKeyEnrollment {
     const attempt = this.transferAttempt;
     let secret: Uint8Array;
     try {
-      secret = await openPairingEnvelope(
-        { accountId: transfer.scope.accountId, transferId: transfer.pairingTransferId, challenge: transfer.challenge },
-        transfer.keyPair,
-        { kemCiphertext: claim.kemCiphertext, ciphertext: claim.ciphertext },
-      );
+      secret = await transfer.recipient.open({ kemCiphertext: claim.kemCiphertext, ciphertext: claim.ciphertext });
     } catch {
       throw transferFailed();
-    } finally {
-      wipe(transfer.keyPair.privateKey);
     }
     // Sign-out, Back, a new transfer or a typed Secret Key during decryption wins.
     if (this.transferAttempt !== attempt || this.scope !== transfer.scope) {
@@ -243,7 +236,7 @@ export class SecretKeyEnrollment {
     const transfer = this.transfer;
     if (!transfer) return;
     this.transfer = null;
-    wipe(transfer.keyPair.privateKey);
+    transfer.recipient.dispose();
     void this.authClient.cancelSecretKeyTransfer(transfer.transferId, transfer.pollToken, transfer.scope.apiUrl);
   }
 }
