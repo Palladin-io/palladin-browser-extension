@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Protocol2CredentialWriter, type CredentialWriterDeps } from './credential-writer';
 import { VaultKeyEpochFloor } from './key-epoch-floor';
+import { KEY_WRAPPER_SUITE } from '@palladin/crypto';
 const mocks = vi.hoisted(() => ({ openVaultProjection: vi.fn(), openCurrentMemberSecret: vi.fn(), openVaultDerivedEnvelope: vi.fn(), sealCurrentCanonicalEntry: vi.fn(), buildCanonicalGrantEnvelope: vi.fn(), wipe: vi.fn() }));
 vi.mock('@palladin/crypto', async original => ({...await original<typeof import('@palladin/crypto')>(), ...mocks}));
 const pan = '4111111111111111';
@@ -12,11 +13,11 @@ const data = { refresh: vi.fn(), refreshAfterWrite: vi.fn(async () => []), getMe
 const canWrite = vi.fn(); const authorized = vi.fn(); let writer: Protocol2CredentialWriter;
 const target = { id: 'e', vaultId: 'v', revision: '1', name: 'My Visa', vaultName: 'Personal', entry: { entryType: 'creditCard' as const, label: 'My Visa', ...secret.content } };
 beforeEach(() => {
- vi.resetAllMocks(); const privateKey = new Uint8Array(32);
+ vi.resetAllMocks(); const memberKey = { memberKeyVersion: 1, privateKey: new Uint8Array(32) };
  client.listVaults.mockResolvedValue([{id:'v'}]); client.getVault.mockResolvedValue(vault); client.getEntry.mockResolvedValue(detail); client.getActiveGrants.mockResolvedValue([]); client.updateEntry.mockResolvedValue({currentRevision:'2'});
  data.refresh.mockResolvedValue([{id:'e',vaultId:'v',type:3}]); mocks.openVaultProjection.mockResolvedValue({vaultKey:new Uint8Array(32),metadata:{name:'Personal'}}); mocks.openCurrentMemberSecret.mockResolvedValue(secret); mocks.openVaultDerivedEnvelope.mockResolvedValue(new Uint8Array(32)); mocks.sealCurrentCanonicalEntry.mockResolvedValue({entryKey:{},memberSecret:{},memberIndex:{},agentDiscovery:null});
  canWrite.mockResolvedValue(true); authorized.mockResolvedValue(true);
- writer = new Protocol2CredentialWriter({client,data,canWrite,keyEpochFloor:new VaultKeyEpochFloor(),session:{getUserId:async()=> 'u',getPrivateKey:()=>privateKey,getAccessToken:async()=> 'token'}} as unknown as CredentialWriterDeps);
+ writer = new Protocol2CredentialWriter({client,data,canWrite,keyEpochFloor:new VaultKeyEpochFloor(),session:{getUserId:async()=> 'u',getMemberKey:()=>memberKey,getAccessToken:async()=> 'token'}} as unknown as CredentialWriterDeps);
 });
 it('matches full normalized PAN only and carries existing details into native review', async () => {
  expect(await writer.cardChoices('4111 1111 1111 1111')).toMatchObject([{id:'e',entry:{label:'My Visa',notes:'Note',billingAddress:'Address',cvv:'123'}}]);
@@ -39,7 +40,7 @@ it.each(['pan','revision','organization','authorization','permission'] as const)
 
 it('rejects an unsupported legacy card grant instead of discarding its protection', async () => {
  mocks.openCurrentMemberSecret.mockResolvedValue({...secret,agentFieldAccess:{...secret.agentFieldAccess,'creditCard.cardNumber':'onGrantRuntime'}});
- client.getActiveGrants.mockResolvedValue([{id:'grant',vaultId:'v',type:'granular',agentId:'agent',agentPublicKey:'AQ==',recipientAgentKeyVersion:1,
+ client.getActiveGrants.mockResolvedValue([{id:'grant',vaultId:'v',type:'granular',agentId:'agent',agentPublicKey:'AQ==',agentKeySuiteId:KEY_WRAPPER_SUITE.active,recipientAgentKeyVersion:1,
    entryId:'e',methods:'inject',entryScopes:[{entryId:'e',fieldIds:['creditCard.cardNumber'],grantEnvelopeRevision:'1',grantKeyVersion:1}],scriptScopes:[],expiresAt:null,queryLimit:null}]);
  mocks.buildCanonicalGrantEnvelope.mockResolvedValue({ciphertext:'synthetic-envelope'});
  await expect(writer.updateCard(target,target.entry,pan,authorized)).rejects.toThrow('Grant field policy changed');

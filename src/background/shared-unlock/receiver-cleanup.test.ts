@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SharedUnlockApi } from './api';
-import fixtures from './fixtures/session-api-v1.json';
+import fixtures from './fixtures/session-api-v2.json';
 const apiUrl = 'https://api.example.test';
 const commit = fixtures.responses.find(row => row.type === 'commit')!.body;
 afterEach(() => vi.useRealTimers());

@@ -5,16 +5,16 @@ import { SharedUnlockApi } from "../shared-unlock/api";
 import { SharedUnlockSourceAuthority } from "../shared-unlock/source-authority";
 import { OwnSharedUnlockActivityRecorder } from "../shared-unlock/own-activity";
 import { recordExtensionOwnActivity } from "../shared-unlock/own-activity-runtime";
-import sharedUnlockFixtures from "../shared-unlock/fixtures/session-api-v1.json";
+import sharedUnlockFixtures from "../shared-unlock/fixtures/session-api-v2.json";
 import { SharedUnlockExpiryStore } from '../shared-unlock/expiry-store';
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fromBase64, openBrowserSessionEnvelope, toBase64Url, wipe } from "@palladin/crypto";
 import { AutoLock, AUTO_LOCK_ALARM } from "./auto-lock";
 import { AuthClient } from "./auth-client";
 import { SessionHooks } from "./hooks";
 import { SessionManager } from "./session-manager";
 import { SessionStore } from "./session-store";
-import { accountMaterial, buildTestAccount, FakeAlarms, FakeStorageArea, mockBackend, type TestAccount } from "./test-support";
+import { accountMaterial, buildTestAccount, FakeAlarms, keepAccountSecretOnDevice, FakeStorageArea, mockBackend, type TestAccount } from "./test-support";
 import { MasterPasswordUnlock } from "./unlock-source";
 import type { SharedUnlockInstallation } from "./shared-unlock-install";
 
@@ -25,15 +25,18 @@ let installation: SharedUnlockInstallation;
 beforeAll(async () => {
   account = await buildTestAccount();
   const material = accountMaterial(account);
-  const keys = await new MasterPasswordUnlock(account.password).deriveKeys(material);
+  const keys = { ...await new MasterPasswordUnlock(account.password).deriveKeys(material), memberKeyVersion: 1 };
   installation = {
     tokens: { apiUrl, userId: account.accountId, accessToken: "receiver-own-access", refreshToken: "receiver-own-refresh" },
     material, keys,
     limits: { unlockedAtMs: 900_000, idleDeadlineMs: 1_100_000, absoluteDeadlineMs: 1_300_000, offlineDeadlineMs: 1_200_000 },
   };
 });
+beforeEach(() => keepAccountSecretOnDevice(account));
+
 const fresh = (): SharedUnlockInstallation => ({
-  ...installation, keys: { masterKey: installation.keys.masterKey.slice(), privateKey: installation.keys.privateKey.slice() },
+  ...installation, keys: { masterKey: installation.keys.masterKey.slice(), privateKey: installation.keys.privateKey.slice(),
+    memberKeyVersion: installation.keys.memberKeyVersion },
 });
 function harness(storage = new FakeStorageArea(), retireSharedUnlock?: (scope: { userId: string; apiUrl: string }) => void, onOwnActivity?: () => void, onOwnPolicyChanged?: () => Promise<void>) {
   const now = { value: 1_000_000 };
@@ -231,7 +234,7 @@ describe("shared unlock receiver installation", () => {
     expect(h.alarms.whenFor(AUTO_LOCK_ALARM)).toBe(value.limits.idleDeadlineMs);
     const envelope = (await h.store.getSealedSession())!;
     const bytes = await openBrowserSessionEnvelope(envelope, value.keys.masterKey, { now: () => h.now.value });
-    try { expect(JSON.parse(new TextDecoder().decode(bytes))).toEqual({ state: "active", ...value.tokens }); }
+    try { expect(JSON.parse(new TextDecoder().decode(bytes))).toEqual({ state: "active", ...value.tokens, memberKeyVersion: 1 }); }
     finally { wipe(bytes); }
     const durable = JSON.stringify(h.storage.values());
     expect(durable).not.toContain(value.tokens.accessToken);

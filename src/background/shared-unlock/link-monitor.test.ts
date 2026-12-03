@@ -1,6 +1,6 @@
 import type { SharedUnlockManualLockCheckpoint } from './manual-lock-checkpoint';
 import { SharedUnlockSourceAuthority } from "./source-authority";
-import fixtures from "./fixtures/session-api-v1.json";
+import fixtures from "./fixtures/session-api-v2.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startSharedUnlockLinkMonitor } from "./link-monitor";
 import { SharedUnlockApi } from "./api";

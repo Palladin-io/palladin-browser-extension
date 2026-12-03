@@ -68,11 +68,8 @@ export async function beginSharedUnlockSource(route: SharedUnlockSourceRoute, ma
     else abort.signal.addEventListener("abort", cancelled, { once: true });
     promise.then(resolve, rejectWait).finally(() => abort.signal.removeEventListener("abort", cancelled));
   });
-  try { assertCurrent(); crypto = await createSharedUnlockSourceCrypto(assertCurrent, { allowHttpOrigins: [new URL(apiUrl).origin, binding.webOrigin] }); assertCurrent(); }
-  catch (error) { cancel(); throw error; }
-  const source = crypto;
+  try { assertCurrent(); } catch (error) { cancel(); throw error; }
   return {
-    publicKey: source.publicKey,
     cancel,
     async send(input: { readonly recipientPublicKey: string; readonly recipientProofPublicKey: string;
       verifyRecipient(): Promise<void>;
@@ -86,6 +83,10 @@ export async function beginSharedUnlockSource(route: SharedUnlockSourceRoute, ma
       try {
         assertCurrent();
         if (!own || !root) reject();
+        // Assigned on resolution so a racing cancel always disposes the encapsulated secret.
+        const source = await wait(createSharedUnlockSourceCrypto(recipient, assertCurrent, { allowHttpOrigins: [new URL(apiUrl).origin, binding.webOrigin] })
+          .then(value => { crypto = value; if (abort.signal.aborted) value.dispose(); return value; }));
+        assertCurrent();
         const session = own.read();
         const operation = sharedUnlockOperationMessage(await wait(api.createOperation(session.tokens, {
           authorizationId: root.authorizationId, linkId: binding.linkId, linkEpoch: binding.linkEpoch,
@@ -94,14 +95,14 @@ export async function beginSharedUnlockSource(route: SharedUnlockSourceRoute, ma
           offlineDeadlineMs: session.limits.offlineDeadlineMs, direction: "extension-to-web", apiOrigin: binding.apiOrigin,
           webOrigin: binding.webOrigin, extensionId: binding.extensionId, documentBinding: binding.documentBinding,
           webGeneration: binding.webGeneration, extensionGeneration: binding.extensionGeneration,
-          sourcePublicKey: source.publicKey, recipientPublicKey: recipient.publicKey, recipientProofPublicKey: recipient.proofPublicKey,
+          recipientPublicKey: source.recipientPublicKey, kemCiphertext: source.kemCiphertext, recipientProofPublicKey: recipient.proofPublicKey,
         }, abort.signal)));
         assertCurrent();
         const context = operation.context;
         if (context.direction !== "extension-to-web" || context.apiOrigin !== new URL(apiUrl).origin
           || context.authorizationVersion !== root.authorizationVersion) reject();
         for (const key of Object.keys(binding) as (keyof typeof binding)[]) if (context[key] !== binding[key]) reject();
-        const envelope = await source.seal(operation, recipient, session.keys.masterKey, session.keys.privateKey);
+        const envelope = await source.seal(operation, session.keys.masterKey, session.keys.privateKey);
         assertCurrent();
         await wait(verifyRecipient());
         assertCurrent();
