@@ -579,7 +579,7 @@ a consumed commit is never replayed to recover a missing token. These API mechan
 still require the actual receiver transaction and browser coordinator to call them.
 
 
-`shared-unlock/receiver.ts` now composes the published SDK proof/DH receiver,
+`shared-unlock/receiver.ts` now composes the published SDK proof/X-Wing receiver,
 Identity consume/commit, key recovery and SessionManager installation. The browser
 coordinator must supply account/org/link/preference and exact document/generation
 bindings independently of the offered operation. Both signed proofs bind the
@@ -665,7 +665,7 @@ not automatic unlock or full browser lifecycle acceptance.
 ## Browser operation transport (implementation increment)
 
 The established Chromium route now supports strict bounded operation frames:
-source offer, receiver DH/proof offer, encrypted handoff, ACK and cancellation.
+value-free source offer, receiver X-Wing/proof offer, encrypted handoff, ACK and cancellation.
 The outer attempt ID is separate from the ACK payload, which still contains only
 operation ID and Web/Extension generations. API, handshake nonce, channel ID and
 browser document binding must match the live route. Extra fields and oversized

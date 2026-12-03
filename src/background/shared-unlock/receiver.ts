@@ -111,7 +111,8 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
     cancel,
     async receive(input: {
       operation: SharedUnlockOperation;
-      verifiedSourcePublicKey: string;
+      /** Source KEM ciphertext from the handoff on the same verified browser route. */
+      kemCiphertext: string;
       envelope(signal: AbortSignal): Promise<unknown>;
       acknowledge(result: SharedUnlockAcknowledgement): void;
     }): Promise<SharedUnlockReceived> {
@@ -124,7 +125,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         // A password-only account fails before the one-time operation is consumed.
         assertSecretKeyProfile({ profileId: offered.keyContext.kdfProfileId,
           securityVersion: offered.keyContext.securityVersion, kdfSalt: offered.keyContext.kdfSalt });
-        const signature = await cryptoReceiver.consumeProof(offered, input.verifiedSourcePublicKey);
+        const signature = await cryptoReceiver.consumeProof(offered, input.kemCiphertext);
         assertCurrent();
         const consumed = await wait(api.consume(apiUrl, offered.context.operationId, signature, abort.signal));
         assertBinding(consumed.context);

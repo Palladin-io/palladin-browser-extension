@@ -7,7 +7,7 @@ import { receiveSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createSharedUnlockOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url, generateRecipientKeyPair,
+  createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url, generateRecipientKeyPair,
   hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, IDENTITY_KDF_PROFILE_ID, hashSharedUnlockTranscript, loadSodium, randomBytes,
   toBase64Url,
 } from "@palladin/crypto";
@@ -22,7 +22,7 @@ import { FakeAlarms, FakeStorageArea } from "../session/test-support";
 import { SharedUnlockApi } from "./api";
 import { beginSharedUnlockReceiver, type SharedUnlockReceiverRoute } from "./receiver";
 import type { SharedUnlockCommit, SharedUnlockOperation } from "./api-types";
-import fixtures from "./fixtures/session-api-v1.json";
+import fixtures from "./fixtures/session-api-v2.json";
 import { sharedUnlockCompletionNotice } from './completion-notice';
 
 const apiUrl = "https://api.example.test";
@@ -84,7 +84,6 @@ async function setup(options: { replacementSequence?: number; confirmLocalLink?:
   const api = new SharedUnlockApi(fetcher, () => environment.value);
   const masterKey = await randomBytes(32);
   const member = await generateRecipientKeyPair();
-  const source = await createSharedUnlockOffer({ role: "source", assertCurrent: () => {} });
   const keyContext = { ...baseline.keyContext, securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, publicKey: toBase64Url(member.publicKey),
     encryptedPrivateKey: toBase64Url(await encryptWithKey(member.privateKey, masterKey)) };
   const context = { ...original, keyContextDigest: await hashSharedUnlockKeyContext(keyContext) };
@@ -100,15 +99,16 @@ async function setup(options: { replacementSequence?: number; confirmLocalLink?:
   }
   const receiver = await beginSharedUnlockReceiver(route, manager, api, options.onInstalled);
   cancels.push(receiver.cancel, () => { void manager.lock(); });
-  const operation: SharedUnlockOperation = { ...baseline, context, keyContext, sourcePublicKey: source.publicKey,
-    recipientPublicKey: receiver.publicKey, recipientProofPublicKey: receiver.proofPublicKey,
-    transcriptHash: await hashSharedUnlockTranscript(context, source.publicKey, receiver.publicKey) };
+  const source = await createSharedUnlockSourceOffer({ recipientPublicKey: receiver.publicKey, assertCurrent: () => {} });
+  const operation: SharedUnlockOperation = { ...baseline, context, keyContext, recipientPublicKey: receiver.publicKey,
+    kemCiphertext: source.kemCiphertext, recipientProofPublicKey: receiver.proofPublicKey,
+    transcriptHash: await hashSharedUnlockTranscript(context, receiver.publicKey, source.kemCiphertext) };
   const ownCommit: SharedUnlockCommit = { session: newSession, authorizationId: "88888888-8888-4888-8888-888888888888", authorizationSequence: 5, context };
-  const participant = source.bind(context);
+  const participant = source.bind(context, operation.transcriptHash);
   cancels.push(() => { source.dispose(); participant.dispose(); masterKey.fill(0); member.privateKey.fill(0); });
   const ack = vi.fn();
-  const envelope = vi.fn(async () => { events.push("envelope"); return participant.seal(masterKey, receiver.publicKey); });
-  const input = { operation, verifiedSourcePublicKey: source.publicKey, envelope, acknowledge: ack };
+  const envelope = vi.fn(async () => { events.push("envelope"); return participant.seal(masterKey); });
+  const input = { operation, kemCiphertext: source.kemCiphertext, envelope, acknowledge: ack };
   return { receiver, route, routeAbort, environment, manager, store, storage, hooks, masterKey, member,
     input, operation, ownCommit, fetcher, ack, envelope, events, api,
     invalidate: () => { current = false; }, pendingResponse };
@@ -206,7 +206,7 @@ describe("Extension own receiver transaction with real crypto and session instal
       },
     };
     const result = receiveSharedUnlockBrowserTransfer(transport, "A".repeat(43), async () => f.receiver);
-    receive({ attemptId: "A".repeat(43), payload: { kind: "source-offer", publicKey: f.operation.sourcePublicKey } });
+    receive({ attemptId: "A".repeat(43), payload: { kind: "source-offer" } });
     expect((await result).operationId).toBe(f.operation.context.operationId);
     expect(masterKeyAtAck).toEqual(f.masterKey);
     expect(messages.map(m => m.payload.kind)).toEqual(["receiver-offer", "ack"]);
@@ -274,13 +274,23 @@ describe("Extension own receiver transaction with real crypto and session instal
     }
   }
 
-  for (const field of ["sourcePublicKey", "recipientPublicKey", "recipientProofPublicKey"] as const) {
+  for (const field of ["kemCiphertext", "recipientPublicKey", "recipientProofPublicKey"] as const) {
     it(`rejects a substituted ${field}`, async () => {
       const f = await setup();
       await expect(f.receiver.receive({ ...f.input, operation: { ...f.operation, [field]: toBase64Url(new Uint8Array(32)) } })).rejects.toThrow("participant binding");
       expect(f.fetcher).not.toHaveBeenCalled();
     });
   }
+
+  it("rejects a KEM ciphertext that Identity did not authorize before sending a proof", async () => {
+    const f = await setup();
+    const forged = await createSharedUnlockSourceOffer({ recipientPublicKey: f.receiver.publicKey, assertCurrent: () => {} });
+    try {
+      await expect(f.receiver.receive({ ...f.input, kemCiphertext: forged.kemCiphertext,
+        operation: { ...f.operation, kemCiphertext: forged.kemCiphertext } })).rejects.toThrow("transcript binding");
+    } finally { forged.dispose(); }
+    expect(f.fetcher).not.toHaveBeenCalled();
+  });
 
   it("rejects a password-only account before consuming the operation", async () => {
     const f = await setup();

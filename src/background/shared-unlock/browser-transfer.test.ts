@@ -3,7 +3,7 @@ import { receiveSharedUnlockBrowserTransfer, sendSharedUnlockBrowserTransfer, ty
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import type { SharedUnlockOperation } from "./api-types";
 import { IDENTITY_ACCOUNT_SECRET_PROFILE, type SharedUnlockEnvelope } from "@palladin/crypto";
-import fixtures from "./fixtures/session-api-v1.json";
+import fixtures from "./fixtures/session-api-v2.json";
 
 const attemptId = "A".repeat(43);
 const fixtureOperation = fixtures.responses.find(r => r.type === "operation")!.body as SharedUnlockOperation;
@@ -12,9 +12,15 @@ const operation: SharedUnlockOperation = { ...fixtureOperation, keyContext: { ..
   securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, publicKey: "M".repeat(1621) + "Q" } };
 const ack = { operationId: operation.context.operationId, webGeneration: operation.context.webGeneration,
   extensionGeneration: operation.context.extensionGeneration };
-const packet = { operation, envelope: { protocol: "palladin.shared-unlock.v1", suite: "X25519-HKDF-SHA256-XCHACHA20POLY1305",
-  context: operation.context, sourcePublicKey: operation.sourcePublicKey, recipientPublicKey: operation.recipientPublicKey,
+const packet = { operation, envelope: { protocol: "palladin.shared-unlock.v2", suite: "XWING-HKDF-SHA256-XCHACHA20POLY1305",
+  context: operation.context, recipientPublicKey: operation.recipientPublicKey, kemCiphertext: operation.kemCiphertext,
   nonce: "A".repeat(32), ciphertext: "A".repeat(64) } as SharedUnlockEnvelope };
+const v1Key = "A".repeat(43);
+const v1Context = { ...operation.context, protocol: "palladin.shared-unlock.v1" };
+const v1Operation = Object.fromEntries(Object.entries({ ...operation, context: v1Context, sourcePublicKey: v1Key, recipientPublicKey: v1Key })
+  .filter(([name]) => name !== "kemCiphertext"));
+const v1Envelope = { protocol: "palladin.shared-unlock.v1", suite: "X25519-HKDF-SHA256-XCHACHA20POLY1305", context: v1Context,
+  sourcePublicKey: v1Key, recipientPublicKey: v1Key, nonce: "A".repeat(32), ciphertext: "A".repeat(64) };
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; };
 function channel() {
@@ -35,7 +41,7 @@ function channel() {
   return { transport, abort, listeners, sent, emit };
 }
 function source() {
-  return { publicKey: operation.sourcePublicKey, cancel: vi.fn(),
+  return { cancel: vi.fn(),
     send: vi.fn(async (input: { verifyRecipient(): Promise<void>; send(packet: { operation: SharedUnlockOperation; envelope: SharedUnlockEnvelope }): void }) => {
       await input.verifyRecipient(); input.send(packet); return ack;
     }) };
@@ -45,9 +51,9 @@ function receiver() {
   return { publicKey: operation.recipientPublicKey, proofPublicKey: operation.recipientProofPublicKey,
     cancel: vi.fn(() => { /* The real transaction preserves a completed own session. */ }),
     installed: () => installed,
-    receive: vi.fn(async (input: { operation: SharedUnlockOperation; verifiedSourcePublicKey: string;
+    receive: vi.fn(async (input: { operation: SharedUnlockOperation; kemCiphertext: string;
       envelope(signal: AbortSignal): Promise<unknown>; acknowledge(result: typeof ack): void }) => {
-      expect(input.operation).toEqual(operation); expect(input.verifiedSourcePublicKey).toBe(operation.sourcePublicKey);
+      expect(input.operation).toEqual(operation); expect(input.kemCiphertext).toBe(packet.envelope.kemCiphertext);
       expect(await input.envelope(new AbortController().signal)).toEqual(packet.envelope);
       installed = true;
       try { input.acknowledge(ack); } catch { /* Mirrors the transaction's best-effort ACK boundary. */ }
@@ -59,8 +65,12 @@ afterEach(() => { expect(vi.getTimerCount()).toBe(0); vi.useRealTimers(); vi.res
 
 describe("browser transfer orchestration (transport/transaction seams)", () => {
   it.each([
-    { kind: "source-offer", publicKey: "A".repeat(42) + "B" },
-    { kind: "receiver-offer", publicKey: "A".repeat(43), proofPublicKey: "A".repeat(43), accessToken: "synthetic" },
+    { kind: "source-offer", publicKey: v1Key },
+    { kind: "receiver-offer", publicKey: v1Key, proofPublicKey: v1Key },
+    { kind: "receiver-offer", publicKey: operation.recipientPublicKey, proofPublicKey: v1Key, accessToken: "synthetic" },
+    { kind: "handoff", operation: v1Operation, envelope: v1Envelope },
+    { kind: "handoff", ...packet, envelope: { ...packet.envelope, sourcePublicKey: v1Key } },
+    { kind: "handoff", ...packet, envelope: { ...packet.envelope, kemCiphertext: operation.kemCiphertext.slice(1) } },
     { kind: "ack", ...ack, authorizationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
     { kind: "handoff", ...packet, operation: { ...operation, context: { ...operation.context, refreshToken: "synthetic" } } },
     { kind: "handoff", ...packet, operation: { ...operation, keyContext: { ...operation.keyContext, privateKey: "synthetic" } } },
@@ -88,7 +98,7 @@ describe("browser transfer orchestration (transport/transaction seams)", () => {
   it("ignores an old attempt and refuses a reordered handoff without starting receiver crypto", async () => {
     const f = channel(), create = vi.fn(async () => receiver());
     const task = receiveSharedUnlockBrowserTransfer(f.transport, attemptId, create); const rejected = expect(task).rejects.toThrow();
-    f.emit({ kind: "source-offer", publicKey: operation.sourcePublicKey }, "E".repeat(43));
+    f.emit({ kind: "source-offer" }, "E".repeat(43));
     await settle(); expect(create).not.toHaveBeenCalled();
     f.emit({ kind: "handoff", ...packet }); await rejected; expect(create).not.toHaveBeenCalled();
   });
@@ -99,7 +109,7 @@ describe("browser transfer orchestration (transport/transaction seams)", () => {
     const task = role === "source" ? sendSharedUnlockBrowserTransfer(f.transport, attemptId, create)
       : receiveSharedUnlockBrowserTransfer(f.transport, attemptId, create);
     const rejected = expect(task).rejects.toThrow();
-    if (role === "receiver") f.emit({ kind: "source-offer", publicKey: operation.sourcePublicKey });
+    if (role === "receiver") f.emit({ kind: "source-offer" });
     await settle(); expect(create).toHaveBeenCalledOnce(); f.abort.abort(); await rejected;
     const handle = { ...s, ...r }; pending.resolve(handle); await settle();
     expect(handle.cancel).toHaveBeenCalledOnce(); expect(f.sent).toEqual([]); expect(f.listeners.size).toBe(0);
@@ -131,7 +141,7 @@ describe("browser transfer orchestration (transport/transaction seams)", () => {
     r.receive.mockImplementation(() => rollback.promise);
     const task = receiveSharedUnlockBrowserTransfer(f.transport, attemptId, async () => r);
     let ended = false; void task.then(() => { ended = true; }, () => { ended = true; });
-    f.emit({ kind: "source-offer", publicKey: operation.sourcePublicKey }); await settle();
+    f.emit({ kind: "source-offer" }); await settle();
     f.emit({ kind: "handoff", ...packet }); await settle(); expect(r.receive).toHaveBeenCalledOnce();
     f.abort.abort(); await settle(); expect(r.cancel).toHaveBeenCalledOnce(); expect(ended).toBe(false);
     // A completed rollback may resolve or reject; the coordinator must await it.
@@ -143,7 +153,7 @@ describe("browser transfer orchestration (transport/transaction seams)", () => {
       if (message.payload.kind === "ack") { f.abort.abort(); throw new Error("peer gone"); }
     });
     const task = receiveSharedUnlockBrowserTransfer(f.transport, attemptId, async () => r);
-    f.emit({ kind: "source-offer", publicKey: operation.sourcePublicKey }); await settle();
+    f.emit({ kind: "source-offer" }); await settle();
     f.emit({ kind: "handoff", ...packet }); expect(await task).toBe("own-session"); expect(r.installed()).toBe(true);
   });
 });

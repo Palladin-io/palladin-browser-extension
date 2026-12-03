@@ -5,7 +5,7 @@ import { SharedUnlockApi } from "../shared-unlock/api";
 import { SharedUnlockSourceAuthority } from "../shared-unlock/source-authority";
 import { OwnSharedUnlockActivityRecorder } from "../shared-unlock/own-activity";
 import { recordExtensionOwnActivity } from "../shared-unlock/own-activity-runtime";
-import sharedUnlockFixtures from "../shared-unlock/fixtures/session-api-v1.json";
+import sharedUnlockFixtures from "../shared-unlock/fixtures/session-api-v2.json";
 import { SharedUnlockExpiryStore } from '../shared-unlock/expiry-store';
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fromBase64, openBrowserSessionEnvelope, toBase64Url, wipe } from "@palladin/crypto";

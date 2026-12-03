@@ -10,7 +10,7 @@ import { SharedUnlockSourceAuthority } from "./source-authority";
 import { SharedUnlockLinkStore } from "./link-store";
 import { prepareSharedUnlockLink } from "./prepare-link";
 import type { SharedUnlockLink } from "./api-types";
-import fixtures from "./fixtures/session-api-v1.json";
+import fixtures from "./fixtures/session-api-v2.json";
 
 const root = fixtures.operations[0].sourceAuthorization;
 const apiUrl = "https://api.example.test";

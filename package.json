@@ -45,7 +45,7 @@
   },
   "dependencies": {
     "@microsoft/signalr": "10.0.0",
-    "@palladin/crypto": "0.18.0-rc.2",
+    "@palladin/crypto": "0.18.0-rc.3",
     "jsqr": "1.4.0",
     "lucide-react": "1.28.0",
     "qr": "0.7.2",

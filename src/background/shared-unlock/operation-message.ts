@@ -16,7 +16,7 @@ export function sharedUnlockOperationMessage(operation: SharedUnlockOperation): 
       issuedAtMs: c.issuedAtMs, expiresAtMs: c.expiresAtMs, unlockedAtMs: c.unlockedAtMs,
       idleDeadlineMs: c.idleDeadlineMs, absoluteDeadlineMs: c.absoluteDeadlineMs, offlineDeadlineMs: c.offlineDeadlineMs,
     },
-    sourcePublicKey: operation.sourcePublicKey, recipientPublicKey: operation.recipientPublicKey,
+    recipientPublicKey: operation.recipientPublicKey, kemCiphertext: operation.kemCiphertext,
     recipientProofPublicKey: operation.recipientProofPublicKey, challenge: operation.challenge,
     transcriptHash: operation.transcriptHash,
     keyContext: {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SharedUnlockApiError } from './api'
 import { SharedUnlockPreferenceGate } from './preference-gate'
 import { SharedUnlockSettings } from './settings'
-import fixtures from './fixtures/session-api-v1.json'
+import fixtures from './fixtures/session-api-v2.json'
 
 const root = fixtures.operations[0].sourceAuthorization
 const tokens = { apiUrl: 'https://api.test', userId: root.accountId, accessToken: 'synthetic-access', refreshToken: 'synthetic-refresh' }
