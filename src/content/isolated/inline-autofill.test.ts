@@ -4,6 +4,7 @@ import { observeNativeSubmit } from './manual-submit.test-helper';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  inlinePanelWidth,
   isLoginField,
   startInlineAutofill,
   suggestionDetail,
@@ -714,7 +715,7 @@ describe("inline autofill field discovery", () => {
   it.each([
     ["locked", "LockedUnlock to sign in", "Unlock"],
     ["signed-out", "Signed outSign in to fill", "Sign in"],
-  ] as const)("opens the %s session prompt automatically on a login form", async (
+  ] as const)("leaves the %s notice to the centered toast until the launcher is used", async (
     status,
     expectedMessage,
     expectedAction,
@@ -737,20 +738,30 @@ describe("inline autofill field discovery", () => {
     const subject = startInlineAutofill(document, "a".repeat(32), send);
 
     try {
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "inline/list" })));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const root = document.querySelector("palladin-autofill")!.shadowRoot!;
+      expect(root.querySelector(".panel")?.hasAttribute("hidden")).toBe(true);
+
+      root.querySelector<HTMLButtonElement>(".launcher")!.click();
       await vi.waitFor(() => {
-        const root = document.querySelector("palladin-autofill")?.shadowRoot;
-        expect(root?.textContent).toContain(expectedMessage);
-        expect(root?.querySelector(".panel")?.hasAttribute("hidden")).toBe(false);
-        expect(root?.querySelector(".open-palladin")?.textContent).toBe(expectedAction);
+        expect(root.textContent).toContain(expectedMessage);
+        expect(root.querySelector(".open-palladin")?.textContent).toBe(expectedAction);
       });
-      document.querySelector("palladin-autofill")!.shadowRoot!.querySelector<HTMLButtonElement>(".open-palladin")!.click();
-      await vi.waitFor(() => expect(document.querySelector("palladin-autofill")!.shadowRoot!.textContent)
-        .toContain("Open Palladin from the toolbar"));
+      root.querySelector<HTMLButtonElement>(".open-palladin")!.click();
+      await vi.waitFor(() => expect(root.textContent).toContain("Open Palladin from the toolbar"));
       expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "inline/fill" }));
     } finally {
       subject.stop();
       attachShadow.mockRestore();
     }
+  });
+
+  it("keeps the field menu readable on a narrow field", () => {
+    expect(inlinePanelWidth(48, 1280)).toBe(280);
+    expect(inlinePanelWidth(320, 1280)).toBe(320);
+    expect(inlinePanelWidth(600, 1280)).toBe(344);
+    expect(inlinePanelWidth(48, 260)).toBe(236);
   });
 
   it("does not overwrite a field changed while the preferred login is loading", async () => {

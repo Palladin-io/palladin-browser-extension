@@ -45,7 +45,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
   let pending: Pending | null = null;
   let suggestions: readonly InlineAutofillSuggestion[] = [];
   let federated: { items: readonly SignInSuggestion[]; choose(item: SignInSuggestion): 'opened' | 'manual' } | null = null;
-  let status: 'unknown' | 'ready' | 'locked' | 'none' = 'unknown';
+  let status: 'unknown' | 'ready' | 'locked' | 'signed-out' | 'none' = 'unknown';
   let timer: ReturnType<typeof setTimeout> | null = null;
   const entryByAccount = new Map<string, InlineAutofillSuggestion | SignInSuggestion>();
   const owned = (element: Element) => toast.isOwnedSurface(element) || isOtherOwnedSurface(element);
@@ -121,16 +121,19 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     const step = signedOutStep();
     const list = status === 'ready' ? accounts() : [];
     if (step !== null && userIsTyping(step)) { shown = true; hidden = true; toast.hide(); return; }
-    if (step === null || (status === 'ready' && list.length === 0) || (status === 'locked' && !isCredential(step))
+    const sessionRequired = status === 'locked' || status === 'signed-out';
+    if (step === null || (status === 'ready' && list.length === 0) || (sessionRequired && !isCredential(step))
       || status === 'unknown' || status === 'none') { toast.hide(); return; }
     shown = true;
-    if (status === 'locked') { if (!toast.visible) toast.showLocked(); return; }
-    const key = list.map(account => account.id).join();
+    // The field menu stays closed for these states, so this toast is their only passive notice.
+    const key = sessionRequired ? status : list.map(account => account.id).join();
     if (toast.visible && key === presentedKey) return;
     presentedKey = key;
+    if (status === 'locked' || status === 'signed-out') { toast.showSessionRequired(status); return; }
     toast.showReady(list);
   }
   let presentedKey = '';
+
 
   async function refresh(): Promise<void> {
     if (stopped || muted) return;
@@ -144,7 +147,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     const result = await inline({ type: 'inline/list' });
     if (stopped || result?.kind !== 'suggestions') return;
     suggestions = result.status === 'ready' ? result.entries : [];
-    status = result.status === 'locked' ? 'locked' : result.status === 'ready' && (suggestions.length > 0 || federated !== null) ? 'ready' : 'none';
+    status = result.status === 'locked' || result.status === 'signed-out' ? result.status : result.status === 'ready' && (suggestions.length > 0 || federated !== null) ? 'ready' : 'none';
     presentedKey = '';
     present();
   }
@@ -319,7 +322,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
   // --- Missing-prompt signal: a trusted manual password submission on a page where nothing was offered. ---
   function manualSignIn(): void {
     if (running !== null) return;
-    if (!missingReported && !shown && !hidden && !muted && status !== 'locked') { missingReported = true; void send({ type: 'prompt-missing' }); }
+    if (!missingReported && !shown && !hidden && !muted && status !== 'locked' && status !== 'signed-out') { missingReported = true; void send({ type: 'prompt-missing' }); }
     // The user signs in on their own; a reload after a rejected attempt must not offer it again.
     if (!hidden || shown) void send({ type: 'dismiss' });
     hidden = true;
