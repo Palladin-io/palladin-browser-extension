@@ -92,10 +92,13 @@ export class OneClickToast {
     this.renderReady();
   }
 
-  showLocked(): void {
-    this.bar('oneClick.unlock', 'region', true, true,
-      this.line({ id: '', name: this.text('oneClick.locked'), username: '', vault: '' }, this.text('oneClick.locked'), this.text('oneClick.lockedDetail')),
-      this.action('oneClick.unlock', () => this.events.unlock()));
+  showSessionRequired(session: 'locked' | 'signed-out'): void {
+    const [title, detail, action]: readonly OneClickCopyKey[] = session === 'locked'
+      ? ['oneClick.locked', 'oneClick.lockedDetail', 'oneClick.unlock']
+      : ['oneClick.signedOut', 'oneClick.signedOutDetail', 'oneClick.signInPalladin'];
+    this.bar(action, 'region', true, true,
+      this.line({ id: '', name: this.text(title), username: '', vault: '' }, this.text(title), this.text(detail)),
+      this.action(action, () => this.events.unlock()));
   }
 
   showProgress(account: OneClickAccount, key: OneClickCopyKey, name = ''): void {

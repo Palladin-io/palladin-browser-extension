@@ -641,6 +641,10 @@ class InlineAutofillController {
         });
         list.append(option);
       }
+      if (raw.entries.length === 0) {
+        const status = this.doc.createElement('div'); status.className = 'status';
+        status.textContent = message(this.locale, 'inline.empty'); list.replaceChildren(status);
+      }
       panel.replaceChildren(createInlineTitle(this.doc, this.locale, () => { panel.hidden = true; }), list); panel.hidden = false;
     })(); });
   }
@@ -656,7 +660,7 @@ class InlineAutofillController {
     surface.host.style.setProperty('display', 'block', 'important');
     surface.host.style.setProperty('left', `${left}px`, 'important');
     surface.host.style.setProperty('top', `${Math.max(4, rect.top + (rect.height - 26) / 2)}px`, 'important');
-    const width = Math.min(344, rect.width, Math.max(0, (view?.innerWidth ?? 0) - 24));
+    const width = inlinePanelWidth(rect.width, view?.innerWidth ?? 0);
     if (width > 0) {
       surface.panel.style.width = `${width}px`;
       const panelLeft = Math.min(Math.max(12, rect.right - width), Math.max(12, (view?.innerWidth ?? 0) - width - 12));
@@ -682,6 +686,11 @@ class InlineAutofillController {
       surface.button.title = message(this.locale, 'inline.open'); surface.button.setAttribute('aria-label', surface.button.title);
     }
   }
+}
+
+/** Follows the field width, but a narrow field (one code digit) must not crush the menu to its title. */
+export function inlinePanelWidth(fieldWidth: number, viewportWidth: number): number {
+  return Math.min(344, Math.max(fieldWidth, 280), Math.max(0, viewportWidth - 24));
 }
 
 function createInlineTitle(doc: Document, locale: UiLocale, onClose: () => void): HTMLDivElement {
@@ -948,7 +957,7 @@ class InlineWidget {
     // columns or high browser zoom. Coordinates are relative to the launcher.
     const viewportWidth = view?.innerWidth ?? 0;
     if (viewportWidth > 0) {
-      const panelWidth = Math.min(344, rect.width, Math.max(0, viewportWidth - 24));
+      const panelWidth = inlinePanelWidth(rect.width, viewportWidth);
       this.panel.style.width = `${panelWidth}px`;
       const desiredLeft = Math.min(
         Math.max(12, rect.right - panelWidth),
@@ -997,12 +1006,8 @@ class InlineWidget {
         || loginValueSnapshot(this.options.loginTarget) !== initialValues) {
         return;
       }
-      if (!isInlineAutofillResult(raw) || !raw.ok || raw.kind !== "suggestions") return;
-      if (raw.status === "locked" || raw.status === "signed-out") {
-        this.showSessionRequired(raw.status);
-        return;
-      }
-      if (raw.status !== "ready") return;
+      // Locked and signed-out are announced once by the centered sign-in toast, never again at the field.
+      if (!isInlineAutofillResult(raw) || !raw.ok || raw.kind !== "suggestions" || raw.status !== "ready") return;
       const preferredExact = raw.entries.find((entry) => isAutomaticCandidate(entry, raw.continuation) && entry.username.length > 0
         && (continuation === undefined || (entry.entryId === continuation.entryId
           && entry.vaultId === continuation.vaultId && entry.username === continuation.username)));
@@ -1059,19 +1064,12 @@ class InlineWidget {
       this.renderStatus("inline.unavailable");
       return;
     }
-    if (source === "focus" && raw.status === "ready" && raw.entries.length === 0) return;
+    if (source === "focus" && (raw.status !== "ready" || raw.entries.length === 0)) return;
     this.panel.hidden = false;
     if (raw.status === "locked") return this.renderSessionRequired("locked");
     if (raw.status === "signed-out") return this.renderSessionRequired("signed-out");
     if (raw.entries.length === 0) return this.renderStatus("inline.empty");
     this.renderSuggestions(raw.entries);
-  }
-
-  private showSessionRequired(status: "locked" | "signed-out"): void {
-    this.options.closeOthers();
-    this.panel.hidden = false;
-    this.openGeneration += 1;
-    this.renderSessionRequired(status);
   }
 
   private renderSessionRequired(sessionStatus: "locked" | "signed-out"): void {

@@ -186,8 +186,10 @@ Then:
     discovery resumes. While a fill is pending, hide or reassociate the username
     control and confirm the password is not written to that or another form.
 
-When Palladin is locked or signed out, use the inline **Unlock** or **Sign in** action
-and confirm the browser-owned side panel opens on the unlock/sign-in surface.
+When Palladin is locked or signed out, confirm only the centered sign-in toast
+appears (nothing opens at the field). Use its **Unlock** or **Sign in**, or the
+same action after clicking the field shield, and confirm the browser-owned side
+panel opens on the unlock/sign-in surface.
 
 The inline menu is extension-owned closed Shadow DOM. It may show the username
 needed to distinguish accounts, but must not copy a password, TOTP seed, notes,
