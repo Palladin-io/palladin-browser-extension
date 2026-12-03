@@ -14,11 +14,23 @@ payment card, CVV/CVC, or PIN.
 | Generated-password Fill then explicit Save | Chromium development build on a controlled HTTPS page |
 | Manual Login, API key, Script, and Card creation | Chromium development build with dummy data |
 | Card user-selected autofill | Chromium development build with dummy card data |
-| Agent Inject through Native Messaging | macOS, Google Chrome, and the source-built Rust CLI only |
+| Agent Inject through Native Messaging | Google Chrome on macOS; Google Chrome or Chromium on Linux with a Convenience CLI |
 | Firefox and Safari packaging | Build validation only; installed-browser parity is not claimed |
 
-The native Agent route does not support Chromium, Brave, Edge, Opera, Firefox,
-Safari, Windows, or Linux yet. Those combinations must fail closed.
+The native Agent route supports Google Chrome on macOS and, when the CLI uses
+Convenience key protection, Google Chrome or Chromium on Linux, including a
+custom profile registered with `palladin browser install --chrome-user-data-dir
+<dir>`. Linux Hardened, Windows, Brave, Edge, Opera, Firefox and Safari are not
+supported and must fail closed.
+
+Agent Inject does not depend on a Palladin account, unlock or completed
+onboarding in the extension. For an automated agent browser:
+
+- A fresh install opens the onboarding tab and makes it active. Close it or
+  always pass an explicit target tab; an operation without one uses the active
+  tab and fails on an extension page.
+- Tabs that were already open during install have no content script. Reload
+  them or restart the browser after `palladin browser install`.
 
 ## 1. Prerequisites
 
