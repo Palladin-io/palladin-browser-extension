@@ -92,9 +92,10 @@ and the current runtime acceptance evidence.
 - `manifest.chromium.json` owns the public key that derives the unpacked
   development ID `hmljnknogdeonphikmeofcbkikmpokba`. The Chrome Web Store
   assigns the store ID `ecejlpkceehnckgenjafoppffmbmmagf`. The native-host
-  allowlist contains the exact store origin
-  `chrome-extension://ecejlpkceehnckgenjafoppffmbmmagf/` and, in debug CLI builds
-  only, `chrome-extension://hmljnknogdeonphikmeofcbkikmpokba/`; changing either
+  allowlist contains exactly the store origin
+  `chrome-extension://ecejlpkceehnckgenjafoppffmbmmagf/` and the development
+  origin `chrome-extension://hmljnknogdeonphikmeofcbkikmpokba/` in both debug and
+  release CLI builds; changing either
   ID is therefore a cross-component protocol and packaging change.
 - Packaged and debug Chromium builds connect to the same `io.palladin` host.
   The store extension may use a development CLI. `palladin browser install`
@@ -191,8 +192,8 @@ and the current runtime acceptance evidence.
   boundary. Independent store-artifact attestation is possible future hardening,
   not a current gate. Release still requires an updated signed runtime and
   acceptance of the exact installed builds; a generated ZIP does not prove either.
-- The current Runtime allowlists the exact store origin (plus the development
-  origin in debug builds) and attests Google Chrome on macOS. On Linux it serves
+- The current Runtime allowlists exactly the store and development origins in
+  every build and attests Google Chrome on macOS. On Linux it serves
   Google Chrome and Chromium only with Convenience key protection; that boundary
   is documented in the Agent repository.
   Firefox must use its stable Gecko ID through `allowed_extensions`; Safari must

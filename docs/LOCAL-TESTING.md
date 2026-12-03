@@ -317,7 +317,7 @@ changes between builds:
 connect to a development CLI. The command selects its executable for subsequent
 Chrome connections and replaces any previous selection; it does not change the
 runtime's secure-storage mode. Its compiled `allowed_origins` includes the store
-ID and, in debug builds only, the development ID. Neither CLI arguments nor
+ID and the development ID in both debug and release builds. Neither CLI arguments nor
 message payloads can add an origin. The installer removes the retired
 `io.palladin.browser_bridge` and `io.palladin.debug` manifests. Rebuild an older
 debug extension before reconnecting because it still requests the retired host.
