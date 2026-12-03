@@ -104,7 +104,7 @@ function vaultDetail(metadataRevision: unknown = '1') {
     vaultManifestSigningPublicKey: {
       protocolVersion: 2,
       schemeId: 'palladin-ed25519-v1',
-      keyKind: 'manifestSigningEd25519',
+      keyKind: 'manifestSigning',
       keyVersion: 1,
       encodedPublicKey: 'manifest-signing-public-key',
       fingerprint: 'manifest-signing-fingerprint',
@@ -285,6 +285,14 @@ describe('Protocol2VaultClient transport boundary', () => {
   it('rejects an algorithm-named Vault message key kind', async () => {
     const body = vaultDetail()
     body.vaultAgentMessagePublicKey = { ...body.vaultAgentMessagePublicKey, keyKind: 'agentMessageX25519' }
+    const client = new Protocol2VaultClient(async () => json(body), API)
+
+    await expect(client.getVault(TOKEN, VAULT_ID)).rejects.toMatchObject({ code: 'network' })
+  })
+
+  it('rejects the retired algorithm-named manifest signing key kind', async () => {
+    const body = vaultDetail()
+    body.vaultManifestSigningPublicKey = { ...body.vaultManifestSigningPublicKey, keyKind: 'manifestSigningEd25519' }
     const client = new Protocol2VaultClient(async () => json(body), API)
 
     await expect(client.getVault(TOKEN, VAULT_ID)).rejects.toMatchObject({ code: 'network' })

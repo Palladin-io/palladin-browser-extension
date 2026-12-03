@@ -75,7 +75,7 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
       vaultAgentMessagePublicKey: publicKey(message.publicKey, crypto.computeRecipientFingerprint(suite,
         crypto.RECIPIENT_KEY_KIND.vaultAgentMessage, message.publicKey), 'agentMessage', suite),
       vaultManifestSigningPublicKey: publicKey(signing.publicKey, vaultSigningFingerprint(signing.publicKey),
-        'manifestSigningEd25519', 'palladin-ed25519-v1'),
+        'manifestSigning', 'palladin-ed25519-v1'),
       createdAt: stamp, updatedAt: stamp, memberCount: 1, entryCount: 0, activeGrantCount: 0,
     }
     crypto.wipe(message.privateKey)

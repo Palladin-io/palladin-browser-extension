@@ -84,7 +84,7 @@ const vaultAgentMessagePublicKeySchema = z.object({
 const vaultManifestSigningPublicKeySchema = z.object({
   ...vaultPublicKeyShape,
   schemeId: z.literal('palladin-ed25519-v1'),
-  keyKind: z.literal('manifestSigningEd25519'),
+  keyKind: z.literal('manifestSigning'),
 }).strict()
 
 export const encryptedVaultSummarySchema = z.object({
