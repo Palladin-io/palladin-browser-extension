@@ -128,7 +128,8 @@ production release acceptance. See [capture behavior and acceptance](SECRET-CAPT
 - The extension connects independently of Vault, account, profile, popup, and
   lock state. The host announces only its public signing key in a strict
   `session.offer`; the extension keeps it in memory for that port, verifies the
-  signed ephemeral transcript, and then uses ordered AEAD frames. It persists no
+  hybrid-signed X-Wing transcript (`palladin.inject-provider.v2`; v1 hosts are
+  rejected), and then uses ordered AEAD frames. It persists no
   Runtime key, fingerprint, intent token, or other pairing state. Startup removes
   obsolete pre-CVT-562 pairing records without reading or migrating them.
 - One owner-only local socket admits at most one Native Messaging host process.

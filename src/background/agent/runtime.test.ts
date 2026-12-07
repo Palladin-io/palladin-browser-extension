@@ -2,10 +2,9 @@ import operationNegotiationContract from '../../../tests/fixtures/protocol/opera
 import {
   INJECT_PROVIDER_PROTOCOL,
   createInjectClientSession,
-  fromBase64Url,
-  toBase64Url,
   type InjectClientSession,
   type InjectSecureChannel,
+  type InjectSessionReady,
 } from "@palladin/crypto";
 import sodium from "libsodium-wrappers";
 import * as palladinCrypto from '@palladin/crypto';
@@ -18,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentInjectionRequest } from "@shared/messaging";
 
 import deferredContract from '../../../tests/fixtures/protocol/deferred-live-v2.json';
-import secureSessionContract from "./fixtures/inject-provider/v1/secure-session.json";
+import injectProviderVectors from "./fixtures/inject-provider/v2/vectors.json";
 
 import {
   handleNativeAgentMessage,
@@ -34,13 +33,12 @@ import {
   getPageById,
   handleNativeAgentAlarm,
   parseSecureFrame,
-  parseSessionOffer,
-  parseSessionReady,
 } from "./runtime";
+import { logger } from "../telemetry/logger";
 
-const PUBLIC_KEY = toBase64Url(new Uint8Array(32));
-const B32 = PUBLIC_KEY;
-const SIGNATURE = toBase64Url(new Uint8Array(64));
+const secureSessionContract = injectProviderVectors.extensionSession.positive[0]!;
+const v1Offer = injectProviderVectors.extensionSession.extensionNegative
+  .find(vector => vector.name === "v1-session-offer")!.offer;
 
 it('advertises operation protocol support before any tab lookup or credential request', async () => {
   const { native } = stubChrome();
@@ -246,51 +244,29 @@ function stubChrome(
   };
 }
 
-function rustFixtureJsonBytes(value: Record<string, unknown>): Uint8Array {
-  const sorted = Object.fromEntries(
-    Object.entries(value).sort(([left], [right]) => left.localeCompare(right)),
-  );
-  return new TextEncoder().encode(JSON.stringify(sorted));
-}
-
 describe("secure Native Messaging frame boundary", () => {
   it("opens and seals the exact shared CLI host secure-session contract", async () => {
-    expect(secureSessionContract.protocol).toBe("palladin.inject-provider.v1");
-    const offer = parseSessionOffer(secureSessionContract.offer);
-    const ready = parseSessionReady(secureSessionContract.ready);
-    const firstHostFrame = parseSecureFrame(secureSessionContract.firstHostFrame);
-    expect(offer).toEqual(secureSessionContract.offer);
-    expect(ready).toEqual(secureSessionContract.ready);
-    expect(ready?.hostSigningPublicKey).toBe(offer?.hostSigningPublicKey);
-    expect(firstHostFrame).toEqual(secureSessionContract.firstHostFrame);
-
+    const { synthetic } = secureSessionContract;
     await sodium.ready;
-    const extensionPrivateKey = fromBase64Url(
-      secureSessionContract.syntheticInputs.extensionEphemeralSecretKey,
-      32,
-    );
-    const extensionNonce = fromBase64Url(
-      secureSessionContract.syntheticInputs.extensionNonce,
-      32,
-    );
-    const randomSource = sodium as unknown as {
-      randombytes_buf(length: number): Uint8Array;
-    };
+    const kemSeed = sodium.from_hex(synthetic.extensionKemSeedHex);
+    const extensionNonce = sodium.from_hex(synthetic.extensionNonceHex);
+    const randomSource = sodium as unknown as { randombytes_buf(length: number): Uint8Array };
     const randomBytes = vi.spyOn(randomSource, "randombytes_buf")
-      .mockReturnValueOnce(new Uint8Array(extensionPrivateKey))
-      .mockReturnValueOnce(new Uint8Array(extensionNonce));
+      .mockReturnValueOnce(kemSeed)
+      .mockReturnValueOnce(extensionNonce);
     let session: InjectClientSession | null = null;
     let channel: InjectSecureChannel | null = null;
 
     try {
       session = await createInjectClientSession({
-        protocol: INJECT_PROVIDER_PROTOCOL,
         extensionOrigin: secureSessionContract.extensionOrigin,
-        pinnedHostSigningPublicKey: secureSessionContract.offer.hostSigningPublicKey,
+        offer: secureSessionContract.offer,
       });
       expect(session.openFrame).toEqual(secureSessionContract.open);
-      channel = await session.acceptReady(ready!);
+      channel = await session.acceptReady(secureSessionContract.ready as InjectSessionReady);
 
+      const firstHostFrame = parseSecureFrame(secureSessionContract.firstHostFrame);
+      expect(firstHostFrame).toEqual(secureSessionContract.firstHostFrame);
       const hostPlaintext = await channel.open(firstHostFrame!);
       try {
         expect(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(hostPlaintext)))
@@ -299,9 +275,7 @@ describe("secure Native Messaging frame boundary", () => {
         hostPlaintext.fill(0);
       }
 
-      const extensionPlaintext = rustFixtureJsonBytes(
-        secureSessionContract.firstExtensionPlaintext,
-      );
+      const extensionPlaintext = new TextEncoder().encode(JSON.stringify(secureSessionContract.firstExtensionPlaintext));
       try {
         await expect(channel.seal(extensionPlaintext))
           .resolves.toEqual(secureSessionContract.firstExtensionFrame);
@@ -312,9 +286,22 @@ describe("secure Native Messaging frame boundary", () => {
       channel?.dispose();
       session?.dispose();
       randomBytes.mockRestore();
-      extensionPrivateKey.fill(0);
-      extensionNonce.fill(0);
     }
+  });
+
+  it("disconnects an outdated v1 native host with a value-free warning and the normal reconnect alarm", async () => {
+    const { native, alarmsCreate, connectNative } = stubChrome();
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    try {
+      await connectNativeAgentProviderNow();
+      native.emitMessage(v1Offer);
+
+      await vi.waitFor(() => expect(native.disconnect).toHaveBeenCalledOnce());
+      expect(native.postMessage).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledExactlyOnceWith("native-host-protocol-unsupported");
+      expect(alarmsCreate).toHaveBeenCalledExactlyOnceWith("palladin.native-agent.reconnect", { delayInMinutes: 0.5 });
+      expect(connectNative).toHaveBeenCalledOnce();
+    } finally { warn.mockRestore(); }
   });
 
   it("starts the bridge without consulting a host pin, Vault lock, or popup state", async () => {
@@ -333,14 +320,10 @@ describe("secure Native Messaging frame boundary", () => {
     expect(connectNative).toHaveBeenCalledOnce();
     expect(connectNative).toHaveBeenCalledWith("io.palladin");
     expect(native.postMessage).not.toHaveBeenCalled();
-    native.emitMessage({
-      protocol: INJECT_PROVIDER_PROTOCOL,
-      type: "session.offer",
-      hostSigningPublicKey: PUBLIC_KEY,
-    });
+    native.emitMessage(secureSessionContract.offer);
     await vi.waitFor(() => expect(native.postMessage).toHaveBeenCalledOnce());
     expect(native.postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      protocol: INJECT_PROVIDER_PROTOCOL,
+      protocol: "palladin.inject-provider.v2",
       type: "session.open",
     }));
   });
@@ -581,25 +564,13 @@ describe("secure Native Messaging frame boundary", () => {
   it("disconnects and disposes a channel with an invalid signed transcript", async () => {
     const { native, alarmsCreate } = stubChrome();
     await connectNativeAgentProviderNow();
-    native.emitMessage({
-      protocol: INJECT_PROVIDER_PROTOCOL,
-      type: "session.offer",
-      hostSigningPublicKey: PUBLIC_KEY,
-    });
+    native.emitMessage(secureSessionContract.offer);
     await vi.waitFor(() => expect(native.postMessage).toHaveBeenCalledOnce());
     const open = native.postMessage.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(open).toMatchObject({ type: "session.open" });
 
-    native.emitMessage({
-      protocol: "palladin.inject-provider.v1",
-      type: "session.ready",
-      extensionNonce: open.extensionNonce,
-      hostNonce: B32,
-      hostEphemeralPublicKey: B32,
-      hostSigningPublicKey: toBase64Url(new Uint8Array(32).fill(1)),
-      signature: SIGNATURE,
-      sessionId: B32,
-    });
+    // A recorded ready frame for another extension key cannot authenticate this session.
+    native.emitMessage({ ...secureSessionContract.ready, extensionNonce: open.extensionNonce });
 
     await vi.waitFor(() => expect(native.disconnect).toHaveBeenCalledOnce());
     expect(alarmsCreate).toHaveBeenCalledWith(
@@ -701,51 +672,19 @@ describe("secure Native Messaging frame boundary", () => {
     expect(probeLiveLogin).toHaveBeenCalledTimes(1);
   });
 
-  it("accepts only the frozen session.ready shape", () => {
-    const ready = {
-      protocol: "palladin.inject-provider.v1",
-      type: "session.ready",
-      extensionNonce: B32,
-      hostNonce: B32,
-      hostEphemeralPublicKey: B32,
-      hostSigningPublicKey: B32,
-      signature: SIGNATURE,
-      sessionId: B32,
-    };
-    expect(parseSessionReady(ready)).toEqual(ready);
-    expect(parseSessionReady({ ...ready, hostPublicKey: B32 })).toBeNull();
-    expect(parseSessionReady({ ...ready, signature: "not-base64url" })).toBeNull();
-    expect(parseSessionReady({ ...ready, extensionNonce: "a".repeat(43) })).toBeNull();
-    expect(parseSessionReady({ ...ready, signature: "a".repeat(86) })).toBeNull();
-  });
-
-  it("accepts only a value-free session.offer with one canonical public key", () => {
-    const offer = {
-      protocol: INJECT_PROVIDER_PROTOCOL,
-      type: "session.offer",
-      hostSigningPublicKey: B32,
-    };
-    expect(parseSessionOffer(offer)).toEqual(offer);
-    expect(parseSessionOffer({ ...offer, extensionId: "attacker-controlled" })).toBeNull();
-    expect(parseSessionOffer({ ...offer, hostSigningPublicKey: "not-base64url" })).toBeNull();
-  });
-
-  it("accepts canonical secure sequence text and rejects plaintext provider frames", () => {
-    const secure = {
-      protocol: "palladin.inject-provider.v1",
-      type: "secure",
-      sessionId: B32,
-      sequence: "0",
-      ciphertext: "ciphertext_base64url",
-    };
+  it("accepts canonical v2 secure sequence text and rejects v1 or plaintext provider frames", () => {
+    const secure = secureSessionContract.firstHostFrame;
+    const v1Frame = injectProviderVectors.frameNegative.find(vector => vector.channel === "extension" && vector.name === "v1-frame")!.frame;
     expect(parseSecureFrame(secure)).toEqual(secure);
     expect(parseSecureFrame({ ...secure, sequence: "00" })).toBeNull();
+    expect(parseSecureFrame(v1Frame)).toBeNull();
     expect(parseSecureFrame({
-      protocol: "palladin.inject-provider.v1",
+      protocol: INJECT_PROVIDER_PROTOCOL,
       type: "prepare",
       nonce: "n".repeat(32),
     })).toBeNull();
   });
+
 });
 
 it.each([false, true])('cancels an in-flight deferred fill on native disconnect, explicit=%s', async explicit => {

@@ -84,7 +84,7 @@ export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void
         return keys
       } finally { if (keys && !returned) { wipe(keys.masterKey); wipe(keys.privateKey) } }
     },
-    commitProof() {
+    async commitProof() {
       check()
       if (!consumed || !proof) throw new Error('Shared unlock consume required')
       return signer.sign(proof, 'commit')

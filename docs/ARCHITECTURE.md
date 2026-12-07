@@ -121,7 +121,7 @@ idle/absolute limits. Invalidated extension contexts do not reconnect.
   encrypted host↔extension session and mutually authenticated local CLI↔host
   channel. It announces the public key in a strict, value-free `session.offer`;
   the extension keeps it only for that Native Messaging port and verifies the
-  signed ephemeral transcript. This session-local check is not the authority
+  hybrid Ed25519 + ML-DSA-65 signature over the X-Wing session transcript. This session-local check is not the authority
   that lets the Runtime release a credential—the browser/platform identity
   boundary is.
 - A disconnected authenticated host is replaced immediately, including its idle
@@ -265,11 +265,17 @@ The same typed Port receives only a coarse worker-owned liveness control. Pings
 exist exclusively while the worker reports `unlocked` and receive no response,
 so a visited page cannot infer unlock state from bridge traffic.
 
-Agent Inject uses `palladin.inject-provider.v1`. The Native Host first sends a
-value-free `session.offer`; the extension keeps that public key only in memory,
-then `session.open` / `session.ready` bind the browser extension origin, both
-nonces, both ephemeral keys, and the announced signing key. All prepare/inject
-traffic then travels only in sequence-checked AEAD `secure` frames. The Runtime
+Agent Inject uses the `palladin.inject-provider.v2` session. The Native Host
+first sends a value-free `session.offer` with its hybrid Ed25519 + ML-DSA-65
+public key; the extension keeps that key only in memory and answers
+`session.open` with a fresh X-Wing public key. The host encapsulates once and
+signs a `session.ready` transcript that binds the browser extension origin, both
+nonces, the X-Wing key and ciphertext, and the announced signing key. All
+prepare/inject traffic then travels only in sequence-checked AEAD `secure`
+frames whose application messages keep the `palladin.inject-provider.v1`
+schema. A v1 session is rejected (`native-host-protocol-unsupported` in the
+worker log) and retried only on the normal reconnect alarm; the Runtime and the
+extension must be released together. The Runtime
 sends `prepare` before opening the Agent profile, grant, or credential. A browser framework supplies the
 `targetTabId` and exact `targetUrl` snapshot during secretless preparation. The
 extension independently resolves only that WebExtensions tab ID, requires the

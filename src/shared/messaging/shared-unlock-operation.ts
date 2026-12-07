@@ -4,6 +4,8 @@ const key = z.string().regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/);
 // Canonical unpadded base64url: X-Wing public key (1216 bytes) and KEM ciphertext (1120 bytes).
 const xwingPublicKey = z.string().regex(/^[A-Za-z0-9_-]{1621}[AQgw]$/);
 const kemCiphertext = z.string().regex(/^[A-Za-z0-9_-]{1493}[AQgw]$/);
+// Hybrid Ed25519 + ML-DSA-65 shared unlock proof public key (1984 bytes).
+const proofPublicKey = z.string().regex(/^[A-Za-z0-9_-]{2645}[AQgw]$/);
 const uuid = z.string().uuid();
 const uint = z.number().int().min(0).max(0xffff_ffff);
 const time = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -17,7 +19,7 @@ const keyContext = z.object({ accountId: uuid, securityVersion: uint, minimumSec
   kdfProfileId: z.string().min(1).max(128), kdfSalt: z.string().min(1).max(128), credentialRevision: uint,
   privateKeyWrapRevision: uint, memberKeyVersion: uint, publicKey: xwingPublicKey,
   encryptedPrivateKey: z.string().min(1).max(5462).regex(/^[A-Za-z0-9_-]+$/) }).strict();
-const operation = z.object({ context, recipientPublicKey: xwingPublicKey, kemCiphertext, recipientProofPublicKey: key,
+const operation = z.object({ context, recipientPublicKey: xwingPublicKey, kemCiphertext, recipientProofPublicKey: proofPublicKey,
   challenge: key, transcriptHash: key, keyContext }).strict();
 const envelope = z.object({ protocol: z.literal("palladin.shared-unlock.v2"), suite: z.literal("XWING-HKDF-SHA256-XCHACHA20POLY1305"),
   context, recipientPublicKey: xwingPublicKey, kemCiphertext, nonce: z.string().regex(/^[A-Za-z0-9_-]{32}$/),
@@ -39,7 +41,7 @@ const payloadSchema = z.discriminatedUnion("kind", [
     organizationId: uuid, linkId: uuid, linkEpoch: uint, preferenceRevision: uint }).strict(),
   z.object({ kind: z.literal("prepared") }).strict(),
   z.object({ kind: z.literal("source-offer") }).strict(),
-  z.object({ kind: z.literal("receiver-offer"), publicKey: xwingPublicKey, proofPublicKey: key }).strict(),
+  z.object({ kind: z.literal("receiver-offer"), publicKey: xwingPublicKey, proofPublicKey }).strict(),
   z.object({ kind: z.literal("handoff"), operation, envelope }).strict(),
   z.object({ kind: z.literal("ack"), operationId: uuid, webGeneration: key, extensionGeneration: key }).strict(),
   z.object({ kind: z.literal("cancel") }).strict(),

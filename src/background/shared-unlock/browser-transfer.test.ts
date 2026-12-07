@@ -79,6 +79,9 @@ describe("browser transfer orchestration (transport/transaction seams)", () => {
     { kind: "handoff", ...packet, operation: { ...operation, keyContext: { ...operation.keyContext, publicKey: "A".repeat(1621) + "B" } } },
     { kind: "handoff", ...packet, operation: { ...operation, keyContext: { ...operation.keyContext, publicKey: "A".repeat(1000) } } },
     { kind: "handoff", ...packet, operation: { ...operation, keyContext: { ...operation.keyContext, publicKey: "A".repeat(43) } } },
+    { kind: "receiver-offer", publicKey: operation.recipientPublicKey, proofPublicKey: "A".repeat(43) },
+    { kind: "handoff", ...packet, operation: { ...operation, recipientProofPublicKey: "A".repeat(43) } },
+    { kind: "handoff", ...packet, operation: { ...operation, recipientProofPublicKey: operation.recipientProofPublicKey.slice(1) } },
   ])("rejects malformed or expanded independent browser payload %#", payload => {
     expect(sharedUnlockOperationSchema.safeParse({ attemptId, payload }).success).toBe(false);
   });

@@ -7,9 +7,9 @@ import { receiveSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, fromBase64Url, generateRecipientKeyPair,
+  createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, generateRecipientKeyPair,
   hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, IDENTITY_KDF_PROFILE_ID, hashSharedUnlockTranscript, loadSodium, randomBytes,
-  toBase64Url,
+  SIGNATURE_SUITE, SIGNING_KEY_KIND, signingKeyFingerprint, toBase64Url, verifyWithSuite,
 } from "@palladin/crypto";
 import * as keyRecovery from "../../shared/crypto/shared-unlock-keys";
 import type { SessionKeys } from "../session/types";
@@ -34,6 +34,14 @@ const cancels: (() => void)[] = [];
 beforeAll(async () => { await loadSodium(); });
 beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(now); vi.spyOn(sharedUnlockCompletionNotice, 'completed').mockImplementation(() => {}); });
 afterEach(() => { for (const cancel of cancels.splice(0)) cancel(); vi.restoreAllMocks(); });
+async function verifyReceiverProof(publicKey: string, signature: string, message: Uint8Array) {
+  const publication = { signatureSuiteId: SIGNATURE_SUITE.ed25519MlDsa65, keyKind: SIGNING_KEY_KIND.sharedUnlockProofSigning, keyVersion: 1, publicKey };
+  await verifyWithSuite({
+    pinned: { ...publication, fingerprint: toBase64Url(signingKeyFingerprint(publication)) },
+    publication, envelope: { signatureSuiteId: publication.signatureSuiteId, signature },
+    context: "PLDNV2SIG:SHARED-UNLOCK-PROOF:", message,
+  });
+}
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; };
 
 async function setup(options: { replacementSequence?: number; confirmLocalLink?: SharedUnlockReceiverRoute["confirmLocalLink"]; assertFreshAuthorization?: SharedUnlockReceiverRoute["assertFreshAuthorization"]; onInstalled?: SharedUnlockInstalled; pause?: "consume" | "commit";
@@ -69,9 +77,8 @@ async function setup(options: { replacementSequence?: number; confirmLocalLink?:
     const purpose = action as "consume" | "commit";
     const proof = { operationId: operation.context.operationId, challenge: operation.challenge,
       transcriptHash: operation.transcriptHash, issuedAtMs: operation.context.issuedAtMs, expiresAtMs: operation.context.expiresAtMs };
-    const sodium = await loadSodium();
-    expect(sodium.crypto_sign_verify_detached(fromBase64Url(JSON.parse(String(init?.body)).signature),
-      encodeSharedUnlockIdentityProof(proof, operation.recipientProofPublicKey, purpose), fromBase64Url(operation.recipientProofPublicKey))).toBe(true);
+    await verifyReceiverProof(operation.recipientProofPublicKey, JSON.parse(String(init?.body)).signature,
+      encodeSharedUnlockIdentityProof(proof, operation.recipientProofPublicKey, purpose));
     if (action === options.pause) return pendingResponse.promise;
     return new Response(JSON.stringify(action === "consume" ? (options.transformConsume?.(operation) ?? operation) : (options.transformCommit?.(ownCommit) ?? ownCommit)));
   });
