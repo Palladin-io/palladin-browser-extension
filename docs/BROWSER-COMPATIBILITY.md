@@ -89,10 +89,14 @@ and the current runtime acceptance evidence.
 
 ### Chromium family
 
-- `manifest.chromium.json` owns the public-key-derived Chromium extension ID.
-  The native-host allowlist is locked to the resulting exact origin
-  `chrome-extension://hmljnknogdeonphikmeofcbkikmpokba/`; changing the manifest
-  key is therefore a cross-component protocol and packaging change.
+- `manifest.chromium.json` owns the public key that derives the unpacked
+  development ID `hmljnknogdeonphikmeofcbkikmpokba`. The Chrome Web Store
+  assigns the store ID `ecejlpkceehnckgenjafoppffmbmmagf`. The native-host
+  allowlist contains exactly the store origin
+  `chrome-extension://ecejlpkceehnckgenjafoppffmbmmagf/` and the development
+  origin `chrome-extension://hmljnknogdeonphikmeofcbkikmpokba/` in both debug and
+  release CLI builds; changing either
+  ID is therefore a cross-component protocol and packaging change.
 - Packaged and debug Chromium builds connect to the same `io.palladin` host.
   The store extension may use a development CLI. `palladin browser install`
   selects the local executable; the host name does not attest its build or
@@ -118,8 +122,11 @@ and the current runtime acceptance evidence.
   First-run password-manager guidance opens Chrome-owned settings only after an
   explicit click.
 - Chrome, Chromium, Brave, Edge, and Opera consume this same artifact. The
-  current Agent Inject Native Host is deliberately narrower: only Google Chrome
-  on macOS is implemented and all other browser/platform combinations fail closed.
+  current Agent Inject Native Host is deliberately narrower: Google Chrome on
+  macOS, and Google Chrome or Chromium on Linux when the CLI uses Convenience key
+  protection (including a custom `--user-data-dir` registered with
+  `palladin browser install --chrome-user-data-dir <dir>`). Linux Hardened,
+  Windows and all other browsers fail closed.
 
 ### Firefox
 
@@ -185,8 +192,10 @@ and the current runtime acceptance evidence.
   boundary. Independent store-artifact attestation is possible future hardening,
   not a current gate. Release still requires an updated signed runtime and
   acceptance of the exact installed builds; a generated ZIP does not prove either.
-- Chromium has a fixed manifest-key-derived extension origin. The current
-  Runtime allowlists that exact origin and attests Google Chrome on macOS.
+- The current Runtime allowlists exactly the store and development origins in
+  every build and attests Google Chrome on macOS. On Linux it serves
+  Google Chrome and Chromium only with Convenience key protection; that boundary
+  is documented in the Agent repository.
   Firefox must use its stable Gecko ID through `allowed_extensions`; Safari must
   use the signed containing-app/native-extension binding. Neither future adapter
   may trust an extension ID supplied in a message payload.

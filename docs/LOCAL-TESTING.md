@@ -14,11 +14,23 @@ payment card, CVV/CVC, or PIN.
 | Generated-password Fill then explicit Save | Chromium development build on a controlled HTTPS page |
 | Manual Login, API key, Script, and Card creation | Chromium development build with dummy data |
 | Card user-selected autofill | Chromium development build with dummy card data |
-| Agent Inject through Native Messaging | macOS, Google Chrome, and the source-built Rust CLI only |
+| Agent Inject through Native Messaging | Google Chrome on macOS; Google Chrome or Chromium on Linux with a Convenience CLI |
 | Firefox and Safari packaging | Build validation only; installed-browser parity is not claimed |
 
-The native Agent route does not support Chromium, Brave, Edge, Opera, Firefox,
-Safari, Windows, or Linux yet. Those combinations must fail closed.
+The native Agent route supports Google Chrome on macOS and, when the CLI uses
+Convenience key protection, Google Chrome or Chromium on Linux, including a
+custom profile registered with `palladin browser install --chrome-user-data-dir
+<dir>`. Linux Hardened, Windows, Brave, Edge, Opera, Firefox and Safari are not
+supported and must fail closed.
+
+Agent Inject does not depend on a Palladin account, unlock or completed
+onboarding in the extension. For an automated agent browser:
+
+- A fresh install opens the onboarding tab and makes it active. Close it or
+  always pass an explicit target tab; an operation without one uses the active
+  tab and fails on an extension page.
+- Tabs that were already open during install have no content script. Reload
+  them or restart the browser after `palladin browser install`.
 
 ## 1. Prerequisites
 
@@ -174,8 +186,10 @@ Then:
     discovery resumes. While a fill is pending, hide or reassociate the username
     control and confirm the password is not written to that or another form.
 
-When Palladin is locked or signed out, use the inline **Unlock** or **Sign in** action
-and confirm the browser-owned side panel opens on the unlock/sign-in surface.
+When Palladin is locked or signed out, confirm only the centered sign-in toast
+appears (nothing opens at the field). Use its **Unlock** or **Sign in**, or the
+same action after clicking the field shield, and confirm the browser-owned side
+panel opens on the unlock/sign-in surface.
 
 The inline menu is extension-owned closed Shadow DOM. It may show the username
 needed to distinguish accounts, but must not copy a password, TOTP seed, notes,
@@ -305,7 +319,7 @@ changes between builds:
 connect to a development CLI. The command selects its executable for subsequent
 Chrome connections and replaces any previous selection; it does not change the
 runtime's secure-storage mode. Its compiled `allowed_origins` includes the store
-ID and, in debug builds only, the development ID. Neither CLI arguments nor
+ID and the development ID in both debug and release builds. Neither CLI arguments nor
 message payloads can add an origin. The installer removes the retired
 `io.palladin.browser_bridge` and `io.palladin.debug` manifests. Rebuild an older
 debug extension before reconnecting because it still requests the retired host.
