@@ -73,7 +73,7 @@
   "auth.secretKey.replace": "Użyj innego Secret Key",
   "error.secretKeyInvalid": "Ten Secret Key nie pasuje do Twojego konta. Sprawdź każdy znak z Emergency Kit.",
   "error.secretKeyTransferFailed": "Zatwierdzenie nie zostało ukończone. Spróbuj ponownie, aby otrzymać nowy kod.",
-  "error.secretKeyMissing": "Ta przeglądarka nie ma już Twojego Secret Key. Wyloguj się i zaloguj ponownie.",
+  "error.secretKeyMissing": "Odblokuj wtyczkę w panelu Palladin albo zaloguj się tutaj z Secret Key, aby odblokowywać ją hasłem.",
   "error.generic": "Coś poszło nie tak. Spróbuj ponownie.",
   "error.network": "Nie można połączyć się z Palladin. Sprawdź połączenie i spróbuj ponownie.",
   "error.rateLimited": "Zbyt wiele prób. Spróbuj ponownie później.",

@@ -73,7 +73,7 @@
   "auth.secretKey.replace": "Use a different Secret Key",
   "error.secretKeyInvalid": "This Secret Key doesn't match your account. Check each character against your Emergency Kit.",
   "error.secretKeyTransferFailed": "Approval didn't complete. Try again to get a new code.",
-  "error.secretKeyMissing": "This browser no longer has your Secret Key. Sign out, then sign in again.",
+  "error.secretKeyMissing": "Unlock this extension from your Palladin web panel, or sign in here with your Secret Key to unlock it with your password.",
   "error.generic": "Something went wrong. Try again.",
   "error.network": "Can't reach Palladin. Check your connection and try again.",
   "error.rateLimited": "Too many attempts. Try again later.",
