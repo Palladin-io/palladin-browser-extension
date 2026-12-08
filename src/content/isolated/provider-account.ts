@@ -34,12 +34,23 @@ const CHOOSER_ROWS = '[data-identifier], [data-email]';
  * that account; an absent or duplicated row leaves the choice to the user.
  */
 export function selectChosenAccount(doc: Document, account: string,
-  visible: (element: Element) => boolean = element => element.getClientRects().length > 0): boolean {
+  visible: (element: Element) => boolean = element => rendered(element)): boolean {
   const wanted = account.trim().toLowerCase();
   const rows = [...doc.querySelectorAll<HTMLElement>(CHOOSER_ROWS)].filter(row => visible(row)
     && (row.getAttribute('data-identifier') ?? row.getAttribute('data-email'))?.trim().toLowerCase() === wanted);
   if (rows.length !== 1) return false;
   rows[0]!.click();
+  return true;
+}
+
+function rendered(element: Element): boolean {
+  const view = element.ownerDocument.defaultView;
+  if (view === null || element.getClientRects().length === 0
+    || (typeof element.checkVisibility === 'function' && !element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+    || view.getComputedStyle(element).visibility !== 'visible') return false;
+  for (let node: Element | null = element; node !== null; node = node.parentElement) {
+    if (Number.parseFloat(view.getComputedStyle(node).opacity || '1') <= 0) return false;
+  }
   return true;
 }
 

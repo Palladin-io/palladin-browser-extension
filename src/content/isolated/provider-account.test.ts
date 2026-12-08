@@ -115,3 +115,16 @@ it('never clicks a row for an absent, ambiguous or hidden account', () => {
   expect(selectChosenAccount(document, 'alice@gmail.com', visible)).toBe(false);
   expect(clicks).toEqual([]);
 });
+it('ignores CSS-hidden chooser rows with the default visibility check', () => {
+  // jsdom has no layout; give every element a box so only CSS hides rows.
+  const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  const row = (style: string, label: string) =>
+    `<div role="link" style="${style}" data-identifier="alice@gmail.com">${label}</div>`;
+  let clicks = chooser(`<div style="visibility:hidden">${row('', 'Hidden ancestor')}</div>${row('opacity:0', 'Transparent')}`);
+  expect(selectChosenAccount(document, 'alice@gmail.com')).toBe(false);
+  expect(clicks).toEqual([]);
+  clicks = chooser(row('visibility:hidden', 'Hidden') + row('', 'Alice'));
+  expect(selectChosenAccount(document, 'alice@gmail.com')).toBe(true);
+  expect(clicks).toEqual(['Alice']);
+  rects.mockRestore();
+});
