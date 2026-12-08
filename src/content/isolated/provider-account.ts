@@ -26,6 +26,23 @@ export function observeProviderAccount(doc: Document, url: () => string, report:
   };
 }
 
+const CHOOSER_ROWS = '[data-identifier], [data-email]';
+
+/**
+ * Selects the account the user explicitly chose in Palladin on the provider's
+ * account chooser. Clicks only a single visible row whose identifier equals
+ * that account; an absent or duplicated row leaves the choice to the user.
+ */
+export function selectChosenAccount(doc: Document, account: string,
+  visible: (element: Element) => boolean = element => element.getClientRects().length > 0): boolean {
+  const wanted = account.trim().toLowerCase();
+  const rows = [...doc.querySelectorAll<HTMLElement>(CHOOSER_ROWS)].filter(row => visible(row)
+    && (row.getAttribute('data-identifier') ?? row.getAttribute('data-email'))?.trim().toLowerCase() === wanted);
+  if (rows.length !== 1) return false;
+  rows[0]!.click();
+  return true;
+}
+
 const EMAIL = /[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/i;
 const IDENTIFIER_FIELDS = 'input#identifierId, input[type="email"], input[autocomplete~="username"], input[autocomplete~="email"], '
   + 'input[name="identifier"], input[name="loginfmt"], input[name="login"], input[name="username"], input[name="email"], input[name="account_name"]';
