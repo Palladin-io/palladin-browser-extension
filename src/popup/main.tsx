@@ -5,6 +5,7 @@ import { App } from "./App";
 import { PopupPreferencesProvider } from "./preferences";
 import "./popup.css";
 import "./redesign.css";
+import "../shared/ui/brand-header.css";
 
 const container = document.getElementById("root");
 if (!container) throw new Error("popup root element missing");

@@ -88,9 +88,21 @@ export function UnlockScreen({
           error={error}
           disabled={busy !== null}
         />
-        <Button type="submit" variant="accent" block disabled={!canSubmit} loading={busy === "unlock"}>
-          {t("auth.unlock.action")}
-        </Button>
+        <div className="auth-actions">
+          <Button type="submit" variant="accent" block disabled={!canSubmit} loading={busy === "unlock"}>
+            {t("auth.unlock.action")}
+          </Button>
+          <Button
+            type="button"
+            variant="subtle"
+            block
+            onClick={() => void handleSignOut()}
+            disabled={busy !== null}
+            loading={busy === "sign-out"}
+          >
+            {t("vault.signOut")}
+          </Button>
+        </div>
         {biometricAvailable ? (
           <Button
             type="button"
@@ -102,16 +114,6 @@ export function UnlockScreen({
             {t("auth.unlock.biometric")}
           </Button>
         ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          block
-          onClick={() => void handleSignOut()}
-          disabled={busy !== null}
-          loading={busy === "sign-out"}
-        >
-          {t("vault.signOut")}
-        </Button>
       </form>
     </section>
   );
