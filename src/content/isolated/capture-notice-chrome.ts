@@ -11,6 +11,7 @@ import facebook from '../../popup/assets/sign-in-providers/facebook.svg?inline';
 import brandGrainUrl from '../../popup/assets/brand-grain.svg?inline';
 import brandLogoUrl from '../../../icons/icon-128.png?inline';
 import brandHeaderStyles from '../../shared/ui/brand-header.css?inline';
+import actionRowStyles from '../../shared/ui/action-row.css?inline';
 
 export function captureNoticeHeader(doc: Document): HTMLDivElement {
   const header = doc.createElement('div');
@@ -58,7 +59,7 @@ export function captureNoticeCountdown(doc: Document, ms: number, onEnd: () => v
   return line;
 }
 
-export const CAPTURE_NOTICE_STYLES = brandHeaderStyles + `
+export const CAPTURE_NOTICE_STYLES = brandHeaderStyles + actionRowStyles + `
   :host { color-scheme:light; --cv-primary:#D43E3E; --cv-primary-hover:color-mix(in srgb,var(--cv-primary) 90%,black);
     --cv-bg:#f3f5f8; --cv-surface:#fff; --cv-t3:#5a6478; --cv-grain-opacity:.018; --cv-t1:#0c0e12; --cv-t2:#5a6478;
     --cv-border:rgba(12,14,18,.13); --cv-subtle:rgba(12,14,18,.05);
@@ -80,8 +81,7 @@ export const CAPTURE_NOTICE_STYLES = brandHeaderStyles + `
   .primary:hover { background:var(--cv-primary-hover); }
   .secondary { min-height:36px; padding:7px 13px; background:var(--cv-surface); color:var(--cv-t1); border-color:var(--cv-border); }
   .secondary:hover,.close:hover,.site-mute:hover { background:var(--cv-subtle); }
-  .footer { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; padding:12px 20px; border-top:1px solid var(--cv-border); }
-  .footer button { width:100%; min-width:0; }
+  .footer { padding:12px 20px; border-top:1px solid var(--cv-border); }
   .notice-summary { display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--cv-border);border-radius:8px;margin-top:16px; }
   .notice-identity-icon { display:grid;place-items:center;flex:0 0 36px;width:36px;height:32px;border:1px solid var(--cv-border);border-radius:6px;color:var(--cv-t2); }
   .notice-identity-icon img { max-width:28px;max-height:22px;object-fit:contain; }

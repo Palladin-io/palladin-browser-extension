@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
+import { ActionRow } from "../components/ActionRow";
 import { Button } from "../components/Button";
 import { FormInput } from "../components/FormInput";
 import { messageForError } from "../session/errors";
@@ -88,10 +89,10 @@ export function UnlockScreen({
           error={error}
           disabled={busy !== null}
         />
-        <div className="auth-actions">
+        <ActionRow>
           <Button
             type="button"
-            variant="subtle"
+            variant="secondary"
             block
             onClick={() => void handleSignOut()}
             disabled={busy !== null}
@@ -102,11 +103,11 @@ export function UnlockScreen({
           <Button type="submit" variant="accent" block disabled={!canSubmit} loading={busy === "unlock"}>
             {t("auth.unlock.action")}
           </Button>
-        </div>
+        </ActionRow>
         {biometricAvailable ? (
           <Button
             type="button"
-            variant="subtle"
+            variant="secondary"
             block
             onClick={onBiometricUnlock}
             disabled={busy !== null}

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import { ActionRow } from "../components/ActionRow";
 import { Button } from "../components/Button";
 import { FormInput } from "../components/FormInput";
 import { messageForError } from "../session/errors";
@@ -53,14 +54,14 @@ export function TotpScreen({ onSubmitTotp, onBack }: TotpScreenProps): React.JSX
           error={error}
           disabled={submitting}
         />
-        <div className="auth-actions">
-          <Button type="button" variant="subtle" block onClick={onBack} disabled={submitting}>
+        <ActionRow>
+          <Button type="button" variant="secondary" block onClick={onBack} disabled={submitting}>
             {t("common.back")}
           </Button>
           <Button type="submit" variant="accent" block disabled={!canSubmit} loading={submitting}>
             {t("auth.totp.verify")}
           </Button>
-        </div>
+        </ActionRow>
       </form>
     </section>
   );

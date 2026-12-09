@@ -895,12 +895,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 .popup:has(> .auth-brand-header) .auth-form-panel .form > .btn[type='submit'] { margin-top: 0; }
 .popup:has(> .auth-brand-header) .auth-form-panel .screen-subtitle { margin-bottom: 20px; }
 .popup:has(> .auth-brand-header) .auth-registration { margin-top: 16px; }
-/* Auth actions mirror the capture notice footer: secondary left, primary right. */
-.auth-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.auth-actions > .btn { width: 100%; min-width: 0; min-height: 36px; border-radius: 6px; }
-/* Secondary auth actions use the capture notice "Dismiss" treatment, never the grey subtle fill. */
-.auth-form-panel .btn--subtle { background: var(--cv-surface); color: var(--cv-t1); border: 1px solid var(--cv-border); box-shadow: none; }
-.auth-form-panel .btn--subtle:hover:not(:disabled) { background: var(--cv-subtle); }
 
 .loading-skeleton { width: 100%; padding: 16px; }
 .workspace-error { color: var(--cv-t2); padding: 12px 0; font-size: 12px; }
@@ -1183,6 +1177,8 @@ html[data-extension-surface='side-panel'] .popup-header {
 .popup-header { background: linear-gradient(110deg, color-mix(in srgb, var(--cv-t3) 4%, var(--cv-surface)), var(--cv-surface)); }
 .btn--accent, .toolbar-primary { background: var(--cv-primary-hover); }
 .btn--accent:hover:not(:disabled), .toolbar-primary:hover { background: color-mix(in srgb, var(--cv-primary-hover) 90%, black); }
+.btn--secondary { background: var(--cv-surface); color: var(--cv-t1); border-color: var(--cv-border); box-shadow: none; }
+.btn--secondary:hover:not(:disabled) { background: var(--cv-subtle); }
 .btn--positive, .btn--danger { background: var(--cv-surface); border-color: var(--cv-border); box-shadow: none; }
 .btn--positive { color: color-mix(in srgb, var(--cv-success) 60%, black); }
 .btn--danger { color: var(--cv-primary); }
