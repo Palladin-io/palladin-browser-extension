@@ -70,6 +70,11 @@ describe('federated sign-in message guards', () => {
     expect(isFederatedSignInCommand({ ...base, type: 'intent', provider: 'google' })).toBe(true);
     expect(isFederatedSignInCommand({ ...base, type: 'intent', provider: 'myspace' })).toBe(false);
     expect(isFederatedSignInCommand({ ...base, type: 'intent', provider: 'google', account: 'a@b.c' })).toBe(false);
+    expect(isFederatedSignInCommand({ ...base, type: 'chooser' })).toBe(true);
+    expect(isFederatedSignInCommand({ ...base, type: 'chooser', account: 'a@b.c' })).toBe(false);
+    expect(isFederatedSignInResult({ status: 'account', account: 'alice@gmail.com' })).toBe(true);
+    expect(isFederatedSignInResult({ status: 'account', account: '' })).toBe(false);
+    expect(isFederatedSignInResult({ status: 'account', account: 'alice@gmail.com', entryId: 'x' })).toBe(false);
     expect(isFederatedSignInCommand({ ...base, type: 'confirm', promptId: 'prompt-1234567890', accountId: 'account-1234567890',
       targetId: 'target-1234567890', locale: 'en' })).toBe(true);
     expect(isFederatedSignInCommand({ ...base, type: 'confirm', promptId: 'prompt-1234567890', accountId: 'alice@example.com',

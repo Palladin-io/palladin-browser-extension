@@ -22,6 +22,8 @@ export type FederatedSignInCommand = DocumentCommand & (
   | { readonly type: 'account'; readonly account: string }
   | { readonly type: 'screen'; readonly screen: ProviderScreenShape }
   | { readonly type: 'suggest' }
+  /** A Google account chooser asks for the account the user explicitly chose for this flow. */
+  | { readonly type: 'chooser' }
   | { readonly type: 'choose'; readonly suggestionId: string }
   | { readonly type: 'get' }
   | {
@@ -107,6 +109,7 @@ export type FederatedSignInResult =
   | { readonly status: 'accepted' | 'dismissed' | 'unavailable' | 'stale' }
   | { readonly status: 'suggestions'; readonly suggestions: readonly SignInSuggestion[] }
   | { readonly status: 'chosen'; readonly provider: SignInProvider }
+  | { readonly status: 'account'; readonly account: string }
   | { readonly status: 'prompt'; readonly prompt: SignInPrompt | null }
   | { readonly status: 'saved'; readonly action: 'created' | 'updated'; readonly vaultId?: string; readonly entryId?: string };
 
@@ -146,6 +149,7 @@ export function isFederatedSignInCommand(value: unknown): value is FederatedSign
     case 'screen':
       return only(value, [...base, 'screen']) && isProviderScreenShape(value.screen);
     case 'suggest':
+    case 'chooser':
     case 'get':
     case 'unlock':
       return only(value, base);
@@ -220,6 +224,8 @@ export function isFederatedSignInResult(value: unknown): value is FederatedSignI
         && value.suggestions.length <= 20 && value.suggestions.every(suggestion);
     case 'chosen':
       return only(value, ['status', 'provider']) && isSignInProvider(value.provider);
+    case 'account':
+      return only(value, ['status', 'account']) && isManualSignInAccount(value.account);
     case 'prompt':
       return only(value, ['status', 'prompt']) && (value.prompt === null || prompt(value.prompt));
     case 'saved':

@@ -18,7 +18,7 @@ import {
 } from '@shared/messaging/federated-signin';
 import { SIGN_IN_PROVIDER_NAMES, type SignInProvider } from '@shared/signin/providers';
 import { createAgentInjectDomAccess } from './agent-inject';
-import { observeProviderAccount, watchProviderScreen } from './provider-account';
+import { observeProviderAccount, selectChosenAccount, watchProviderScreen } from './provider-account';
 import { createClosedSurface } from './closed-surface';
 import { detectProviderControls, providerForControl, uniqueProviderControl } from './federated-signin-detect';
 
@@ -362,8 +362,12 @@ export function startFederatedSignIn(doc: Document, documentId: string, isOtherO
   doc.addEventListener('click', clicked, true);
   const stopObserving = observeProviderAccount(doc, () => doc.defaultView?.location.href ?? '',
     (account) => void dispatch({ type: 'account', account }));
-  const stopScreens = watchProviderScreen(doc, () => doc.defaultView?.location.href ?? '',
-    (screen) => void dispatch({ type: 'screen', screen }));
+  const stopScreens = watchProviderScreen(doc, () => doc.defaultView?.location.href ?? '', (screen) => {
+    void dispatch({ type: 'screen', screen });
+    if (screen.kind === 'account-chooser') void dispatch({ type: 'chooser' }).then((result) => {
+      if (result?.status === 'account') selectChosenAccount(doc, result.account);
+    });
+  });
   const promptTimer = setTimeout(() => void refreshPrompt(), PROMPT_DELAY_MS);
   const suggestTimers = SUGGEST_DELAYS_MS.map((delay) => setTimeout(() => void suggest(), delay));
   const applyPreferences = () => surface.setAppearance(
