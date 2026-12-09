@@ -53,12 +53,14 @@ export function TotpScreen({ onSubmitTotp, onBack }: TotpScreenProps): React.JSX
           error={error}
           disabled={submitting}
         />
-        <Button type="submit" variant="accent" block disabled={!canSubmit} loading={submitting}>
-          {t("auth.totp.verify")}
-        </Button>
-        <Button type="button" variant="ghost" block onClick={onBack} disabled={submitting}>
-          {t("common.back")}
-        </Button>
+        <div className="auth-actions">
+          <Button type="button" variant="subtle" block onClick={onBack} disabled={submitting}>
+            {t("common.back")}
+          </Button>
+          <Button type="submit" variant="accent" block disabled={!canSubmit} loading={submitting}>
+            {t("auth.totp.verify")}
+          </Button>
+        </div>
       </form>
     </section>
   );

@@ -89,9 +89,6 @@ export function UnlockScreen({
           disabled={busy !== null}
         />
         <div className="auth-actions">
-          <Button type="submit" variant="accent" block disabled={!canSubmit} loading={busy === "unlock"}>
-            {t("auth.unlock.action")}
-          </Button>
           <Button
             type="button"
             variant="subtle"
@@ -101,6 +98,9 @@ export function UnlockScreen({
             loading={busy === "sign-out"}
           >
             {t("vault.signOut")}
+          </Button>
+          <Button type="submit" variant="accent" block disabled={!canSubmit} loading={busy === "unlock"}>
+            {t("auth.unlock.action")}
           </Button>
         </div>
         {biometricAvailable ? (
