@@ -269,6 +269,43 @@ describe('FederatedSignInCoordinator', () => {
     expect(await h.prompt()).toBeNull();
   });
 
+  it('releases the explicitly chosen account once to the Google account chooser of its own flow', async () => {
+    const chosen: SignInBinding = { provider: 'google', account: 'alice@gmail.com', entry: null };
+    const h = harness({ credentials: [credential('e1', { status: 'recognized', binding: chosen, fieldId: 'custom:x' })] });
+    const chooser = 'https://accounts.google.com/v3/signin/accountchooser?client_id=x&prompt=select_account';
+    h.coordinator.documentConnected(1, SERVICE, undefined);
+    expect(await h.send({ type: 'chooser' }, h.source(2, chooser))).toEqual({ status: 'stale' });
+    const suggested = await h.send({ type: 'suggest' });
+    await h.send({ type: 'choose', suggestionId: suggested.status === 'suggestions' ? suggested.suggestions[0]!.id : '' });
+    h.coordinator.documentConnected(2, GOOGLE_AUTH, 1);
+    h.coordinator.documentConnected(2, chooser, 1);
+
+    expect(await h.send({ type: 'chooser' }, h.source(3, chooser))).toEqual({ status: 'stale' });
+    expect(await h.send({ type: 'chooser' }, h.source(2, 'https://evil.example/v3/signin/accountchooser'))).toEqual({ status: 'stale' });
+    expect(await h.send({ type: 'chooser' }, h.source(2, chooser))).toEqual({ status: 'account', account: 'alice@gmail.com' });
+    // Returning to the chooser to switch accounts must leave the choice to the user.
+    expect(await h.send({ type: 'chooser' }, h.source(2, chooser))).toEqual({ status: 'stale' });
+  });
+
+  it('releases no chooser account without an explicit choice, without an account or while locked', async () => {
+    const chooser = 'https://accounts.google.com/v3/signin/accountchooser?client_id=x';
+    const unchosen = harness();
+    unchosen.coordinator.documentConnected(1, SERVICE, undefined);
+    unchosen.coordinator.documentConnected(1, GOOGLE_AUTH, undefined);
+    expect(await unchosen.send({ type: 'chooser' }, unchosen.source(1, chooser))).toEqual({ status: 'stale' });
+
+    for (const account of [null, 'alice@gmail.com']) {
+      const binding: SignInBinding = { provider: 'google', account, entry: null };
+      const h = harness({ credentials: [credential('e1', { status: 'recognized', binding, fieldId: 'custom:x' })] });
+      h.coordinator.documentConnected(1, SERVICE, undefined);
+      const suggested = await h.send({ type: 'suggest' });
+      await h.send({ type: 'choose', suggestionId: suggested.status === 'suggestions' ? suggested.suggestions[0]!.id : '' });
+      h.coordinator.documentConnected(1, GOOGLE_AUTH, undefined);
+      if (account !== null) h.lock();
+      expect(await h.send({ type: 'chooser' }, h.source(1, chooser))).toEqual({ status: 'stale' });
+    }
+  });
+
   it('defaults to the account the user explicitly filled on the provider page but still offers every other choice', async () => {
     const h = harness({ credentials: [credential('e1', { status: 'absent' }, 'first'), credential('e2', { status: 'absent' }, 'second')],
       metadata: [provider({ id: 'g1', username: 'alice@gmail.com' }), provider({ id: 'g2', username: 'work@corp.com' })] });

@@ -100,6 +100,8 @@ interface Flow {
   usedEntry: SignInEntryReference | null;
   usedManually: boolean;
   chosen: SignInBinding | null;
+  /** The chosen account was already handed to a provider chooser; a return to the chooser stays manual. */
+  chooserUsed: boolean;
   prompt: StoredPrompt | null;
   /** Single in-flight build per document, so concurrent refreshes return the same prompt IDs. */
   building: { readonly documentKey: string; readonly view: Promise<SignInPrompt | null> } | null;
@@ -260,6 +262,8 @@ export class FederatedSignInCoordinator {
         return this.observeScreen(command.screen, source);
       case 'suggest':
         return this.suggest(source);
+      case 'chooser':
+        return this.chooserAccount(source);
       case 'choose':
         return this.choose(command.suggestionId, source, origin);
       case 'get':
@@ -304,6 +308,22 @@ export class FederatedSignInCoordinator {
     return { status: 'accepted' };
   }
 
+  /**
+   * The account the user explicitly chose in Palladin for this flow, released once
+   * to Google's own account chooser in the flow's tab or popup so it can select
+   * that row. The page cannot name the account; it only receives the worker's choice.
+   */
+  private async chooserAccount(source: SignInSource): Promise<FederatedSignInResult> {
+    if (!isGoogleAccountPage(source.url)) return { status: 'stale' };
+    const flow = this.flowForProviderTab(source.tabId) ?? this.flows.get(source.tabId);
+    const account = flow?.chosen?.account ?? null;
+    if (flow?.phase !== 'provider' || flow.provider !== 'google' || flow.chosen?.provider !== 'google'
+      || account === null || flow.chooserUsed || this.flows.get(flow.serviceTabId) !== flow) return { status: 'stale' };
+    if (!(await this.deps.getSession())?.unlocked || this.flows.get(flow.serviceTabId) !== flow || flow.chooserUsed) return { status: 'stale' };
+    flow.chooserUsed = true;
+    return { status: 'account', account };
+  }
+
   private observeScreen(shape: ProviderScreenShape, source: SignInSource): FederatedSignInResult {
     if (!isProviderSignInHost(source.url)) return { status: 'stale' };
     const flow = this.flowForProviderTab(source.tabId) ?? this.flows.get(source.tabId);
@@ -320,7 +340,7 @@ export class FederatedSignInCoordinator {
       if (oldest) this.flows.delete(oldest[0]);
     }
     const flow: Flow = { serviceTabId: tabId, serviceOrigin, startedAt: this.now(), providerTabIds: new Set(),
-      provider: null, phase: 'started', observedAccount: null, providerScreen: null, diagnosed: false, usedAccount: null, usedEntry: null, usedManually: false, chosen: null, prompt: null, building: null, error: false };
+      provider: null, phase: 'started', observedAccount: null, providerScreen: null, diagnosed: false, usedAccount: null, usedEntry: null, usedManually: false, chosen: null, chooserUsed: false, prompt: null, building: null, error: false };
     this.flows.set(tabId, flow);
     return flow;
   }

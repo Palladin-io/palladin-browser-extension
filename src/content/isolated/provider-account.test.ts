@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
-import { describeProviderScreen, observeProviderAccount } from './provider-account';
+import { describeProviderScreen, observeProviderAccount, selectChosenAccount } from './provider-account';
 import { isFederatedSignInCommand } from '@shared/messaging/federated-signin';
 
 // Reduced from the public signed-out accounts.google.com/v3/signin/identifier DOM observed 2026-11-25
@@ -86,4 +86,45 @@ it('rejects screen messages with extra keys, text or unknown kinds', () => {
   expect(isFederatedSignInCommand({ ...base, screen: { ...screen, email: 'ada@example.org' } })).toBe(false);
   expect(isFederatedSignInCommand({ ...base, screen: { ...screen, kind: 'ada@example.org' } })).toBe(false);
   expect(isFederatedSignInCommand({ ...base, screen: { ...screen, emailText: 'yes' } })).toBe(false);
+});
+
+// Reduced Google account chooser rows: each account is a role="link" row carrying data-identifier.
+const CHOOSER = `<ul>
+  <li><div role="link" tabindex="0" data-authuser="0" data-identifier="work@corp.com">Work</div></li>
+  <li><div role="link" tabindex="0" data-authuser="1" data-identifier="alice@gmail.com">Alice</div></li>
+  <li><div role="link" tabindex="0" data-authuser="-1">Use another account</div></li></ul>`;
+function chooser(html = CHOOSER) {
+  document.body.innerHTML = html;
+  const clicks: string[] = [];
+  document.querySelectorAll('[role="link"]').forEach(row => row.addEventListener('click', () => clicks.push(row.textContent!)));
+  return clicks;
+}
+const visible = () => true;
+
+it('clicks the unique chooser row of the explicitly chosen account, case-insensitively', () => {
+  const clicks = chooser();
+  expect(selectChosenAccount(document, 'Alice@Gmail.com', visible)).toBe(true);
+  expect(clicks).toEqual(['Alice']);
+});
+it('never clicks a row for an absent, ambiguous or hidden account', () => {
+  let clicks = chooser();
+  expect(selectChosenAccount(document, 'bob@gmail.com', visible)).toBe(false);
+  expect(selectChosenAccount(document, 'alice@gmail.com', () => false)).toBe(false);
+  expect(clicks).toEqual([]);
+  clicks = chooser(CHOOSER + CHOOSER);
+  expect(selectChosenAccount(document, 'alice@gmail.com', visible)).toBe(false);
+  expect(clicks).toEqual([]);
+});
+it('ignores CSS-hidden chooser rows with the default visibility check', () => {
+  // jsdom has no layout; give every element a box so only CSS hides rows.
+  const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  const row = (style: string, label: string) =>
+    `<div role="link" style="${style}" data-identifier="alice@gmail.com">${label}</div>`;
+  let clicks = chooser(`<div style="visibility:hidden">${row('', 'Hidden ancestor')}</div>${row('opacity:0', 'Transparent')}`);
+  expect(selectChosenAccount(document, 'alice@gmail.com')).toBe(false);
+  expect(clicks).toEqual([]);
+  clicks = chooser(row('visibility:hidden', 'Hidden') + row('', 'Alice'));
+  expect(selectChosenAccount(document, 'alice@gmail.com')).toBe(true);
+  expect(clicks).toEqual(['Alice']);
+  rects.mockRestore();
 });

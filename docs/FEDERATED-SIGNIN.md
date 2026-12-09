@@ -169,6 +169,15 @@ existing fill-only, no-overwrite, no-submit automatic path described in
 [AUTOFILL-POLICY.md](AUTOFILL-POLICY.md); it never selects a different host,
 never submits and never bypasses MFA.
 
+When the provider shows Google's account chooser instead of an identifier form
+(for example a Google Identity Services popup with `prompt=select_account` while
+the user is signed in to Google), the worker releases the chosen account once per
+flow to that `accounts.google.com` document in the flow's tab or popup. The
+content script clicks the single visible row whose `data-identifier` (or
+`data-email`) equals that account. A missing or duplicated row, an account-less
+method, a locked Vault or a second visit to the chooser in the same flow leaves
+the choice to the user. Password, consent and MFA screens stay manual.
+
 ## Editing
 
 The Login creation form shows a final "Sign-in methods" section with its heading and
