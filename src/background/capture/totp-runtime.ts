@@ -9,7 +9,7 @@ import { credentialWriter } from '../vault/runtime';
 import { currentSecretCaptureDocument } from './secret-runtime';
 import type { CapturedTotp } from '../vault/protocol2/credential-writer';
 import type { SecretCaptureSource } from './secret-coordinator';
-import { TotpCaptureCoordinator } from './totp-coordinator';
+import { TotpCaptureCoordinator, totpPageMatches } from './totp-coordinator';
 let generation = 0;
 const observationSequences = new Map<number, { document: string; sequence: number }>();
 export function clearTotpObservation(tabId: number): void { observationSequences.delete(tabId); }
@@ -25,11 +25,11 @@ export const totpCaptureCoordinator = new TotpCaptureCoordinator({
       for (let attempt = 0; attempt < 2; attempt++) {
         const sequence = observationSequences.get(source.tabId);
         const keys = sessionManager.getKeys();
-        const matches = source.legacyRouteId ? await captureDocumentRoutes?.request(source,
-          { channel: TOTP_CAPTURE_CHANNEL, type: 'verify-page', expected }, () => keys !== null && sessionManager.getKeys() === keys)
+        const uri: unknown = source.legacyRouteId ? await captureDocumentRoutes?.request(source,
+          { channel: TOTP_CAPTURE_CHANNEL, type: 'verify-page' }, () => keys !== null && sessionManager.getKeys() === keys)
           : source.browserDocumentId ? await chrome.tabs.sendMessage(source.tabId,
-          { channel: TOTP_CAPTURE_CHANNEL, type: 'verify-page', expected }, { documentId: source.browserDocumentId }) : false;
-        if (sequence === observationSequences.get(source.tabId)) return matches === true;
+          { channel: TOTP_CAPTURE_CHANNEL, type: 'verify-page' }, { documentId: source.browserDocumentId }) : null;
+        if (sequence === observationSequences.get(source.tabId)) return totpPageMatches(uri, expected);
       }
       return false;
     } catch { return false; }

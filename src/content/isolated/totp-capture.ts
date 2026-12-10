@@ -1,7 +1,6 @@
 import { isCaptureNoticeIdentity, type CaptureNoticeIdentity } from '@shared/messaging/capture-notice';
 import { TOTP_CAPTURE_CHANNEL, type TotpContentCommand } from '@shared/messaging/totp-capture';
-import { capturedTotpIdentity, parseCapturedTotp, type CapturedTotpIdentityFields } from '@shared/totp-capture';
-import type { TotpParams } from '@palladin/crypto';
+import { capturedTotpUriKey, isCapturedTotpUriCandidate } from '@shared/totp-uri';
 import { detectTotpUris, scanTotpQr, hasVisibleTotpCanvas } from './totp-detection';
 import { SecretCaptureNotice } from './secret-notice';
 interface Options {
@@ -28,10 +27,12 @@ export function startTotpCapture(doc: Document, documentId: string, options: Opt
       if (await notice.review?.(documentId, 'totp', id)) reviewingId = id;
     }
   }, 'totp');
+  // Candidates only: the worker parses each URI with the crypto core before acting on it.
   function configurations() {
-    const unique = new Map<string, { uri: string; params: TotpParams }>();
+    const unique = new Map<string, { uri: string }>();
     for (const uri of detect(doc).slice(0, 16)) {
-      const params = parseCapturedTotp(uri); if (params) unique.set(capturedTotpIdentity(params), { uri, params });
+      if (!isCapturedTotpUriCandidate(uri)) continue;
+      try { const key = capturedTotpUriKey(uri); if (!unique.has(key)) unique.set(key, { uri }); } catch { /* Malformed label encoding. */ }
     }
     return [...unique.values()];
   }
@@ -74,7 +75,7 @@ export function startTotpCapture(doc: Document, documentId: string, options: Opt
   doc.addEventListener('load', onLoad, true);
   schedule(false);
   const canvasTimer = setInterval(() => { if (!stopped && !dismissed && doc.visibilityState !== 'hidden' && hasVisibleTotpCanvas(doc)) { generation++; void scan(); } }, 5_000);
-  return { refresh: () => scan(false), scan: () => scan(true), matches: (expected: CapturedTotpIdentityFields) => {
-    const values = configurations(); return !stopped && values.length === 1 && capturedTotpIdentity(values[0]!.params) === capturedTotpIdentity(expected);
+  return { refresh: () => scan(false), scan: () => scan(true), currentUri: (): string | null => {
+    const values = configurations(); return !stopped && values.length === 1 ? values[0]!.uri : null;
   }, isOwnedSurface: (element: Element) => notice.isOwnedSurface?.(element) ?? false, stop() { stopped = true; generation++; observer.disconnect(); clearInterval(canvasTimer); doc.removeEventListener('load', onLoad, true); if (timer) clearTimeout(timer); candidateId = null; notice.stop(); } };
 }
