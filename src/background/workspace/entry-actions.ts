@@ -1,3 +1,4 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
 import { z } from 'zod';
 import { VaultClientError } from '../vault/transport';
 import { encryptedReasonEnvelopeSchema } from '../vault/protocol2/entry-envelope-schema';
@@ -324,7 +325,7 @@ export class EntryActions {
       }).catch(() => { throw new WorkspaceError('reason-proof'); });
       operation.assertCurrent();
       return { grant, reason };
-    } finally { wipe(opened.vaultKey); }
+    } finally { opened.vaultKey.free(); }
   }
 
   private async grant(
@@ -578,7 +579,7 @@ export class EntryActions {
       vault: Awaited<ReturnType<Protocol2VaultClient['getVault']>>;
       detail: Awaited<ReturnType<Protocol2VaultClient['getEntry']>>;
       secret: currentVaultPlaintext.MemberSecretV1;
-      vaultKey: Uint8Array;
+      vaultKey: SecretKeyHandle;
       assertEpoch: () => void;
     }) => Promise<T>,
   ) {
@@ -626,7 +627,7 @@ export class EntryActions {
       return await use({ vault, detail, secret, vaultKey: opened.vaultKey,
         assertEpoch: () => this.deps.keyEpochFloor.assertCurrent(userId, vault) });
     } finally {
-      wipe(opened.vaultKey);
+      opened.vaultKey.free();
     }
   }
 }

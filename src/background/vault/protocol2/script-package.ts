@@ -1,3 +1,4 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
 import {
   buildCanonicalScriptExecutionManifest,
   currentVaultPlaintext,
@@ -11,7 +12,7 @@ import type { EncryptedVaultSummary } from './contracts';
 
 export async function buildVaultScriptPackage(input: {
   vault: EncryptedVaultSummary;
-  vaultKey: Uint8Array;
+  vaultKey: SecretKeyHandle;
   scriptEntryId: string;
   scriptRevision: string;
   secret: currentVaultPlaintext.MemberSecretV1;

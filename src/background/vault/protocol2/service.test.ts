@@ -18,13 +18,14 @@ import { VaultClientError } from '../transport'
 import { Protocol2VaultDataService, type Protocol2SessionAccessor } from './service'
 import { sharedCopySecret } from '../shared-copy'
 
+const vaultKeyHandle = vi.hoisted(() => ({ free: vi.fn() }))
 const cryptoMocks = vi.hoisted(() => ({
   openMemberIndex: vi.fn(),
   openMemberSecret: vi.fn(),
   openCurrentMemberSecret: vi.fn(),
   openVaultProjection: vi.fn(async () => ({
     metadata: { name: 'Personal' },
-    vaultKey: new Uint8Array(32).fill(1),
+    vaultKey: vaultKeyHandle,
   })),
   openVaultDerivedEnvelope: vi.fn(async () => new Uint8Array(32).fill(2)),
   sealCanonicalEntry: vi.fn(),
@@ -1276,7 +1277,7 @@ describe('Entry deletion', () => {
     expect(cryptoMocks.sealCurrentCanonicalEntry).toHaveBeenCalledWith(expect.objectContaining({
       organizationId: USER_ID, vaultId: VAULT_ID, entryId: ENTRY_ID,
       revision: '2', entryKeyVersion: 2, memberIndexRevision: '2',
-    }), expect.objectContaining({ memberLabel: 'Example' }), expect.any(Uint8Array), expect.any(Uint8Array), 5)
+    }), expect.objectContaining({ memberLabel: 'Example' }), vaultKeyHandle, expect.any(Uint8Array), 5)
   })
 
   it('does not send a mutation while locked', async () => {
@@ -1317,7 +1318,7 @@ describe('Entry deletion', () => {
     cryptoMocks.openCurrentMemberSecret.mockRejectedValueOnce(new Error('scope mismatch'))
     await expect(service.deleteEntry(VAULT_ID, ENTRY_ID)).rejects.toThrow('scope mismatch')
     expect(client.deleteEntry).not.toHaveBeenCalled()
-    expect(cryptoMocks.wipe).toHaveBeenCalled()
+    expect(vaultKeyHandle.free).toHaveBeenCalled()
   })
 
   it('keeps a committed deletion successful and blocks stale reads until a failed purge recovers', async () => {

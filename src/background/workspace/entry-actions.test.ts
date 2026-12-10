@@ -77,7 +77,7 @@ function setup() {
   const key = new Uint8Array(32).fill(4);
   const memberKey = { memberKeyVersion: 1, privateKey: key };
   cryptoMocks.openVaultProjection.mockImplementation(async () => ({
-    vaultKey: key.slice(),
+    vaultKey: { free: vi.fn() },
   }));
   cryptoMocks.openCurrentMemberSecret.mockResolvedValue(source);
   cryptoMocks.openEncryptedReason.mockResolvedValue(

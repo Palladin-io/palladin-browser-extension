@@ -1,3 +1,4 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
 import type { CardReviewEntry, SecretCardTarget } from '../../capture/secret-coordinator'
 import type { ManualEntrySaveInput } from './service'
 import { buildVaultScriptPackage } from './script-package'
@@ -117,7 +118,7 @@ export class Protocol2CredentialWriter {
             exactAccount, previousPasswordMatches: credential.previousPassword !== null
               && secret.content.password === credential.previousPassword })
         }
-      } finally { wipe(opened.vaultKey) }
+      } finally { opened.vaultKey.free() }
     }
     const updates = targets.filter(target => target.action === 'update')
     if (updates.length > 0) return { identical: false, targets: updates, defaultIndex: updates.length === 1 ? 0 : null }
@@ -144,7 +145,7 @@ export class Protocol2CredentialWriter {
             label: secret.content.username ? `${secret.memberLabel} (${secret.content.username})` : secret.memberLabel,
             vaultLabel: opened.metadata.name, name:secret.memberLabel, username:secret.content.username, ...(secret.icon ? {icon:secret.icon.kind === 'glyph' ? secret.icon.value : `public-asset:${secret.icon.assetId}`} : {}), hasTotp: secret.content.totp !== null, domainMismatch: !matchesTab(url, secret.content.urlDomain, { exactSubdomain: true }) })
         }
-      } finally { wipe(opened.vaultKey) }
+      } finally { opened.vaultKey.free() }
     }
     return targets
   }
@@ -240,7 +241,7 @@ export class Protocol2CredentialWriter {
       void this.refreshAfterWrite()
       return { action: 'updated', revision: saved.currentRevision, vaultId: vault.id, entryId: target.entryId }
     } finally {
-      wipe(opened.vaultKey)
+      opened.vaultKey.free()
       if (discoveryKey) wipe(discoveryKey)
     }
   }
@@ -274,7 +275,7 @@ export class Protocol2CredentialWriter {
             ...(secret.icon ? { icon: secret.icon.kind === 'glyph' ? secret.icon.value : `public-asset:${secret.icon.assetId}` } : {}),
             ...(secret.color ? { color: secret.color } : {}) })
         }
-      } finally { wipe(opened.vaultKey) }
+      } finally { opened.vaultKey.free() }
     }
     return result
   }
@@ -326,7 +327,7 @@ export class Protocol2CredentialWriter {
       void this.refreshAfterWrite()
       return { action: 'created', revision: created.currentRevision, vaultId: vault.id, entryId }
     } finally {
-      wipe(opened.vaultKey)
+      opened.vaultKey.free()
       if (discoveryKey) wipe(discoveryKey)
     }
   }
@@ -382,7 +383,7 @@ export class Protocol2CredentialWriter {
       void this.refreshAfterWrite()
       return saved.currentRevision
     } finally {
-      wipe(opened.vaultKey)
+      opened.vaultKey.free()
       if (discoveryKey) wipe(discoveryKey)
     }
   }
@@ -414,7 +415,7 @@ export class Protocol2CredentialWriter {
               ...(previous.icon?.kind === 'glyph' ? { icon: previous.icon.value } : {}),
               ...(previous.color ? { color: previous.color } : {}) } })
         }
-      } finally { wipe(opened.vaultKey) }
+      } finally { opened.vaultKey.free() }
     }
     return targets
   }
@@ -452,12 +453,12 @@ export class Protocol2CredentialWriter {
         () => this.deps.keyEpochFloor.assertCurrent(userId, vault))
       void this.refreshAfterWrite()
       return { status: 'saved' }
-    } finally { wipe(opened.vaultKey); if (discoveryKey) wipe(discoveryKey) }
+    } finally { opened.vaultKey.free(); if (discoveryKey) wipe(discoveryKey) }
   }
 
   private async commitUpdate(
     vault: EncryptedVaultSummary, detail: EntryDetail, previous: MemberSecretV1, next: MemberSecretV1,
-    vaultKey: Uint8Array, discoveryKey: Uint8Array, authorized: () => Promise<boolean>, assertEpoch: () => void,
+    vaultKey: SecretKeyHandle, discoveryKey: Uint8Array, authorized: () => Promise<boolean>, assertEpoch: () => void,
   ) {
     if (next.entryType !== previous.entryType || (next.entryType !== 'credential' && next.entryType !== 'creditCard')) throw new Error('Capture update changed the Entry type')
     const revision = (BigInt(detail.currentRevision) + 1n).toString()
@@ -489,7 +490,7 @@ export class Protocol2CredentialWriter {
 
   private async grants(
     grants: readonly EntryGrantContext[], vault: EncryptedVaultSummary,
-    detail: EntryDetail, secret: MemberSecretV1, revision: string, vaultKey: Uint8Array,
+    detail: EntryDetail, secret: MemberSecretV1, revision: string, vaultKey: SecretKeyHandle,
   ): Promise<Pick<UpdateCanonicalEntryRequest, 'grantEnvelopes' | 'scriptGrantPackages'>> {
     const grantEnvelopes: Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>[] = []
     const scriptGrantPackages: Awaited<ReturnType<typeof buildVaultScriptPackage>>[] = []
@@ -525,7 +526,7 @@ export class Protocol2CredentialWriter {
 
   private async scriptPackage(
     grant: EntryGrantContext, vault: EncryptedVaultSummary,
-    updated: EntryDetail, next: MemberSecretV1, revision: string, vaultKey: Uint8Array,
+    updated: EntryDetail, next: MemberSecretV1, revision: string, vaultKey: SecretKeyHandle,
   ) {
     const parent = grant.scriptScopes.find((scope) => scope.isScript)
     if (!parent || !grant.agentId || !grant.agentAccessEpoch || !grant.agentPublicKey || !grant.agentKeySuiteId || !grant.recipientAgentKeyVersion
@@ -545,7 +546,7 @@ export class Protocol2CredentialWriter {
       grantId: grant.id, packageRevision: (BigInt(grant.scriptPackageRevision) + 1n).toString(), open })
   }
 
-  private async openCredential(detail: EntryDetail, vault: EncryptedVaultSummary, entryId: string, key: Uint8Array,
+  private async openCredential(detail: EntryDetail, vault: EncryptedVaultSummary, entryId: string, key: SecretKeyHandle,
     url: string, scope: 'exact-host' | 'related-login-comparison' | 'manual-totp' = 'exact-host') {
     assertCoordinates(detail, vault, entryId)
     const secret = await openCurrentMemberSecret(detail.entryKey, detail.memberSecret, key,

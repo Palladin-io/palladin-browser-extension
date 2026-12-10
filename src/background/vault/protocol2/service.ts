@@ -1,3 +1,4 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
 import { mutateSignInMethod, isSignInMethodInputs, type SignInMethodInput } from '@shared/signin/binding'
 import {
   currentVaultPlaintext,
@@ -335,7 +336,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
     for (const initialActive of activeStates) {
       const vaultId = initialActive.vault.id
       if (this.pendingPurges.has(`${userId}:${vaultId}`)) continue
-      let vaultKey: Uint8Array | null = null
+      let vaultKey: SecretKeyHandle | null = null
       try {
         this.validateActiveState(initialActive, userId, this.now())
         this.currentVaults.set(vaultId, initialActive.vault)
@@ -399,7 +400,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
         if (error instanceof VaultDataError) throw error
         throw new VaultDataError('decrypt-failed', 'vault-index')
       } finally {
-        if (vaultKey !== null) wipe(vaultKey)
+        if (vaultKey !== null) vaultKey.free()
       }
     }
     return metadata
@@ -429,7 +430,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
     if (cached === null || cached.item.kind !== 'head' || cached.item.state !== 'active') {
       throw new VaultDataError('decrypt-failed', 'Current entry is unavailable')
     }
-    let vaultKey: Uint8Array | null = null
+    let vaultKey: SecretKeyHandle | null = null
     try {
       this.validateActiveState(cached.active, userId, this.now())
       validateCompleteItem(cached.item, cached.active)
@@ -448,7 +449,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       if (error instanceof VaultDataError) throw error
       throw new VaultDataError('decrypt-failed', 'Failed to decrypt entry')
     } finally {
-      if (vaultKey !== null) wipe(vaultKey)
+      if (vaultKey !== null) vaultKey.free()
     }
   }
 
@@ -516,7 +517,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
           this.withAuth((token) => this.deps.client.getVault(token, vaultId)),
           this.withAuth((token) => this.deps.client.getEntry(token, vaultId, entryId)),
         ])
-        let vaultKey: Uint8Array | null = null
+        let vaultKey: SecretKeyHandle | null = null
         let discoveryKey: Uint8Array | null = null
         try {
           vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
@@ -562,7 +563,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
           })
         } finally {
           if (discoveryKey !== null) wipe(discoveryKey)
-          if (vaultKey !== null) wipe(vaultKey)
+          if (vaultKey !== null) vaultKey.free()
           if (dispatched) await this.purgeVault(userId, vaultId).catch(() => undefined)
         }
       })
@@ -620,7 +621,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       const opened = await this.deps.keyEpochFloor.observe(userId, vault,
         () => openProjectionVault({ ...vault, memberVaultKey: vault.memberVaultKey }, memberKey, userId))
       try { options.push({ id: vault.id, name: opened.metadata.name, isDefault: vault.isDefault }) }
-      finally { wipe(opened.vaultKey) }
+      finally { opened.vaultKey.free() }
     }
     return options
   }
@@ -673,7 +674,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
     }
     const entryId = await this.withAuth((token) =>
       this.deps.client.issueEntryCreationChallenge(token, vault.id))
-    let vaultKey: Uint8Array | null = null
+    let vaultKey: SecretKeyHandle | null = null
     let discoveryKey: Uint8Array | null = null
     try {
       vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
@@ -715,7 +716,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       return { status: 'created', entryId, vaultId: vault.id }
     } finally {
       if (discoveryKey !== null) wipe(discoveryKey)
-      if (vaultKey !== null) wipe(vaultKey)
+      if (vaultKey !== null) vaultKey.free()
     }
   }
 
@@ -732,7 +733,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       this.requireVault(metadata.vaultId),
       this.withAuth((token) => this.deps.client.getEntry(token, metadata.vaultId, metadata.id)),
     ])
-    let vaultKey: Uint8Array | null = null
+    let vaultKey: SecretKeyHandle | null = null
     let discoveryKey: Uint8Array | null = null
     try {
       vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
@@ -798,7 +799,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       return { status: 'updated' }
     } finally {
       if (discoveryKey !== null) wipe(discoveryKey)
-      if (vaultKey !== null) wipe(vaultKey)
+      if (vaultKey !== null) vaultKey.free()
     }
   }
 
@@ -1472,7 +1473,7 @@ async function openProjectionVaultKey(
   vault: EncryptedVaultSummary,
   memberKey: MemberKey,
   memberId: string,
-): Promise<Uint8Array> {
+): Promise<SecretKeyHandle> {
   return (await openProjectionVault(vault, memberKey, memberId)).vaultKey
 }
 

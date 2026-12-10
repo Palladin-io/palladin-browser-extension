@@ -1,7 +1,7 @@
 import {
   deriveRecipientPublicKey,
   KEY_WRAPPER_SUITE,
-  openVaultProjection,
+  openVaultProjectionHandle,
   RECIPIENT_KEY_KIND,
   type KeyWrapperRecipient,
 } from "@palladin/crypto";
@@ -13,8 +13,8 @@ export interface MemberKey {
   readonly privateKey: Uint8Array;
 }
 
-type EncryptedVaultProjection = Parameters<typeof openVaultProjection>[0];
-type OpenVaultProjectionResult = Awaited<ReturnType<typeof openVaultProjection>>;
+type EncryptedVaultProjection = Parameters<typeof openVaultProjectionHandle>[0];
+type OpenVaultProjectionResult = Awaited<ReturnType<typeof openVaultProjectionHandle>>;
 
 /**
  * This member as a key-wrapper recipient, built only from the session's own
@@ -32,11 +32,11 @@ export async function memberRecipient(memberKey: MemberKey): Promise<KeyWrapperR
   };
 }
 
-/** Open the Member Vault key and metadata with this member's own key. */
+/** Open the Member Vault key (a core handle the caller frees) and metadata with this member's own key. */
 export async function openMemberVaultProjection(
   vault: EncryptedVaultProjection,
   memberKey: MemberKey,
   memberId: string,
 ): Promise<OpenVaultProjectionResult> {
-  return openVaultProjection(vault, await memberRecipient(memberKey), memberId);
+  return openVaultProjectionHandle(vault, await memberRecipient(memberKey), memberId);
 }

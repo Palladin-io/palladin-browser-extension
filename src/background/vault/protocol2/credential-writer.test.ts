@@ -53,6 +53,7 @@ describe('captured Credential canonical writer', () => {
   }
   const data = { refresh: vi.fn(), refreshAfterWrite: vi.fn(), getMetadata: vi.fn() }
   const canWrite = vi.fn()
+  let vaultKeyHandle: { free: ReturnType<typeof vi.fn> }
   const authorized = vi.fn()
 
   it('requires a target choice for ambiguous exact-host accounts instead of defaulting to creation', async () => {
@@ -88,7 +89,8 @@ describe('captured Credential canonical writer', () => {
     client.createEntry.mockResolvedValue({ id: ENTRY, currentRevision: '1' })
     client.updateEntry.mockResolvedValue({ currentRevision: '5' })
     data.refresh.mockResolvedValue([{ vaultId: VAULT, id: ENTRY, type: 1, urlDomain: 'accounts.example.com', username: 'alice' }])
-    cryptoMocks.openVaultProjection.mockResolvedValue({ vaultKey: new Uint8Array(32).fill(1), metadata: { name: 'Personal' } })
+    vaultKeyHandle = { free: vi.fn() }
+    cryptoMocks.openVaultProjection.mockResolvedValue({ vaultKey: vaultKeyHandle, metadata: { name: 'Personal' } })
     cryptoMocks.openVaultDerivedEnvelope.mockResolvedValue(new Uint8Array(32).fill(2))
     cryptoMocks.openCurrentMemberSecret.mockResolvedValue(secret)
     cryptoMocks.sealCanonicalCredentialEntry.mockResolvedValue({ entryKey: {}, memberSecret: {}, memberIndex: {}, agentDiscovery: {} })
@@ -304,7 +306,8 @@ describe('captured Credential canonical writer', () => {
       client.getActiveGrants.mockResolvedValue([nextGrant])
       await expect(writer.save(credential, url, target, authorized)).rejects.toThrow()
       expect(client.updateEntry).not.toHaveBeenCalled()
-      expect(cryptoMocks.wipe).toHaveBeenCalledTimes(2)
+      expect(cryptoMocks.wipe).toHaveBeenCalledTimes(1)
+      expect(vaultKeyHandle.free).toHaveBeenCalledTimes(1)
     },
   )
   it.each(['revision', 'account', 'host', 'locked'])(
@@ -340,7 +343,8 @@ describe('captured Credential canonical writer', () => {
       await new Promise<void>((resolve) => { setImmediate(resolve) })
       expect(result).toEqual(action === 'create' ? { action: 'created', revision: '1', vaultId: VAULT, entryId: ENTRY }
         : { action: 'updated', revision: '5', vaultId: VAULT, entryId: ENTRY })
-      expect(cryptoMocks.wipe).toHaveBeenCalledTimes(2)
+      expect(cryptoMocks.wipe).toHaveBeenCalledTimes(1)
+      expect(vaultKeyHandle.free).toHaveBeenCalledTimes(1)
       expect(action === 'create' ? client.createEntry : client.updateEntry).toHaveBeenCalledTimes(1)
     } finally {
       finishRefresh()
@@ -565,7 +569,7 @@ describe('captured Credential canonical writer', () => {
     it('does not seed the next session from an open that finished after lock', async () => {
       let finishOpen!: () => void
       cryptoMocks.openVaultProjection.mockImplementationOnce(() => new Promise((resolve) => {
-        finishOpen = () => resolve({ vaultKey: new Uint8Array(32).fill(1), metadata: { name: 'Personal' } })
+        finishOpen = () => resolve({ vaultKey: { free: vi.fn() }, metadata: { name: 'Personal' } })
       }))
       client.getVault.mockResolvedValueOnce(projection(2))
       const pending = writer.save(registration, url, create, authorized)
