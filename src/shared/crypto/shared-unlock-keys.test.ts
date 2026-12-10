@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   encryptWithKey, generateRecipientKeyPair, hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE,
-  IDENTITY_KDF_PROFILE_ID, loadSodium, randomBytes, toBase64Url, type SharedUnlockKeyContext,
+  IDENTITY_KDF_PROFILE_ID, randomBytes, toBase64Url, type SharedUnlockKeyContext,
 } from "@palladin/crypto";
 import { recoverSharedUnlockKeys } from "./shared-unlock-keys";
 
@@ -41,9 +41,9 @@ describe("shared unlock key recovery", () => {
 
   it("rejects a committed member key that is not of the active suite", async () => {
     const candidate = masterKey.slice();
-    const x25519 = (await loadSodium()).crypto_box_keypair();
-    const context = { ...descriptor, publicKey: toBase64Url(x25519.publicKey),
-      encryptedPrivateKey: toBase64Url(await encryptWithKey(x25519.privateKey, masterKey)) };
+    const legacyPublicKey = await randomBytes(32);
+    const context = { ...descriptor, publicKey: toBase64Url(legacyPublicKey),
+      encryptedPrivateKey: toBase64Url(await encryptWithKey(await randomBytes(32), masterKey)) };
 
     await expect(recoverSharedUnlockKeys(candidate, context, accountId, await hashSharedUnlockKeyContext(context), () => {})).rejects.toThrow();
     expect(candidate).toEqual(new Uint8Array(32));

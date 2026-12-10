@@ -1,3 +1,4 @@
+import { deferUntilCryptoCore } from '../../shared/crypto/core';
 import { isTabUrlResponse, type FillOutcome, type FillRequestMessage } from "@shared/messaging";
 import { FIREFOX_LEGACY_FILL_PORT, isLegacyFillToWorker } from "../../shared/messaging/firefox-legacy-fill";
 import type { ActiveTab } from "./commands";
@@ -75,7 +76,7 @@ export class FirefoxLegacyDocuments {
       })().catch(registration.close);
     };
     this.connections.add(registration);
-    port.onMessage.addListener(message); port.onDisconnect.addListener(registration.close);
+    port.onMessage.addListener(deferUntilCryptoCore(message)); port.onDisconnect.addListener(registration.close);
   }
 
   retire(tabId: number): void {

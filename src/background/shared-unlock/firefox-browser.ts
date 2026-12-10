@@ -1,3 +1,4 @@
+import { deferUntilCryptoCore } from '../../shared/crypto/core';
 import { FIREFOX_SHARED_UNLOCK_BRIDGE_PATH } from "../../shared/messaging/shared-unlock-firefox";
 import type { SharedUnlockOperationFrame } from "../../shared/messaging/shared-unlock-operation";
 import { randomBytes, toBase64Url } from "@palladin/crypto";
@@ -121,7 +122,7 @@ export function startFirefoxSharedUnlockBrowser(environments: readonly SharedUnl
     };
     connections.add(disconnect);
     documents.set(disconnect, { tabId: tabId!, frameId: frameId! });
-    port.onMessage.addListener(message);
+    port.onMessage.addListener(deferUntilCryptoCore(message));
     port.onDisconnect.addListener(disconnect);
   };
   // Both the Web top document and our exact bridge document are authorities.

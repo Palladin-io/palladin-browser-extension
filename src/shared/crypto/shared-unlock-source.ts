@@ -1,5 +1,5 @@
 import type { SharedUnlockTransportPolicy } from '@palladin/crypto'
-import { createSharedUnlockSourceOffer, loadSodium, wipe } from '@palladin/crypto'
+import { constantTimeEqual, createSharedUnlockSourceOffer, wipe } from '@palladin/crypto'
 import type { SharedUnlockOperationMaterial } from './shared-unlock-receiver'
 import { recoverSharedUnlockKeys } from './shared-unlock-keys'
 
@@ -31,9 +31,7 @@ export async function createSharedUnlockSourceCrypto(verifiedRecipient: { public
           current.context.accountId, current.context.keyContextDigest, check)
         try {
           check()
-          const sodium = await loadSodium()
-          check()
-          if (!sodium.memcmp(keys.privateKey, ownPrivateKey)) throw new Error('Shared unlock own member key differs')
+          if (!constantTimeEqual(keys.privateKey, ownPrivateKey)) throw new Error('Shared unlock own member key differs')
           const envelope = await participant.seal(keys.masterKey)
           check()
           return envelope

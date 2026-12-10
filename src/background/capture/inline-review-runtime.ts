@@ -1,3 +1,4 @@
+import { deferUntilCryptoCore } from '../../shared/crypto/core';
 import { CAPTURE_DRAFT_CHANNEL } from '../../shared/messaging/capture-draft';
 import { isTrustedExtensionPage } from '../trusted-sender';
 import { captureTopDocumentKey } from './document-identity';
@@ -87,7 +88,7 @@ export function createInlineCaptureReviewRuntime(deps: Dependencies) {
         if (sender.frameId !== 0 || !https) { close(port); return true; }
 
         let minting = false;
-        port.onMessage.addListener((raw: unknown) => {
+        port.onMessage.addListener(deferUntilCryptoCore((raw: unknown) => {
           if (!record(raw)) return;
           if (raw.type === 'binding-proof' && only(raw, ['type','requestId','nonce']) && id(raw.requestId) && id(raw.nonce)) {
             const binding = bindings.get(raw.requestId);
@@ -114,11 +115,11 @@ export function createInlineCaptureReviewRuntime(deps: Dependencies) {
           })
             .then(capability => send(port, { type: 'minted', capability }))
             .catch(() => send(port, { type: 'minted', capability: null })).finally(() => { minting = false; });
-        });
+        }));
         return true;
       }
       let connected = false, busy = false;
-      port.onMessage.addListener((raw: unknown) => {
+      port.onMessage.addListener(deferUntilCryptoCore((raw: unknown) => {
         if (!record(raw)) return;
         if (raw.type === 'connect' && only(raw, ['type','capability']) && id(raw.capability) && !connected && !busy) {
           busy = true;
@@ -139,7 +140,7 @@ export function createInlineCaptureReviewRuntime(deps: Dependencies) {
           send(port, { type: 'result', requestId, result });
           if (result.status === 'saved') deps.onSaved();
         }).catch(stale).finally(() => { gestures.delete(port); busy = false; });
-      });
+      }));
       return true;
     },
   };

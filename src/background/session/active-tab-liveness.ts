@@ -1,3 +1,4 @@
+import { deferUntilCryptoCore } from '../../shared/crypto/core';
 import {
   SESSION_LIVENESS_CHANNEL,
   SESSION_LIVENESS_PORT,
@@ -99,13 +100,13 @@ export function installActiveTabSessionLiveness(
     if (!alive) return;
     try {
       port = chrome.runtime.connect({ name: portName });
-      port.onMessage.addListener((raw: unknown) => {
+      port.onMessage.addListener(deferUntilCryptoCore((raw: unknown) => {
         if (typeof raw !== "object" || raw === null) return;
         const message = raw as Record<string, unknown>;
         if (message.channel === channel && message.type === "control" && typeof message.enabled === "boolean") {
           applyEnabled(message.enabled);
         }
-      });
+      }));
       port.onDisconnect.addListener(() => {
         let lastError = "";
         try {

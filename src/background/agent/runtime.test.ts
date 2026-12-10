@@ -2,11 +2,11 @@ import operationNegotiationContract from '../../../tests/fixtures/protocol/opera
 import {
   INJECT_PROVIDER_PROTOCOL,
   createInjectClientSession,
+  fromBase64Url,
   type InjectClientSession,
   type InjectSecureChannel,
   type InjectSessionReady,
 } from "@palladin/crypto";
-import sodium from "libsodium-wrappers";
 import * as palladinCrypto from '@palladin/crypto';
 vi.mock('@palladin/crypto', async importOriginal => {
   const actual = await importOriginal<typeof import('@palladin/crypto')>();
@@ -245,47 +245,27 @@ function stubChrome(
 }
 
 describe("secure Native Messaging frame boundary", () => {
-  it("opens and seals the exact shared CLI host secure-session contract", async () => {
-    const { synthetic } = secureSessionContract;
-    await sodium.ready;
-    const kemSeed = sodium.from_hex(synthetic.extensionKemSeedHex);
-    const extensionNonce = sodium.from_hex(synthetic.extensionNonceHex);
-    const randomSource = sodium as unknown as { randombytes_buf(length: number): Uint8Array };
-    const randomBytes = vi.spyOn(randomSource, "randombytes_buf")
-      .mockReturnValueOnce(kemSeed)
-      .mockReturnValueOnce(extensionNonce);
-    let session: InjectClientSession | null = null;
-    let channel: InjectSecureChannel | null = null;
-
+  // The byte-for-byte host contract (fixed KEM seed and nonce) is a core vector; production
+  // randomness cannot be injected here, so this checks the session the worker actually opens.
+  it("opens a fresh shared CLI host secure session for every offer", async () => {
+    const sessions: InjectClientSession[] = [];
     try {
-      session = await createInjectClientSession({
-        extensionOrigin: secureSessionContract.extensionOrigin,
-        offer: secureSessionContract.offer,
-      });
-      expect(session.openFrame).toEqual(secureSessionContract.open);
-      channel = await session.acceptReady(secureSessionContract.ready as InjectSessionReady);
-
-      const firstHostFrame = parseSecureFrame(secureSessionContract.firstHostFrame);
-      expect(firstHostFrame).toEqual(secureSessionContract.firstHostFrame);
-      const hostPlaintext = await channel.open(firstHostFrame!);
-      try {
-        expect(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(hostPlaintext)))
-          .toEqual(secureSessionContract.firstHostPlaintext);
-      } finally {
-        hostPlaintext.fill(0);
+      for (let index = 0; index < 2; index += 1) {
+        sessions.push(await createInjectClientSession({
+          extensionOrigin: secureSessionContract.extensionOrigin,
+          offer: secureSessionContract.offer,
+        }));
       }
-
-      const extensionPlaintext = new TextEncoder().encode(JSON.stringify(secureSessionContract.firstExtensionPlaintext));
-      try {
-        await expect(channel.seal(extensionPlaintext))
-          .resolves.toEqual(secureSessionContract.firstExtensionFrame);
-      } finally {
-        extensionPlaintext.fill(0);
-      }
+      const [first, second] = sessions.map(session => session.openFrame);
+      expect(first).toMatchObject({ protocol: secureSessionContract.open.protocol, type: secureSessionContract.open.type });
+      expect(Object.keys(first!).sort()).toEqual(Object.keys(secureSessionContract.open).sort());
+      expect(fromBase64Url(first!.extensionKemPublicKey)).toHaveLength(fromBase64Url(secureSessionContract.open.extensionKemPublicKey).length);
+      expect(fromBase64Url(first!.extensionNonce)).toHaveLength(32);
+      expect(second!.extensionKemPublicKey).not.toBe(first!.extensionKemPublicKey);
+      expect(second!.extensionNonce).not.toBe(first!.extensionNonce);
+      await expect(sessions[0]!.acceptReady(secureSessionContract.ready as InjectSessionReady)).rejects.toThrow();
     } finally {
-      channel?.dispose();
-      session?.dispose();
-      randomBytes.mockRestore();
+      for (const session of sessions) session.dispose();
     }
   });
 

@@ -1,3 +1,4 @@
+import { initCryptoCore } from '../../shared/crypto/core';
 import { isAgentCaptureOutcome, type AgentCaptureMessage, type AgentCaptureOutcome } from '@shared/messaging/agent-capture';
 import { gateAgentFillDeps } from "./gated-deps";
 export { gateAgentFillDeps } from "./gated-deps";
@@ -208,7 +209,8 @@ async function openNativeAgentProvider(expectedLifecycle: number): Promise<void>
       outbound = next.catch(() => disconnectSecurePort(port));
       return next;
     };
-    let queue = Promise.resolve();
+    // Host frames are processed only after the core has loaded.
+    let queue: Promise<void> = initCryptoCore();
     let terminalSent = false;
     let receivedFrames = 0;
     port.onMessage.addListener((raw) => {

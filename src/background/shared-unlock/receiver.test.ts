@@ -5,10 +5,10 @@ import { SharedUnlockExpiryStore } from './expiry-store';
 import type { SharedUnlockInstalled } from "./receiver";
 import { receiveSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, generateRecipientKeyPair,
-  hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, IDENTITY_KDF_PROFILE_ID, hashSharedUnlockTranscript, loadSodium, randomBytes,
+  hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, IDENTITY_KDF_PROFILE_ID, hashSharedUnlockTranscript, randomBytes,
   SIGNATURE_SUITE, SIGNING_KEY_KIND, signingKeyFingerprint, toBase64Url, verifyWithSuite,
 } from "@palladin/crypto";
 import * as keyRecovery from "../../shared/crypto/shared-unlock-keys";
@@ -31,7 +31,6 @@ const now = baseline.context.issuedAtMs;
 const newSession = { accessToken: "receiver-own-access", refreshToken: "receiver-own-refresh", userId: baseline.context.accountId,
   isOnboarded: true, emailVerified: true, waitlistDeveloperBenefitStartedAt: null, waitlistDeveloperBenefitEndsAt: null };
 const cancels: (() => void)[] = [];
-beforeAll(async () => { await loadSodium(); });
 beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(now); vi.spyOn(sharedUnlockCompletionNotice, 'completed').mockImplementation(() => {}); });
 afterEach(() => { for (const cancel of cancels.splice(0)) cancel(); vi.restoreAllMocks(); });
 async function verifyReceiverProof(publicKey: string, signature: string, message: Uint8Array) {

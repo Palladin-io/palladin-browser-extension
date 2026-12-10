@@ -1,3 +1,4 @@
+import { deferUntilCryptoCore } from '../../shared/crypto/core';
 import { isTabUrlResponse } from '@shared/messaging';
 import { CAPTURE_DOCUMENT_PORT, isCaptureDocumentReply, type CaptureDocumentRequest, type CaptureDocumentReply } from '@shared/messaging/capture-document';
 import { isLegacyDocumentId } from '@shared/messaging/firefox-legacy-fill';
@@ -126,7 +127,7 @@ export class CaptureDocumentRoutes {
             })().catch(registration.close);
         };
         this.registrations.add(registration);
-        port.onMessage.addListener(message);
+        port.onMessage.addListener(deferUntilCryptoCore(message));
         port.onDisconnect.addListener(registration.close);
     }
     retire(tabId: number): void { for (const item of [...this.registrations])

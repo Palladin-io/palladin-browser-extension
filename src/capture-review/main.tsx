@@ -5,6 +5,9 @@ import { bindCaptureFrame } from './frame-connection';
 import '../popup/popup.css';
 import '../popup/redesign.css';
 import './frame.css';
+import { initCryptoCore } from '../shared/crypto/core';
+
+await initCryptoCore();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Capture frame root missing');

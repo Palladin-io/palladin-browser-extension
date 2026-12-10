@@ -53,7 +53,7 @@ it('rechecks authorization after encryption before sending', async () => {
 });
 
 it('includes canonical custom TOTP fields in review and preserves them on update', async () => {
- const field = {id:'custom:12345678',label:'Authenticator',type:'totp',value:{secret:'JBSWY3DPEHPK3PXP',algorithm:'SHA1',digits:6,period:30}};
+ const field = {id:'custom:12345678-1234-4234-8234-123456789abc',label:'Authenticator',type:'totp',value:{secret:'JBSWY3DPEHPK3PXP',algorithm:'SHA1',digits:6,period:30}};
  mocks.openCurrentMemberSecret.mockResolvedValue({...secret,agentFieldAccess:{...secret.agentFieldAccess,[field.id]:'never'},content:{...secret.content,customFields:[field]}});
  const choices = await writer.cardChoices(pan);
  expect(choices[0]?.entry.customFields).toEqual([field]);

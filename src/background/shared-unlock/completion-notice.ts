@@ -1,3 +1,4 @@
+import { deferUntilCryptoCore } from '../../shared/crypto/core';
 import { SHARED_UNLOCK_NOTICE_PORT, isSharedUnlockNoticeVisibility, type SharedUnlockNotice } from '../../shared/messaging/shared-unlock-notice';
 import { isTrustedExtensionPage, type RuntimeSenderIdentity } from '../trusted-sender';
 
@@ -29,7 +30,7 @@ export class SharedUnlockCompletionNotice {
       if (!isSharedUnlockNoticeVisibility(raw)) { remove(); port.disconnect(); return; }
       this.surfaces.set(port, raw.visible);
     };
-    port.onMessage.addListener(message);
+    port.onMessage.addListener(deferUntilCryptoCore(message));
     port.onDisconnect.addListener(remove);
   }
 

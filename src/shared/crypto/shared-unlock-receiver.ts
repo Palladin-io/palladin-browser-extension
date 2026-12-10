@@ -1,6 +1,6 @@
 import type { SharedUnlockTransportPolicy } from '@palladin/crypto'
 import {
-  createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, hashSharedUnlockTranscript, loadSodium, wipe,
+  createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, constantTimeEqual, hashSharedUnlockTranscript, wipe,
   type SharedUnlockContext, type SharedUnlockIdentityProofContext, type SharedUnlockKeyContext,
   type SharedUnlockRecipientParticipant,
 } from '@palladin/crypto'
@@ -102,11 +102,10 @@ export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void
 
 /** A newer authority may replace tokens, never the already-live account keys. */
 export async function assertSameSharedUnlockKeys(candidate: SessionKeys, own: SessionKeys): Promise<void> {
-  const sodium = await loadSodium()
   if (candidate.masterKey.length !== 32 || own.masterKey.length !== 32
     || candidate.privateKey.length !== 32 || own.privateKey.length !== 32
     || candidate.memberKeyVersion !== own.memberKeyVersion
-    || !sodium.memcmp(candidate.masterKey, own.masterKey) || !sodium.memcmp(candidate.privateKey, own.privateKey)) {
+    || !constantTimeEqual(candidate.masterKey, own.masterKey) || !constantTimeEqual(candidate.privateKey, own.privateKey)) {
     throw new Error('Shared unlock account keys changed')
   }
 }

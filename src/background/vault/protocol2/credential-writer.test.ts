@@ -68,10 +68,10 @@ describe('captured Credential canonical writer', () => {
     cryptoMocks.openCurrentMemberSecret.mockResolvedValue({ ...secret, content: { ...secret.content, totp } });
     await writer.save(credential, url, target, authorized, { entryType: 'credential', label: 'Edited', username: 'alice',
       password: 'edited-password', url: 'https://accounts.example.com/settings', notes: 'Private note',
-      customFields: [{ id: 'custom:test', label: 'Extra', type: 'concealed', value: 'private-value' }] });
+      customFields: [{ id: 'custom:11111111-1111-4111-8111-111111111111', label: 'Extra', type: 'concealed', value: 'private-value' }] });
     expect(cryptoMocks.sealCanonicalCredentialEntry.mock.calls[0]?.[1]).toMatchObject({ memberLabel: 'Edited', content: {
       password: 'edited-password', url: 'https://accounts.example.com/settings', notes: 'Private note', totp,
-      customFields: [{ id: 'custom:test', value: 'private-value' }] } });
+      customFields: [{ id: 'custom:11111111-1111-4111-8111-111111111111', value: 'private-value' }] } });
   });
 
   beforeEach(() => {
