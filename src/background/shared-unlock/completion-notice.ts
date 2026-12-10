@@ -23,14 +23,15 @@ export class SharedUnlockCompletionNotice {
     this.surfaces.set(port, false);
     const remove = () => {
       this.surfaces.delete(port);
-      port.onMessage.removeListener(message);
+      port.onMessage.removeListener(received);
       port.onDisconnect.removeListener(remove);
     };
     const message = (raw: unknown) => {
       if (!isSharedUnlockNoticeVisibility(raw)) { remove(); port.disconnect(); return; }
       this.surfaces.set(port, raw.visible);
     };
-    port.onMessage.addListener(deferUntilCryptoCore(message));
+    const received = deferUntilCryptoCore(message);
+    port.onMessage.addListener(received);
     port.onDisconnect.addListener(remove);
   }
 

@@ -47,7 +47,7 @@ export class FirefoxLegacyDocuments {
         registration.closed = true; clearTimeout(timer);
         this.connections.delete(registration);
         if (this.current.get(registration.tabId) === registration) this.current.delete(registration.tabId);
-        port.onMessage.removeListener(message); port.onDisconnect.removeListener(registration.close);
+        port.onMessage.removeListener(received); port.onDisconnect.removeListener(registration.close);
         registration.pending?.finish(changed); registration.pending = null;
         try { port.disconnect(); } catch { /* closed */ }
       } };
@@ -76,7 +76,8 @@ export class FirefoxLegacyDocuments {
       })().catch(registration.close);
     };
     this.connections.add(registration);
-    port.onMessage.addListener(deferUntilCryptoCore(message)); port.onDisconnect.addListener(registration.close);
+    const received = deferUntilCryptoCore(message);
+    port.onMessage.addListener(received); port.onDisconnect.addListener(registration.close);
   }
 
   retire(tabId: number): void {

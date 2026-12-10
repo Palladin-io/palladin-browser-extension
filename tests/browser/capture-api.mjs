@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import './crypto-core.mjs'
 import * as crypto from '@palladin/crypto'
 import { createCaptureGrantFixture } from './capture-grants.mjs'
 
@@ -12,7 +13,6 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
   const organizationId = randomUUID()
   const email = 'capture-user@example.test'
   const password = 'Synthetic master password for browser acceptance 373!'
-  const sodium = await crypto.loadSodium()
   const suite = crypto.KEY_WRAPPER_SUITE.active
   const profile = crypto.IDENTITY_ACCOUNT_SECRET_PROFILE
   const accountSecret = await crypto.generateAccountSecret()
@@ -59,7 +59,7 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
       finally { crypto.wipe(key) }
     }
     const message = await crypto.generateRecipientKeyPair()
-    const signing = sodium.crypto_sign_keypair()
+    const signing = await crypto.generateSigningKeyPair(crypto.ED25519_SIGNATURE_SUITE)
     const stamp = new Date().toISOString()
     const publicKey = (bytes, fingerprint, keyKind, schemeId) => ({ protocolVersion: 2, schemeId,
       keyKind, keyVersion: 1, encodedPublicKey: crypto.toBase64Url(bytes), fingerprint: crypto.toBase64Url(fingerprint) })

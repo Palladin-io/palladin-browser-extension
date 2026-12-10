@@ -64,7 +64,7 @@ export function startFirefoxSharedUnlockBrowser(environments: readonly SharedUnl
       clearTimeout(timeout);
       connections.delete(disconnect);
       documents.delete(disconnect);
-      port.onMessage.removeListener(message);
+      port.onMessage.removeListener(received);
       port.onDisconnect.removeListener(disconnect);
       if (route && active.get(route.tabId) === route) active.delete(route.tabId);
       route?.close();
@@ -122,7 +122,8 @@ export function startFirefoxSharedUnlockBrowser(environments: readonly SharedUnl
     };
     connections.add(disconnect);
     documents.set(disconnect, { tabId: tabId!, frameId: frameId! });
-    port.onMessage.addListener(deferUntilCryptoCore(message));
+    const received = deferUntilCryptoCore(message);
+    port.onMessage.addListener(received);
     port.onDisconnect.addListener(disconnect);
   };
   // Both the Web top document and our exact bridge document are authorities.

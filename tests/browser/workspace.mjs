@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './crypto-core.mjs'
 import { openCurrentMemberSecret } from '@palladin/crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';

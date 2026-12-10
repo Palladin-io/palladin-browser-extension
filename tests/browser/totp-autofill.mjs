@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import './crypto-core.mjs'
 import * as crypto from '@palladin/crypto';
 import { createCaptureApi, allowCaptureApi } from './capture-api.mjs';
 import { openNativePopup } from './native-popup.mjs';

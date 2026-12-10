@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import './crypto-core.mjs'
 import * as crypto from '@palladin/crypto'
 
 export async function createCaptureGrantFixture(organizationId, vaultId) {
