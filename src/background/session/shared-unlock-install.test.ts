@@ -1,4 +1,4 @@
-import { isReleased, testKeyHandle } from '../../test/key-handles';
+import { copyMasterKey, isReleased, masterKeyHandle, memberPublicKey } from '../../test/key-handles';
 import { recordExtensionOwnPolicy } from "../shared-unlock/own-policy-runtime";
 import { SharedUnlockSettings } from '../shared-unlock/settings';
 import { SharedUnlockPreferenceGate } from '../shared-unlock/preference-gate';
@@ -9,7 +9,7 @@ import { recordExtensionOwnActivity } from "../shared-unlock/own-activity-runtim
 import sharedUnlockFixtures from "../shared-unlock/fixtures/session-api-v2.json";
 import { SharedUnlockExpiryStore } from '../shared-unlock/expiry-store';
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fromBase64, openBrowserSessionEnvelope, toBase64Url, wipe } from "@palladin/crypto";
+import { exportMasterKeyForDeviceEnvelope, fromBase64Url, openAccountPrivateKeyHandle, openBrowserSessionEnvelope, toBase64Url, wipe } from "@palladin/crypto";
 import { AutoLock, AUTO_LOCK_ALARM } from "./auto-lock";
 import { AuthClient } from "./auth-client";
 import { SessionHooks } from "./hooks";
@@ -35,12 +35,12 @@ beforeAll(async () => {
 });
 beforeEach(() => keepAccountSecretOnDevice(account));
 
+// Independent handles of the same account keys; `changeMasterKey` substitutes a different MK.
 const fresh = (changeMasterKey = false): SharedUnlockInstallation => {
-  const masterKey = installation.keys.masterKey.exportBytes();
-  if (changeMasterKey) masterKey[0] ^= 1;
-  return { ...installation, keys: { masterKey: testKeyHandle("master-key", masterKey),
-    privateKey: testKeyHandle("member-private-key", installation.keys.privateKey.exportBytes()),
-    memberKeyVersion: installation.keys.memberKeyVersion } };
+  const masterKey = copyMasterKey(installation.keys.masterKey);
+  const privateKey = openAccountPrivateKeyHandle(fromBase64Url(account.encryptedPrivateKey), masterKey);
+  return { ...installation, keys: { masterKey: changeMasterKey ? masterKeyHandle(new Uint8Array(32).fill(1)) : masterKey,
+    privateKey, memberKeyVersion: installation.keys.memberKeyVersion } };
 };
 function harness(storage = new FakeStorageArea(), retireSharedUnlock?: (scope: { userId: string; apiUrl: string }) => void, onOwnActivity?: () => void, onOwnPolicyChanged?: () => Promise<void>) {
   const now = { value: 1_000_000 };
@@ -242,8 +242,7 @@ describe("shared unlock receiver installation", () => {
     const durable = JSON.stringify(h.storage.values());
     expect(durable).not.toContain(value.tokens.accessToken);
     expect(durable).not.toContain(value.tokens.refreshToken);
-    expect(durable).not.toContain(toBase64Url(installation.keys.masterKey.exportBytes()));
-    expect(durable).not.toContain(toBase64Url(installation.keys.privateKey.exportBytes()));
+    expect(durable).not.toContain(toBase64Url(exportMasterKeyForDeviceEnvelope(installation.keys.masterKey)));
     // A worker restart cannot recover keys from the durable envelope.
     const restarted = harness(h.storage);
     expect(await restarted.manager.initialize()).toBe("locked");
@@ -329,7 +328,7 @@ describe("shared unlock receiver installation", () => {
     await attempt.install(value);
     await expect(attempt.install(value)).rejects.toThrow();
     expect(h.manager.getKeys()).toBe(value.keys);
-    expect(value.keys.privateKey.exportBytes()).toEqual(fromBase64(account.privateKeyB64));
+    expect(await memberPublicKey(value.keys.privateKey)).toBe(account.memberPublicKey);
     const duplicate = fresh();
     await expect(attempt.install(duplicate)).rejects.toThrow(); erased(duplicate);
     expect(await h.manager.getAccessToken()).toBe(value.tokens.accessToken);

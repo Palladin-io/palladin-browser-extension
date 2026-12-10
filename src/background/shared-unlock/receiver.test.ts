@@ -1,4 +1,4 @@
-import { isReleased, testKeyHandle } from '../../test/key-handles';
+import { isReleased, masterKeyHandle, memberKeyFixture } from '../../test/key-handles';
 import { SharedUnlockReconnectStaging } from './reconnect-staging'
 import { SharedUnlockLinkStore } from './link-store'
 import type { SharedUnlockCoordinatorRoute } from './browser-coordinator'
@@ -8,7 +8,7 @@ import { receiveSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof, encryptWithKey, generateRecipientKeyPair,
+  createSharedUnlockSourceOffer, encodeSharedUnlockIdentityProof,
   hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, IDENTITY_KDF_PROFILE_ID, hashSharedUnlockTranscript, randomBytes,
   SIGNATURE_SUITE, SIGNING_KEY_KIND, signingKeyFingerprint, toBase64Url, verifyWithSuite,
 } from "@palladin/crypto";
@@ -90,14 +90,15 @@ async function setup(options: { replacementSequence?: number; confirmLocalLink?:
   manager = new SessionManager({ store, hooks, autoLock, authClient: new AuthClient(fetcher, () => environment.value) });
   const api = new SharedUnlockApi(fetcher, () => environment.value);
   const masterKey = await randomBytes(32);
-  const member = await generateRecipientKeyPair();
+  const masterKeyRef = masterKeyHandle(masterKey);
+  const member = await memberKeyFixture(2, masterKeyRef);
   const keyContext = { ...baseline.keyContext, securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, publicKey: toBase64Url(member.publicKey),
-    encryptedPrivateKey: toBase64Url(await encryptWithKey(member.privateKey, masterKey)) };
+    encryptedPrivateKey: toBase64Url(member.sealed) };
   const context = { ...original, keyContextDigest: await hashSharedUnlockKeyContext(keyContext) };
   if (options.replacementSequence !== undefined) {
     const initial = await manager.beginSharedUnlockInstall(original.accountId, apiUrl, () => {});
     await initial.install({ tokens: { apiUrl, userId: original.accountId, accessToken: "old-own-access", refreshToken: "old-own-refresh" },
-      keys: { masterKey: testKeyHandle("master-key", masterKey.slice()), privateKey: testKeyHandle("member-private-key", member.privateKey.slice()), memberKeyVersion: keyContext.memberKeyVersion },
+      keys: { masterKey: masterKeyHandle(masterKey), privateKey: member.handles[0]!, memberKeyVersion: keyContext.memberKeyVersion },
       material: { accountId: keyContext.accountId, encryptedPrivateKey: keyContext.encryptedPrivateKey,
         kdf: { securityVersion: keyContext.securityVersion, minimumSecurityVersion: keyContext.minimumSecurityVersion,
           profileId: keyContext.kdfProfileId, kdfSalt: keyContext.kdfSalt } },
@@ -112,11 +113,11 @@ async function setup(options: { replacementSequence?: number; confirmLocalLink?:
     transcriptHash: await hashSharedUnlockTranscript(context, receiver.publicKey, source.kemCiphertext) };
   const ownCommit: SharedUnlockCommit = { session: newSession, authorizationId: "88888888-8888-4888-8888-888888888888", authorizationSequence: 5, context };
   const participant = source.bind(context, operation.transcriptHash);
-  cancels.push(() => { source.dispose(); participant.dispose(); masterKey.fill(0); member.privateKey.fill(0); });
+  cancels.push(() => { source.dispose(); participant.dispose(); masterKey.fill(0); masterKeyRef.free(); member.handles[1]!.free(); });
   const ack = vi.fn();
-  const envelope = vi.fn(async () => { events.push("envelope"); return participant.seal(masterKey); });
+  const envelope = vi.fn(async () => { events.push("envelope"); return participant.seal(masterKeyRef); });
   const input = { operation, kemCiphertext: source.kemCiphertext, envelope, acknowledge: ack };
-  return { receiver, route, routeAbort, environment, manager, store, storage, hooks, masterKey, member,
+  return { receiver, route, routeAbort, environment, manager, store, storage, hooks, masterKey, masterKeyRef, member,
     input, operation, ownCommit, fetcher, ack, envelope, events, api,
     invalidate: () => { current = false; }, pendingResponse };
 }
@@ -199,7 +200,7 @@ describe("Extension own receiver transaction with real crypto and session instal
     const f = await setup(); const envelope = await f.input.envelope();
     let receive!: (message: SharedUnlockOperationMessage) => void;
     const messages: SharedUnlockOperationMessage[] = [];
-    let masterKeyAtAck: Uint8Array | null | undefined = null;
+    let masterKeyAtAck: boolean | undefined;
     const transport: SharedUnlockOperationTransport = {
       signal: new AbortController().signal, assertCurrent: f.route.assertCurrent, verifyCurrent: async () => f.route.assertCurrent(),
       onOperation: listener => { receive = listener; return () => {}; },
@@ -208,14 +209,14 @@ describe("Extension own receiver transaction with real crypto and session instal
         if (message.payload.kind === "receiver-offer") receive(sharedUnlockOperationSchema.parse({ attemptId: message.attemptId,
           payload: { kind: "handoff", operation: f.operation, envelope } }));
         if (message.payload.kind === "ack") {
-          masterKeyAtAck = f.manager.getKeys()?.masterKey.exportBytes();
+          masterKeyAtAck = f.manager.getKeys()?.masterKey.matches(f.masterKeyRef);
         }
       },
     };
     const result = receiveSharedUnlockBrowserTransfer(transport, "A".repeat(43), async () => f.receiver);
     receive({ attemptId: "A".repeat(43), payload: { kind: "source-offer" } });
     expect((await result).operationId).toBe(f.operation.context.operationId);
-    expect(masterKeyAtAck).toEqual(f.masterKey);
+    expect(masterKeyAtAck).toBe(true);
     expect(messages.map(m => m.payload.kind)).toEqual(["receiver-offer", "ack"]);
     expect(messages[1].payload).toEqual({ kind: "ack", operationId: f.operation.context.operationId,
       webGeneration: f.operation.context.webGeneration, extensionGeneration: f.operation.context.extensionGeneration });
@@ -232,15 +233,15 @@ describe("Extension own receiver transaction with real crypto and session instal
     expect(await f.manager.getStatus()).toBe("unlocked");
     expect(await f.manager.getAccessToken()).toBe(newSession.accessToken);
     const installed = f.manager.getKeys()!;
-    expect([installed.masterKey.exportBytes(), installed.privateKey.exportBytes(), installed.memberKeyVersion])
-      .toEqual([f.masterKey, f.member.privateKey, f.operation.keyContext.memberKeyVersion]);
+    expect([installed.masterKey.matches(f.masterKeyRef), installed.privateKey.matches(f.member.handles[1]!), installed.memberKeyVersion])
+      .toEqual([true, true, f.operation.keyContext.memberKeyVersion]);
     expect(f.manager.getSharedUnlockLimits()).toEqual({ unlockedAtMs: f.operation.context.unlockedAtMs,
       idleDeadlineMs: f.operation.context.idleDeadlineMs, absoluteDeadlineMs: f.operation.context.absoluteDeadlineMs,
       offlineDeadlineMs: f.operation.context.offlineDeadlineMs });
     const persisted = JSON.stringify(f.storage.values());
-    for (const secret of [newSession.accessToken, newSession.refreshToken, toBase64Url(f.masterKey), toBase64Url(f.member.privateKey)]) expect(persisted).not.toContain(secret);
+    for (const secret of [newSession.accessToken, newSession.refreshToken, toBase64Url(f.masterKey)]) expect(persisted).not.toContain(secret);
     f.receiver.cancel(); f.routeAbort.abort();
-    expect(f.manager.getKeys()!.masterKey.exportBytes()).toEqual(f.masterKey);
+    expect(f.manager.getKeys()!.masterKey.matches(f.masterKeyRef)).toBe(true);
     expect(f.events).not.toContain("logout");
     await expect(f.receiver.receive(f.input)).rejects.toMatchObject({ code: "conflict" });
   });
@@ -363,7 +364,7 @@ describe("Extension own receiver transaction with real crypto and session instal
     await f.receiver.receive(f.input);
     expect(f.routeAbort.signal.aborted).toBe(true);
     expect(await f.manager.getAccessToken()).toBe(newSession.accessToken);
-    expect(f.manager.getKeys()!.masterKey.exportBytes()).toEqual(f.masterKey);
+    expect(f.manager.getKeys()!.masterKey.matches(f.masterKeyRef)).toBe(true);
     expect(f.events).not.toContain("logout");
   });
 
@@ -372,7 +373,7 @@ describe("Extension own receiver transaction with real crypto and session instal
     const ack = vi.fn(() => { f.routeAbort.abort(); throw new Error("port lost"); });
     await f.receiver.receive({ ...f.input, acknowledge: ack });
     expect(ack).toHaveBeenCalledOnce();
-    expect(f.manager.getKeys()!.masterKey.exportBytes()).toEqual(f.masterKey);
+    expect(f.manager.getKeys()!.masterKey.matches(f.masterKeyRef)).toBe(true);
     expect(f.events).not.toContain("logout");
     await expect(f.receiver.receive(f.input)).rejects.toMatchObject({ code: "conflict" });
     expect(ack).toHaveBeenCalledOnce();
@@ -402,7 +403,7 @@ describe("Extension own receiver transaction with real crypto and session instal
       await vi.waitFor(() => expect(f.events).toContain("commit"));
       expect(recovered).not.toBeNull();
       const owned = recovered as unknown as SessionKeys;
-      expect(owned.masterKey.exportBytes()).toEqual(f.masterKey);
+      expect(owned.masterKey.matches(f.masterKeyRef)).toBe(true);
       if (action === "lock") await f.manager.lock();
       if (action === "logout") await f.manager.logout();
       if (action === "new-attempt") await f.manager.beginSharedUnlockInstall(f.operation.context.accountId, apiUrl, () => {});
@@ -516,7 +517,7 @@ it('a restarted receiver uses its own committed JWT and keeps keys unpublished u
   expect((await link.links.read(link.scope))?.disconnectId).toBe(link.marker.disconnectId)
   expect(link.fetcher.mock.calls[0][1]).toMatchObject({ headers: { authorization: 'Bearer receiver-own-access' } })
   response.resolve(new Response(JSON.stringify(link.active))); await pending
-  expect(f.manager.getKeys()?.masterKey.exportBytes()).toEqual(f.masterKey); expect(f.manager.getSharedUnlockLimits()?.unlockedAtMs).toBe(f.ownCommit.context.unlockedAtMs)
+  expect(f.manager.getKeys()?.masterKey.matches(f.masterKeyRef)).toBe(true); expect(f.manager.getSharedUnlockLimits()?.unlockedAtMs).toBe(f.ownCommit.context.unlockedAtMs)
   expect((await link.links.read(link.scope))?.disconnectId).toBeNull()
   expect(f.ack).toHaveBeenCalledOnce(); expect(f.events).not.toContain('logout')
 })
@@ -552,7 +553,7 @@ it('a normal receiver without an old JWT or reconnect hint waits for own current
   expect(link.marker.disconnectId).toBeNull(); expect(f.events).toContain('commit')
   expect(link.fetcher.mock.calls[0][1]).toMatchObject({ headers: { authorization: 'Bearer receiver-own-access' } })
   response.resolve(new Response(JSON.stringify(link.active))); await pending
-  expect(f.manager.getKeys()?.masterKey.exportBytes()).toEqual(f.masterKey)
+  expect(f.manager.getKeys()?.masterKey.matches(f.masterKeyRef)).toBe(true)
   expect(f.ack).toHaveBeenCalledOnce(); expect(f.events).not.toContain('logout')
 })
 it('a server lock after normal receiver commit prevents key installation even before local invalidation delivery', async () => {

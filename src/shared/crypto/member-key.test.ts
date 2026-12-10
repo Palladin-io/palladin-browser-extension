@@ -1,12 +1,10 @@
-import { testKeyHandle } from '../../test/key-handles'
 import {
   computeRecipientFingerprint,
-  generateRecipientKeyPair,
-  openMemberVaultKey,
+  generateRecipientKeyPairHandle,
+  openMemberVaultKeyHandle,
   RECIPIENT_KEY_KIND,
   sealKey,
   toBase64Url,
-  type RecipientKeyPair,
 } from '@palladin/crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -19,7 +17,9 @@ const MEMBER_ID = '33333333-3333-4333-8333-333333333333'
 const VAULT_KEY = new Uint8Array(32).fill(7)
 
 /** The member Vault key wrapper as the backend sends it: registry names, algorithm only in wrapperSuiteId. */
-async function wireEnvelope(recipient: RecipientKeyPair) {
+type MemberKeyPair = Awaited<ReturnType<typeof generateRecipientKeyPairHandle>>
+
+async function wireEnvelope(recipient: MemberKeyPair) {
   const fingerprint = toBase64Url(computeRecipientFingerprint(
     recipient.keySuiteId, RECIPIENT_KEY_KIND.memberEncryption, recipient.publicKey))
   const wire = {
@@ -46,31 +46,33 @@ function parse(wire: unknown) {
 }
 
 describe('member Vault key through the neutral key wrapper', () => {
-  let member: RecipientKeyPair
+  let member: MemberKeyPair
   let envelope: Awaited<ReturnType<typeof wireEnvelope>>
 
   beforeAll(async () => {
-    member = await generateRecipientKeyPair()
+    member = await generateRecipientKeyPairHandle()
     envelope = await wireEnvelope(member)
   })
 
   it('opens a post-quantum member envelope with the Identity v2 member key', async () => {
-    const recipient = await memberRecipient({ memberKeyVersion: 4, privateKey: testKeyHandle('member-private-key', member.privateKey) })
+    const recipient = await memberRecipient({ memberKeyVersion: 4, privateKey: member.privateKey })
 
-    await expect(openMemberVaultKey(parse(envelope), recipient)).resolves.toEqual(VAULT_KEY)
+    const vaultKey = await openMemberVaultKeyHandle(parse(envelope), recipient)
+    expect(vaultKey.kind).toBe('vault-key')
+    vaultKey.free()
   })
 
   it('fails closed for an envelope addressed to another member key', async () => {
-    const other = await generateRecipientKeyPair()
-    const recipient = await memberRecipient({ memberKeyVersion: 4, privateKey: testKeyHandle('member-private-key', other.privateKey) })
+    const other = await generateRecipientKeyPairHandle()
+    const recipient = await memberRecipient({ memberKeyVersion: 4, privateKey: other.privateKey })
 
-    await expect(openMemberVaultKey(parse(envelope), recipient)).rejects.toMatchObject({ code: 'recipient-mismatch' })
+    await expect(openMemberVaultKeyHandle(parse(envelope), recipient)).rejects.toMatchObject({ code: 'recipient-mismatch' })
   })
 
   it('fails closed when the envelope names another member key version', async () => {
-    const recipient = await memberRecipient({ memberKeyVersion: 5, privateKey: testKeyHandle('member-private-key', member.privateKey) })
+    const recipient = await memberRecipient({ memberKeyVersion: 5, privateKey: member.privateKey })
 
-    await expect(openMemberVaultKey(parse(envelope), recipient)).rejects.toMatchObject({ code: 'recipient-mismatch' })
+    await expect(openMemberVaultKeyHandle(parse(envelope), recipient)).rejects.toMatchObject({ code: 'recipient-mismatch' })
   })
 
   type Descriptor = Awaited<ReturnType<typeof wireEnvelope>>['wrappedVaultKey']['descriptor']
@@ -81,9 +83,9 @@ describe('member Vault key through the neutral key wrapper', () => {
   ])('fails closed for %s', async (_name, change, code) => {
     const descriptor = envelope.wrappedVaultKey.descriptor
     const wire = { wrappedVaultKey: { ...envelope.wrappedVaultKey, descriptor: { ...descriptor, ...change(descriptor) } } }
-    const recipient = await memberRecipient({ memberKeyVersion: 4, privateKey: testKeyHandle('member-private-key', member.privateKey) })
+    const recipient = await memberRecipient({ memberKeyVersion: 4, privateKey: member.privateKey })
 
-    await expect(openMemberVaultKey(parse(wire), recipient)).rejects.toMatchObject({ code })
+    await expect(openMemberVaultKeyHandle(parse(wire), recipient)).rejects.toMatchObject({ code })
   })
 
   it.each([

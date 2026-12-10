@@ -1,10 +1,11 @@
-import { isReleased, testKeyHandle } from '../../test/key-handles';
+import { copyMasterKey, isReleased, masterKeyHandle, memberKeyHandle, memberPublicKey } from '../../test/key-handles';
 import {
   fromBase64Url,
   openBrowserSessionEnvelope,
   toBase64Url,
   wipe,
   type BrowserSessionEnvelope,
+  type SecretKeyHandle,
 } from "@palladin/crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,7 +31,6 @@ import {
   FakeStorageArea,
   keepAccountSecretOnDevice,
   mockBackend,
-  toBase64,
   type MockBackendOptions,
   type TestAccount,
 } from "./test-support";
@@ -87,7 +87,7 @@ async function readEnvelope(storage: FakeStorageArea): Promise<BrowserSessionEnv
 
 async function readSealedPayload(
   envelope: BrowserSessionEnvelope,
-  masterKey: Uint8Array,
+  masterKey: SecretKeyHandle,
 ): Promise<Record<string, unknown>> {
   const plaintext = await openBrowserSessionEnvelope(envelope, masterKey, {
     now: () => envelope.context.issuedAt + 1,
@@ -120,8 +120,8 @@ function deferredUnlock(): {
   release(): void;
 } {
   const keys: SessionKeys = {
-    masterKey: testKeyHandle("master-key", new Uint8Array(32).fill(0x41)),
-    privateKey: testKeyHandle("member-private-key", new Uint8Array(32).fill(0x42)),
+    masterKey: masterKeyHandle(new Uint8Array(32).fill(0x41)),
+    privateKey: memberKeyHandle(),
     memberKeyVersion: 1,
   };
   let markStarted!: () => void;
@@ -159,7 +159,7 @@ describe("SessionManager — full lifecycle", () => {
     expect(await mgr.getStatus()).toBe("unlocked");
     const keys = mgr.getKeys();
     expect(keys).not.toBeNull();
-    expect(toBase64(keys!.privateKey.exportBytes())).toBe(account.privateKeyB64);
+    expect(await memberPublicKey(keys!.privateKey)).toBe(account.memberPublicKey);
     // Tokens are never plaintext in storage; only one authenticated envelope is durable.
     expect(storage.keys()).not.toContain("palladin.session.keys");
     expect(storage.has(SEALED_SESSION_KEY)).toBe(true);
@@ -247,8 +247,8 @@ describe("SessionManager — full lifecycle", () => {
       return originalGet(keys);
     });
     const candidate: SessionKeys = {
-      masterKey: testKeyHandle("master-key", new Uint8Array(32).fill(0x51)),
-      privateKey: testKeyHandle("member-private-key", new Uint8Array(32).fill(0x52)),
+      masterKey: masterKeyHandle(new Uint8Array(32).fill(0x51)),
+      privateKey: memberKeyHandle(1),
       memberKeyVersion: 1,
     };
     const deriveKeys = vi.fn(async () => candidate);
@@ -309,7 +309,7 @@ describe("SessionManager — full lifecycle", () => {
     await mgr.unlockWithPassword(account.password);
 
     expect(await mgr.getStatus()).toBe("unlocked");
-    expect(toBase64(mgr.getKeys()!.privateKey.exportBytes())).toBe(account.privateKeyB64);
+    expect(await memberPublicKey(mgr.getKeys()!.privateKey)).toBe(account.memberPublicKey);
   });
 
   it("unlock with the wrong password throws incorrect-password and stays locked", async () => {
@@ -330,7 +330,7 @@ describe("SessionManager — full lifecycle", () => {
     await mgr.lock();
 
     await mgr.unlock(new MasterPasswordUnlock(account.password));
-    expect(toBase64(mgr.getKeys()!.privateKey.exportBytes())).toBe(account.privateKeyB64);
+    expect(await memberPublicKey(mgr.getKeys()!.privateKey)).toBe(account.memberPublicKey);
   });
 
   it("logout wipes keys and clears every session entry", async () => {
@@ -384,8 +384,8 @@ describe("SessionManager — full lifecycle", () => {
       return originalRemove(keys);
     });
     const deriveKeys = vi.fn(async (): Promise<SessionKeys> => ({
-      masterKey: testKeyHandle("master-key", new Uint8Array(32).fill(0x61)),
-      privateKey: testKeyHandle("member-private-key", new Uint8Array(32).fill(0x62)),
+      masterKey: masterKeyHandle(new Uint8Array(32).fill(0x61)),
+      privateKey: memberKeyHandle(2),
       memberKeyVersion: 1,
     }));
     const unlocked = vi.fn();
@@ -434,8 +434,8 @@ describe("SessionManager — full lifecycle", () => {
       throw new Error("clearAll unavailable");
     });
     const candidate: SessionKeys = {
-      masterKey: testKeyHandle("master-key", new Uint8Array(32).fill(0x71)),
-      privateKey: testKeyHandle("member-private-key", new Uint8Array(32).fill(0x72)),
+      masterKey: masterKeyHandle(new Uint8Array(32).fill(0x71)),
+      privateKey: memberKeyHandle(3),
       memberKeyVersion: 1,
     };
     const deriveKeys = vi.fn(async () => candidate);
@@ -559,7 +559,7 @@ describe("SessionManager — service-worker restart", () => {
 
     await second.unlockWithPassword(account.password);
     expect(await second.getStatus()).toBe("unlocked");
-    expect(toBase64(second.getKeys()!.privateKey.exportBytes())).toBe(account.privateKeyB64);
+    expect(await memberPublicKey(second.getKeys()!.privateKey)).toBe(account.memberPublicKey);
   });
 
   it("never reuses a stored session after the configured server changes", async () => {
@@ -894,7 +894,7 @@ describe("SessionManager - durable refresh rotation", () => {
     const account = await buildTestAccount();
     const { mgr, storage, backendCalls } = makeHarness(account);
     await mgr.login(account.email, account.password);
-    const masterKey = mgr.getKeys()!.masterKey.exportBytes();
+    const masterKey = copyMasterKey(mgr.getKeys()!.masterKey);
     const writes: BrowserSessionEnvelope[] = [];
     const originalSet = storage.set.bind(storage);
     vi.spyOn(storage, "set").mockImplementation(async (items) => {
@@ -919,7 +919,7 @@ describe("SessionManager - durable refresh rotation", () => {
         .toHaveLength(1);
       expect(await mgr.getAccessToken()).toBe("access-token-1");
     } finally {
-      wipe(masterKey);
+      masterKey.free();
     }
   });
 
@@ -1003,7 +1003,7 @@ describe("SessionManager - durable refresh rotation", () => {
     const account = await buildTestAccount();
     const { mgr, authClient, storage } = makeHarness(account);
     await mgr.login(account.email, account.password);
-    const masterKey = mgr.getKeys()!.masterKey.exportBytes();
+    const masterKey = copyMasterKey(mgr.getKeys()!.masterKey);
     vi.spyOn(authClient, "refresh").mockRejectedValue(
       new SessionError("network", "Refresh request failed"),
     );
@@ -1019,7 +1019,7 @@ describe("SessionManager - durable refresh rotation", () => {
         refreshToken: "refresh-token-1",
       });
     } finally {
-      wipe(masterKey);
+      masterKey.free();
     }
   });
 
@@ -1027,7 +1027,7 @@ describe("SessionManager - durable refresh rotation", () => {
     const account = await buildTestAccount();
     const { mgr, authClient, storage } = makeHarness(account);
     await mgr.login(account.email, account.password);
-    const masterKey = mgr.getKeys()!.masterKey.exportBytes();
+    const masterKey = copyMasterKey(mgr.getKeys()!.masterKey);
     vi.spyOn(authClient, "refresh").mockRejectedValue(
       new SessionError("rate-limited", "Refresh rate-limited", 45),
     );
@@ -1046,7 +1046,7 @@ describe("SessionManager - durable refresh rotation", () => {
         refreshToken: "refresh-token-1",
       });
     } finally {
-      wipe(masterKey);
+      masterKey.free();
     }
   });
 
@@ -1126,7 +1126,7 @@ describe("SessionManager — TOTP second factor", () => {
 
     await mgr.completeTotp("challenge-1", "424242");
     expect(await mgr.getStatus()).toBe("unlocked");
-    expect(toBase64(mgr.getKeys()!.privateKey.exportBytes())).toBe(account.privateKeyB64);
+    expect(await memberPublicKey(mgr.getKeys()!.privateKey)).toBe(account.memberPublicKey);
   });
 
   it("keeps the pending TOTP context after a rate-limited verification", async () => {

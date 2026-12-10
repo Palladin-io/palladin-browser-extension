@@ -7,17 +7,16 @@
  */
 
 import {
-  deriveIdentityV2,
-  encryptWithKey,
+  deriveIdentityV2Keys,
   fromBase64Url,
   generateAccountSecret,
-  generateRecipientKeyPair,
   IDENTITY_ACCOUNT_SECRET_PROFILE,
   toBase64,
   toBase64Url,
   randomBytes,
   wipe,
 } from "@palladin/crypto";
+import { memberKeyFixture } from "../../test/key-handles";
 
 import type { AlarmScheduler } from "./auto-lock";
 import type { StorageArea } from "./session-store";
@@ -102,8 +101,8 @@ export interface TestAccount {
   readonly kdfSalt: string;
   readonly encryptedPrivateKey: string;
   readonly expectedAuthCredential: string;
-  /** base64 of the private key the unlock must recover. */
-  readonly privateKeyB64: string;
+  /** base64url of the member public key whose private key the unlock must recover. */
+  readonly memberPublicKey: string;
   readonly profile: { readonly id: string; readonly securityVersion: number };
   /** The Secret Key the derivation needs. */
   readonly accountSecret: Uint8Array;
@@ -153,18 +152,16 @@ export async function buildTestAccount(
   const accountSecret = secret ?? await generateAccountSecret();
   await browserAccountSecretDevice.store(accountId, accountSecret);
   const kdfSalt = await randomBytes(16);
-  const identity = await deriveIdentityV2(password, accountSecret, accountId, kdfSalt);
-  const { privateKey } = await generateRecipientKeyPair();
-  const encryptedPrivateKeyBytes = await encryptWithKey(privateKey, identity.masterKey);
-  const encryptedPrivateKey = toBase64Url(encryptedPrivateKeyBytes);
+  const identity = await deriveIdentityV2Keys(password, accountSecret, accountId, kdfSalt);
+  const member = await memberKeyFixture(1, identity.masterKey);
+  member.handles[0]!.free();
+  const encryptedPrivateKey = toBase64Url(member.sealed);
   const expectedAuthCredential = toBase64Url(identity.authCredential);
   const encodedKdfSalt = toBase64Url(kdfSalt);
-  const privateKeyB64 = toBase64(privateKey);
   wipe(identity.authCredential);
-  wipe(identity.masterKey);
-  wipe(encryptedPrivateKeyBytes);
+  identity.masterKey.free();
+  wipe(member.sealed);
   wipe(kdfSalt);
-  wipe(privateKey);
   return {
     email,
     password,
@@ -172,7 +169,7 @@ export async function buildTestAccount(
     kdfSalt: encodedKdfSalt,
     encryptedPrivateKey,
     expectedAuthCredential,
-    privateKeyB64,
+    memberPublicKey: toBase64Url(member.publicKey),
     profile: { id: IDENTITY_ACCOUNT_SECRET_PROFILE.id, securityVersion: IDENTITY_ACCOUNT_SECRET_PROFILE.securityVersion },
     accountSecret: accountSecret.slice(),
   };

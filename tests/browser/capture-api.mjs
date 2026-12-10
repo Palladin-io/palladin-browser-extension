@@ -16,12 +16,13 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
   const suite = crypto.KEY_WRAPPER_SUITE.active
   const profile = crypto.IDENTITY_ACCOUNT_SECRET_PROFILE
   const accountSecret = await crypto.generateAccountSecret()
-  const member = await crypto.generateRecipientKeyPair()
+  const member = await crypto.generateRecipientKeyPairHandle()
   const salt = await crypto.randomBytes(16)
-  const identity = await crypto.deriveIdentityV2(password, accountSecret, userId, salt)
-  const encryptedPrivateKey = crypto.toBase64Url(await crypto.encryptWithKey(member.privateKey, identity.masterKey))
+  const identity = await crypto.deriveIdentityV2Keys(password, accountSecret, userId, salt)
+  const encryptedPrivateKey = crypto.toBase64Url(crypto.sealAccountPrivateKey(member.privateKey, identity.masterKey))
   const expectedAuth = crypto.toBase64Url(identity.authCredential)
-  crypto.wipe(identity.masterKey)
+  identity.masterKey.free()
+  member.privateKey.free()
   crypto.wipe(identity.authCredential)
   const memberRecipient = { keySuiteId: suite, keyKind: crypto.RECIPIENT_KEY_KIND.memberEncryption, keyVersion: 1, publicKey: member.publicKey }
   const recipientFingerprint = crypto.toBase64Url(crypto.computeRecipientFingerprint(suite, memberRecipient.keyKind, member.publicKey))
@@ -83,7 +84,6 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
     const grantFixture = await createCaptureGrantFixture(organizationId, id)
     vaults.push({ name, detail, vaultKey, discoveryKey, grantFixture, entries: new Map(), challenges: new Set() })
   }
-  crypto.wipe(member.privateKey)
   // Stands in for the signed-in device that scans the QR, matches the SAS and approves this browser.
   const approveTransfer = async (transfer) => {
     const session = { accountId: userId, transferId: crypto.toBase64Url(Buffer.from(transfer.transferId.replaceAll('-', ''), 'hex')),

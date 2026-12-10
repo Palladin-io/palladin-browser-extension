@@ -1,4 +1,4 @@
-import { testKeyHandle } from '../../test/key-handles';
+import { masterKeyHandle, memberKeyHandle } from '../../test/key-handles';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IDENTITY_KDF_PROFILE_ID, toBase64Url } from "@palladin/crypto";
 import { AuthClient } from "../session/auth-client";
@@ -59,7 +59,7 @@ async function setup(options: { pause?: string; fail?: string } = {}) {
   const material = { accountId: root.accountId, encryptedPrivateKey: toBase64Url(new Uint8Array(64)),
     kdf: { securityVersion: 1, minimumSecurityVersion: 1, profileId: IDENTITY_KDF_PROFILE_ID, kdfSalt: toBase64Url(new Uint8Array(16)) } };
   await (await manager.beginSharedUnlockInstall(root.accountId, apiUrl, () => {})).install({ tokens, material,
-    keys: { masterKey: testKeyHandle("master-key", new Uint8Array(32).fill(7)), privateKey: testKeyHandle("member-private-key", new Uint8Array(32).fill(8)), memberKeyVersion: 1 }, limits: root });
+    keys: { masterKey: masterKeyHandle(new Uint8Array(32).fill(7)), privateKey: memberKeyHandle(), memberKeyVersion: 1 }, limits: root });
   const api = new SharedUnlockApi(fetcher, () => apiUrl);
   const authority = new SharedUnlockSourceAuthority(api, () => Date.now());
   await authority.prepare({ tokens, account: { userId: root.accountId, email: "synthetic@example.test", kdf: { ...material.kdf,

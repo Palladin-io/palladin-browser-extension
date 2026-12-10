@@ -1,11 +1,11 @@
+import { isReleased, memberPublicKey } from '../../test/key-handles';
 import * as crypto from "@palladin/crypto";
 import { NotImplementedError } from "@palladin/crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { MasterPasswordUnlock, RuntimeUnlock } from "./unlock-source";
 import { SessionError } from "./types";
-import { accountMaterial, buildTestAccount, toBase64 } from "./test-support";
-import { isReleased } from "../../test/key-handles";
+import { accountMaterial, buildTestAccount } from "./test-support";
 
 vi.mock("@palladin/crypto", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@palladin/crypto")>();
@@ -23,7 +23,7 @@ describe("MasterPasswordUnlock", () => {
       .deriveKeys(accountMaterial(account));
     expect(keys.masterKey.kind).toBe("master-key");
     expect(keys.privateKey.kind).toBe("member-private-key");
-    expect(toBase64(keys.privateKey.exportBytes())).toBe(account.privateKeyB64);
+    expect(await memberPublicKey(keys.privateKey)).toBe(account.memberPublicKey);
   }, 15_000);
 
   it("preserves cancellation after unwrap and wipes all derived material", async () => {

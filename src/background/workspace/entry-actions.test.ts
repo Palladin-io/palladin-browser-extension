@@ -1,4 +1,4 @@
-import { testKeyHandle } from '../../test/key-handles';
+import { memberKeyHandle } from '../../test/key-handles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createCapturedCredentialSecret,
@@ -75,8 +75,7 @@ function setup() {
     getVault: vi.fn(async () => vault),
     getEntry: vi.fn(async () => detail),
   };
-  const key = new Uint8Array(32).fill(4);
-  const memberKey = { memberKeyVersion: 1, privateKey: testKeyHandle('member-private-key', key) };
+  const memberKey = { memberKeyVersion: 1, privateKey: memberKeyHandle() };
   cryptoMocks.openVaultProjection.mockImplementation(async () => ({
     vaultKey: { free: vi.fn() },
   }));
