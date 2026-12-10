@@ -1,4 +1,4 @@
-import { init } from '@palladin/crypto';
+import { init, type SecretKeyHandle } from '@palladin/crypto';
 
 let ready = false;
 let loading: Promise<void> | null = null;
@@ -34,4 +34,13 @@ export function runtimeMessageAfterCryptoCore(listener: RuntimeMessageListener):
     void initCryptoCore().then(() => { listener(message, sender, respond); }, () => undefined);
     return true;
   };
+}
+
+/**
+ * Frees a session key handle. Session ownership can pass between owners, so a handle another
+ * owner already freed (the core rejects a second free) is not an error on lock or cleanup.
+ */
+export function releaseKey(key: SecretKeyHandle | null | undefined): void {
+  if (!key) return;
+  try { key.free(); } catch { /* already freed */ }
 }

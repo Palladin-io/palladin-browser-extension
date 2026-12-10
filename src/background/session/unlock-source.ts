@@ -14,12 +14,14 @@
  */
 
 import {
-  decryptWithKey,
-  deriveIdentityV2,
+  deriveIdentityV2Keys,
   fromBase64Url,
   NotImplementedError,
+  openAccountPrivateKeyHandle,
   wipe,
+  type SecretKeyHandle,
 } from "@palladin/crypto";
+import { releaseKey } from "../../shared/crypto/core";
 
 import {
   browserAccountSecretDevice,
@@ -65,9 +67,9 @@ export class MasterPasswordUnlock implements UnlockSource {
     if (!accountSecret) throw new SessionError("secret-key-required", "This browser has no Secret Key");
 
     const salt = fromBase64Url(material.kdf.kdfSalt, 16);
-    let identity: Awaited<ReturnType<typeof deriveIdentityV2>>;
+    let identity: Awaited<ReturnType<typeof deriveIdentityV2Keys>>;
     try {
-      identity = await deriveIdentityV2(this.password, accountSecret, material.accountId, salt);
+      identity = await deriveIdentityV2Keys(this.password, accountSecret, material.accountId, salt);
     } catch (error) {
       wipe(salt);
       throw error;
@@ -76,10 +78,10 @@ export class MasterPasswordUnlock implements UnlockSource {
     }
     let encryptedPrivateKey: Uint8Array | null = null;
     try {
-      let privateKey: Uint8Array;
+      let privateKey: SecretKeyHandle;
       try {
         encryptedPrivateKey = fromBase64Url(material.encryptedPrivateKey, 4_096);
-        privateKey = await decryptWithKey(encryptedPrivateKey, identity.masterKey);
+        privateKey = openAccountPrivateKeyHandle(encryptedPrivateKey, identity.masterKey);
       } catch {
         // Translate only private-key unwrap failures, never lifecycle cancellation.
         throw new SessionError("incorrect-password", "Master password is incorrect");
@@ -87,12 +89,12 @@ export class MasterPasswordUnlock implements UnlockSource {
       try {
         onManualProof?.(identity.authCredential);
       } catch (error) {
-        wipe(privateKey);
+        releaseKey(privateKey);
         throw error;
       }
       return { masterKey: identity.masterKey, privateKey };
     } catch (error) {
-      wipe(identity.masterKey);
+      releaseKey(identity.masterKey);
       throw error;
     } finally {
       wipe(salt);

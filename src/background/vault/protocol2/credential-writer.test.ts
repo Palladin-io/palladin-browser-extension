@@ -1,3 +1,4 @@
+import { testKeyHandle } from '../../../test/key-handles';
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MemberSecretV1 } from '@palladin/crypto'
 import { createCapturedCredentialSecret, KEY_WRAPPER_SUITE } from '@palladin/crypto'
@@ -79,7 +80,7 @@ describe('captured Credential canonical writer', () => {
 
   beforeEach(() => {
     vi.resetAllMocks()
-    memberKey = { memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3) }
+    memberKey = { memberKeyVersion: 1, privateKey: testKeyHandle("member-private-key", new Uint8Array(32).fill(3)) }
     client.resolveWebsiteIcon.mockResolvedValue(null)
     client.listVaults.mockResolvedValue([{ id: VAULT }])
     client.getVault.mockResolvedValue({ id: VAULT, organizationId: ORG, isDefault: true,

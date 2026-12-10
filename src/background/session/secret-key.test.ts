@@ -117,7 +117,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
 
     await expect(mgr.login(account.email, account.password)).resolves.toEqual({ status: "unlocked" });
     expect(loginBodies[0]).toMatchObject({ securityVersion: 2, kdfProfileId: "identity-argon2id-account-secret-v2" });
-    expect(toBase64(mgr.getKeys()!.privateKey)).toBe(account.privateKeyB64);
+    expect(toBase64(mgr.getKeys()!.privateKey.exportBytes())).toBe(account.privateKeyB64);
   });
 
   it("asks for the Secret Key before deriving or sending anything", async () => {

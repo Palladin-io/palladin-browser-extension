@@ -23,7 +23,7 @@ describe('popup generator fill runtime boundary', () => {
     });
     vi.stubGlobal('chrome', { tabs: { query: vi.fn(async () => [{ id: activeTab }]), sendMessage } });
     const keys = { privateKey: new Uint8Array(32) };
-    vi.spyOn(sessionManager, 'getKeys').mockReturnValue(keys as ReturnType<typeof sessionManager.getKeys>);
+    vi.spyOn(sessionManager, 'getKeys').mockReturnValue(keys as unknown as ReturnType<typeof sessionManager.getKeys>);
     try {
       const result = await vaultCommandDeps.sendFill({ id: 7, url, documentId, browserDocumentId }, null,
         [{ kind: 'generated', value: 'synthetic-strong-password' }], false);

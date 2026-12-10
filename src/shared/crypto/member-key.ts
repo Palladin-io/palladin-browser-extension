@@ -4,13 +4,14 @@ import {
   openVaultProjectionHandle,
   RECIPIENT_KEY_KIND,
   type KeyWrapperRecipient,
+  type SecretKeyHandle,
 } from "@palladin/crypto";
 
 /** The signed-in member's own encryption key. Worker memory only. */
 export interface MemberKey {
   /** Member key directory version from authenticated account state. */
   readonly memberKeyVersion: number;
-  readonly privateKey: Uint8Array;
+  readonly privateKey: SecretKeyHandle;
 }
 
 type EncryptedVaultProjection = Parameters<typeof openVaultProjectionHandle>[0];

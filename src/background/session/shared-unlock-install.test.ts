@@ -1,3 +1,4 @@
+import { isReleased, testKeyHandle } from '../../test/key-handles';
 import { recordExtensionOwnPolicy } from "../shared-unlock/own-policy-runtime";
 import { SharedUnlockSettings } from '../shared-unlock/settings';
 import { SharedUnlockPreferenceGate } from '../shared-unlock/preference-gate';
@@ -34,10 +35,13 @@ beforeAll(async () => {
 });
 beforeEach(() => keepAccountSecretOnDevice(account));
 
-const fresh = (): SharedUnlockInstallation => ({
-  ...installation, keys: { masterKey: installation.keys.masterKey.slice(), privateKey: installation.keys.privateKey.slice(),
-    memberKeyVersion: installation.keys.memberKeyVersion },
-});
+const fresh = (changeMasterKey = false): SharedUnlockInstallation => {
+  const masterKey = installation.keys.masterKey.exportBytes();
+  if (changeMasterKey) masterKey[0] ^= 1;
+  return { ...installation, keys: { masterKey: testKeyHandle("master-key", masterKey),
+    privateKey: testKeyHandle("member-private-key", installation.keys.privateKey.exportBytes()),
+    memberKeyVersion: installation.keys.memberKeyVersion } };
+};
 function harness(storage = new FakeStorageArea(), retireSharedUnlock?: (scope: { userId: string; apiUrl: string }) => void, onOwnActivity?: () => void, onOwnPolicyChanged?: () => Promise<void>) {
   const now = { value: 1_000_000 };
   const environment = { value: apiUrl };
@@ -52,8 +56,8 @@ function harness(storage = new FakeStorageArea(), retireSharedUnlock?: (scope: {
   return { manager, store, storage, alarms, environment, now, hooks, auth };
 }
 const erased = (value: SharedUnlockInstallation) => {
-  expect(value.keys.masterKey).toEqual(new Uint8Array(32));
-  expect(value.keys.privateKey).toEqual(new Uint8Array(32));
+  expect(isReleased(value.keys.masterKey)).toBe(true);
+  expect(isReleased(value.keys.privateKey)).toBe(true);
 };
 
 describe("shared unlock receiver installation", () => {
@@ -138,8 +142,7 @@ describe("shared unlock receiver installation", () => {
     await (await h.manager.beginSharedUnlockInstall(account.accountId, apiUrl, () => {})).install(first);
     const ownKeys = h.manager.getKeys(), envelope = await h.store.getSealedSession();
     const replacement = await h.manager.beginSharedUnlockInstall(account.accountId, apiUrl, () => {}, true);
-    const value = fresh();
-    if (action === "keys") value.keys.masterKey[0] ^= 1;
+    const value = fresh(action === "keys");
     if (action === "cancel") replacement.cancel();
     if (action === "lock") await h.manager.lock();
     if (action === "logout") await h.manager.logout();
@@ -239,8 +242,8 @@ describe("shared unlock receiver installation", () => {
     const durable = JSON.stringify(h.storage.values());
     expect(durable).not.toContain(value.tokens.accessToken);
     expect(durable).not.toContain(value.tokens.refreshToken);
-    expect(durable).not.toContain(toBase64Url(value.keys.masterKey));
-    expect(durable).not.toContain(toBase64Url(value.keys.privateKey));
+    expect(durable).not.toContain(toBase64Url(installation.keys.masterKey.exportBytes()));
+    expect(durable).not.toContain(toBase64Url(installation.keys.privateKey.exportBytes()));
     // A worker restart cannot recover keys from the durable envelope.
     const restarted = harness(h.storage);
     expect(await restarted.manager.initialize()).toBe("locked");
@@ -326,7 +329,7 @@ describe("shared unlock receiver installation", () => {
     await attempt.install(value);
     await expect(attempt.install(value)).rejects.toThrow();
     expect(h.manager.getKeys()).toBe(value.keys);
-    expect(value.keys.privateKey).toEqual(fromBase64(account.privateKeyB64));
+    expect(value.keys.privateKey.exportBytes()).toEqual(fromBase64(account.privateKeyB64));
     const duplicate = fresh();
     await expect(attempt.install(duplicate)).rejects.toThrow(); erased(duplicate);
     expect(await h.manager.getAccessToken()).toBe(value.tokens.accessToken);
@@ -340,7 +343,7 @@ describe("shared unlock receiver installation", () => {
     const write = h.store.setSealedSession.bind(h.store);
     vi.spyOn(h.store, "setSealedSession").mockImplementationOnce(async envelope => {
       await expect(attempt.install({ ...value })).rejects.toThrow();
-      expect(value.keys.masterKey).toEqual(installation.keys.masterKey);
+      expect(value.keys.masterKey.matches(installation.keys.masterKey)).toBe(true);
       const duplicate = fresh();
       await expect(attempt.install(duplicate)).rejects.toThrow(); erased(duplicate);
       attempt.cancel();
@@ -647,7 +650,7 @@ it('captures the exact own login across a Settings lock while wiping keys before
   await install.install(value)
   const source = h.manager.captureSharedUnlockSettingsSession(), tokens = source.read(), keys = h.manager.getKeys()!
   const pending = h.manager.lockSharedUnlockSettingsSession(source)
-  expect(keys.masterKey).toEqual(new Uint8Array(32)); expect(keys.privateKey).toEqual(new Uint8Array(32))
+  expect(isReleased(keys.masterKey)).toBe(true); expect(isReleased(keys.privateKey)).toBe(true)
   expect(source.signal.aborted).toBe(true)
   const locked = await pending
   expect(locked.read()).toBe(tokens); expect(h.manager.getKeys()).toBeNull(); locked.dispose()

@@ -1,4 +1,5 @@
-import { wipe, type SharedUnlockContext } from "@palladin/crypto";
+import type { SharedUnlockContext } from "@palladin/crypto";
+import { releaseKey } from "../../shared/crypto/core";
 import { createSharedUnlockReceiverCrypto } from "../../shared/crypto/shared-unlock-receiver";
 import { assertSecretKeyProfile } from "../session/identity-profile";
 import type { SessionManager } from "../session/session-manager";
@@ -77,7 +78,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
     abort.abort();
     installer?.cancel();
     receiver?.dispose();
-    if (keys) { wipe(keys.masterKey); wipe(keys.privateKey); }
+    if (keys) { releaseKey(keys.masterKey); releaseKey(keys.privateKey); }
     void revoke();
   };
   const timeout = setTimeout(cancel, 30_000);
@@ -192,7 +193,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         catch { /* Best effort, no retry/deferred ACK or group action. */ }
         return result;
       } finally {
-        if (keys) { wipe(keys.masterKey); wipe(keys.privateKey); keys = null; }
+        if (keys) { releaseKey(keys.masterKey); releaseKey(keys.privateKey); keys = null; }
         cryptoReceiver.dispose();
         release();
         if (!installer?.completed) { cancel(); await revoke(); }

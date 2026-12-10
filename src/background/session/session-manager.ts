@@ -13,13 +13,15 @@
  */
 
 import { assertSameSharedUnlockKeys } from "../../shared/crypto/shared-unlock-receiver";
+import { releaseKey } from "../../shared/crypto/core";
 import type { SharedUnlockSourceSession } from "./shared-unlock-source";
 import type { SharedUnlockSettingsSession } from './shared-unlock-settings';
 import {
   type BrowserSessionEnvelope,
   type BrowserSessionEnvelopeContext,
-  decryptWithKey,
-  deriveIdentityV2,
+  type SecretKeyHandle,
+  deriveIdentityV2Keys,
+  openAccountPrivateKeyHandle,
   fromBase64Url,
   openBrowserSessionEnvelope,
   sealBrowserSessionEnvelope,
@@ -136,7 +138,7 @@ interface PendingTotpContext {
   readonly apiUrl: string;
   readonly lifecycleGeneration: number;
   readonly bootstrap: LoginKdfBootstrap & { readonly accountId: string };
-  readonly masterKey: Uint8Array;
+  readonly masterKey: SecretKeyHandle;
   readonly authCredential: Uint8Array;
   /** Proven by the private-key unwrap before it is stored on this device. */
   readonly accountSecret: Uint8Array;
@@ -178,7 +180,7 @@ export class SessionManager {
   private pendingTotpTimer: unknown | null = null;
   private lifecycleGeneration = 0;
   private lifecycleTerminations = 0;
-  private readonly inFlightKeyMaterial = new Set<Uint8Array>();
+  private readonly inFlightKeyMaterial = new Set<Uint8Array | SecretKeyHandle>();
   private durableMutationTail: Promise<void> = Promise.resolve();
   private refreshInFlight: Promise<string | null> | null = null;
   private loginInFlight = false;
@@ -565,8 +567,8 @@ export class SessionManager {
               pendingKeys = null; this.untrackSessionKeys(keys);
             }
             // Never erase the live buffers, even on a malformed duplicate call.
-            if (keys.masterKey !== ownKeys?.masterKey) wipe(keys.masterKey);
-            if (keys.privateKey !== ownKeys?.privateKey) wipe(keys.privateKey);
+            if (keys.masterKey !== ownKeys?.masterKey) releaseKey(keys.masterKey);
+            if (keys.privateKey !== ownKeys?.privateKey) releaseKey(keys.privateKey);
             if (!completed) cancel();
           }
         },
@@ -766,10 +768,10 @@ export class SessionManager {
       throw error;
     }
     if (!accountSecret) return { status: "secret-key-required" };
-    let identity: Awaited<ReturnType<typeof deriveIdentityV2>>;
+    let identity: Awaited<ReturnType<typeof deriveIdentityV2Keys>>;
     const salt = fromBase64Url(bootstrap.kdfSalt, 16);
     try {
-      identity = await deriveIdentityV2(password, accountSecret, bootstrap.accountId, salt);
+      identity = await deriveIdentityV2Keys(password, accountSecret, bootstrap.accountId, salt);
     } catch (error) {
       wipe(salt);
       wipe(accountSecret);
@@ -806,7 +808,7 @@ export class SessionManager {
           this.pendingTotpTimer = this.pendingTotpTimers.schedule(() => {
             this.pendingTotpTimer = null;
             if (this.pendingTotp !== pending) return;
-            wipe(pending.masterKey);
+            releaseKey(pending.masterKey);
             wipe(pending.authCredential);
             wipe(pending.accountSecret);
             this.pendingTotp = null;
@@ -837,7 +839,7 @@ export class SessionManager {
       wipe(salt);
       if (!transferredAccountSecret) wipe(accountSecret);
       wipe(identity.authCredential);
-      if (!transferredMasterKey) wipe(identity.masterKey);
+      if (!transferredMasterKey) releaseKey(identity.masterKey);
     }
   }
 
@@ -895,7 +897,7 @@ export class SessionManager {
 
   private async establishSession(
     auth: AuthResponse,
-    masterKey: Uint8Array,
+    masterKey: SecretKeyHandle,
     bootstrap: LoginKdfBootstrap & { readonly accountId: string },
     generation: number,
     apiUrl: string,
@@ -904,8 +906,8 @@ export class SessionManager {
   ): Promise<void> {
     let handedToSession = false;
     let persistedEnvelope: BrowserSessionEnvelope | null = null;
-    let privateKey: Uint8Array | null = null;
-    let trackedPrivateKey: Uint8Array | null = null;
+    let privateKey: SecretKeyHandle | null = null;
+    let trackedPrivateKey: SecretKeyHandle | null = null;
     this.trackInFlightKeyMaterial(masterKey);
     this.trackInFlightKeyMaterial(authCredential);
     let encryptedPrivateKey: Uint8Array | null = null;
@@ -946,7 +948,7 @@ export class SessionManager {
       };
       encryptedPrivateKey = fromBase64Url(account.encryptedPrivateKey, 4_096);
       try {
-        privateKey = await decryptWithKey(encryptedPrivateKey, masterKey);
+        privateKey = openAccountPrivateKeyHandle(encryptedPrivateKey, masterKey);
       } catch {
         throw new SessionError(
           "incorrect-password",
@@ -1002,8 +1004,8 @@ export class SessionManager {
       this.untrackInFlightKeyMaterial(authCredential);
       if (trackedPrivateKey) this.untrackInFlightKeyMaterial(trackedPrivateKey);
       if (encryptedPrivateKey) wipe(encryptedPrivateKey);
-      if (privateKey) wipe(privateKey);
-      if (!handedToSession) wipe(masterKey);
+      releaseKey(privateKey);
+      if (!handedToSession) releaseKey(masterKey);
       if (!handedToSession && persistedEnvelope) {
         await this.clearSealedSessionForGeneration(persistedEnvelope, generation);
       }
@@ -1335,8 +1337,8 @@ export class SessionManager {
   }
 
   private wipeSessionKeys(keys: DerivedSessionKeys): void {
-    wipe(keys.masterKey);
-    wipe(keys.privateKey);
+    releaseKey(keys.masterKey);
+    releaseKey(keys.privateKey);
   }
 
   private async getBoundMemoryTokens(): Promise<SessionTokens | null> {
@@ -1403,7 +1405,7 @@ export class SessionManager {
 
   private async sealDurablePayload(
     payload: DurableSessionPayload,
-    masterKey: Uint8Array,
+    masterKey: SecretKeyHandle,
     context: BrowserSessionEnvelopeContext,
   ): Promise<BrowserSessionEnvelope> {
     const bytes = new TextEncoder().encode(JSON.stringify(payload));
@@ -1416,7 +1418,7 @@ export class SessionManager {
 
   private async openDurablePayload(
     envelope: BrowserSessionEnvelope,
-    masterKey: Uint8Array,
+    masterKey: SecretKeyHandle,
   ): Promise<DurableSessionPayload> {
     const bytes = await openBrowserSessionEnvelope(envelope, masterKey, { now: this.now, transportPolicy: this.store.transportPolicy });
     try {
@@ -1486,7 +1488,7 @@ export class SessionManager {
   private clearPendingTotp(): void {
     this.cancelPendingTotpTimer();
     if (this.pendingTotp) {
-      wipe(this.pendingTotp.masterKey);
+      releaseKey(this.pendingTotp.masterKey);
       wipe(this.pendingTotp.authCredential);
       wipe(this.pendingTotp.accountSecret);
     }
@@ -1521,11 +1523,11 @@ export class SessionManager {
     return this.lifecycleTerminations === 0 && generation === this.lifecycleGeneration;
   }
 
-  private trackInFlightKeyMaterial(value: Uint8Array): void {
+  private trackInFlightKeyMaterial(value: Uint8Array | SecretKeyHandle): void {
     this.inFlightKeyMaterial.add(value);
   }
 
-  private untrackInFlightKeyMaterial(value: Uint8Array): void {
+  private untrackInFlightKeyMaterial(value: Uint8Array | SecretKeyHandle): void {
     this.inFlightKeyMaterial.delete(value);
   }
 
@@ -1540,7 +1542,9 @@ export class SessionManager {
   }
 
   private wipeInFlightKeyMaterial(): void {
-    for (const value of this.inFlightKeyMaterial) wipe(value);
+    for (const value of this.inFlightKeyMaterial) {
+      if (value instanceof Uint8Array) wipe(value); else releaseKey(value);
+    }
     this.inFlightKeyMaterial.clear();
   }
 

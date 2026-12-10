@@ -4,14 +4,15 @@ import { describe, expect, it, vi } from "vitest";
 
 import { MasterPasswordUnlock, RuntimeUnlock } from "./unlock-source";
 import { SessionError } from "./types";
-import { accountMaterial, buildTestAccount } from "./test-support";
+import { accountMaterial, buildTestAccount, toBase64 } from "./test-support";
+import { isReleased } from "../../test/key-handles";
 
 vi.mock("@palladin/crypto", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@palladin/crypto")>();
   return {
     ...actual,
-    deriveIdentityV2: vi.fn(actual.deriveIdentityV2),
-    decryptWithKey: vi.fn(actual.decryptWithKey),
+    deriveIdentityV2Keys: vi.fn(actual.deriveIdentityV2Keys),
+    openAccountPrivateKeyHandle: vi.fn(actual.openAccountPrivateKeyHandle),
   };
 });
 
@@ -20,14 +21,15 @@ describe("MasterPasswordUnlock", () => {
     const account = await buildTestAccount();
     const keys = await new MasterPasswordUnlock(account.password)
       .deriveKeys(accountMaterial(account));
-    expect(keys.masterKey).toHaveLength(32);
-    expect(keys.privateKey).toHaveLength(32);
+    expect(keys.masterKey.kind).toBe("master-key");
+    expect(keys.privateKey.kind).toBe("member-private-key");
+    expect(toBase64(keys.privateKey.exportBytes())).toBe(account.privateKeyB64);
   }, 15_000);
 
   it("preserves cancellation after unwrap and wipes all derived material", async () => {
     const account = await buildTestAccount();
-    const derive = vi.mocked(crypto.deriveIdentityV2).mockClear();
-    const decrypt = vi.mocked(crypto.decryptWithKey).mockClear();
+    const derive = vi.mocked(crypto.deriveIdentityV2Keys).mockClear();
+    const decrypt = vi.mocked(crypto.openAccountPrivateKeyHandle).mockClear();
     const cancelled = new SessionError("not-authenticated", "Session changed");
     try {
       await expect(new MasterPasswordUnlock(account.password).deriveKeys(
@@ -36,9 +38,10 @@ describe("MasterPasswordUnlock", () => {
       )).rejects.toBe(cancelled);
 
       const identity = await derive.mock.results[0]!.value;
-      const privateKey = await decrypt.mock.results[0]!.value;
-      for (const buffer of [identity.masterKey, identity.authCredential, privateKey,
-        derive.mock.calls[0]![1], derive.mock.calls[0]![3], decrypt.mock.calls[0]![0]]) {
+      const privateKey = decrypt.mock.results[0]!.value as crypto.SecretKeyHandle;
+      expect(isReleased(identity.masterKey)).toBe(true);
+      expect(isReleased(privateKey)).toBe(true);
+      for (const buffer of [identity.authCredential, derive.mock.calls[0]![1], derive.mock.calls[0]![3], decrypt.mock.calls[0]![0]]) {
         expect(buffer).toEqual(new Uint8Array(buffer.length));
       }
     } finally {

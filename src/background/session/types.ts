@@ -1,3 +1,5 @@
+import type { SecretKeyHandle } from '@palladin/crypto';
+
 /**
  * Shared session vocabulary. The keys themselves are `Uint8Array` while they
  * live in worker memory; the persisted forms (base64) are internal to
@@ -40,12 +42,12 @@ export interface AccountMaterial {
   readonly encryptedPrivateKey: string;
 }
 
-/** In-memory key material. Callers must never persist or log these buffers. */
+/** In-memory key material: crypto core handles that never expose key bytes to JavaScript. */
 export interface SessionKeys {
-  /** 32-byte Argon2id-derived master key. */
-  readonly masterKey: Uint8Array;
-  /** 32-byte member private key recovered by unwrapping {@link AccountMaterial.encryptedPrivateKey}. */
-  readonly privateKey: Uint8Array;
+  /** Argon2id-derived master key. */
+  readonly masterKey: SecretKeyHandle;
+  /** Member private key recovered by unwrapping {@link AccountMaterial.encryptedPrivateKey}. */
+  readonly privateKey: SecretKeyHandle;
   /** Directory version of {@link privateKey} from authenticated account state. */
   readonly memberKeyVersion: number;
 }

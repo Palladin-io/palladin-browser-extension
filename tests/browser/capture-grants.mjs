@@ -44,9 +44,10 @@ export async function createCaptureGrantFixture(organizationId, vaultId) {
         assert.equal(opened.entries.length, 1)
         assert.equal(opened.entries[0].entryId, entryId)
         assert.equal(opened.entries[0].entryRevision, '2')
-        assert.deepEqual(crypto.parseGrantPayload(opened.entries[0].encodedGrantPayload).fields, [
+        // A Discovery field in a Script reference is delivered at runtime (script-execution v1).
+        assert.deepEqual(crypto.parseScriptReferencePayload(opened.entries[0].encodedGrantPayload).fields, [
           { id: 'credential.password', kind: 'concealed', mode: 'value', value: expectedPassword },
-          { id: 'credential.username', kind: 'text', mode: 'value', value: 'grant-user' },
+          { id: 'credential.username', kind: 'text', mode: 'runtime', value: 'grant-user' },
         ])
         assert.deepEqual(opened.manifest.references.map((ref) => ref.fieldId).sort(), ['credential.password', 'credential.username'])
       } finally {

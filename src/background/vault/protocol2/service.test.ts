@@ -1,3 +1,5 @@
+import { SecretKeyHandle } from '@palladin/crypto'
+import { testKeyHandle } from '../../../test/key-handles';
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ActiveCachedEntry, ActiveCacheState, MemberSyncCache } from './cache'
@@ -211,7 +213,7 @@ function harness(
     removeProfile: vi.fn(async () => undefined),
     clearAll: vi.fn(async () => undefined),
   }
-  const memberKey = { memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(3) }
+  const memberKey = { memberKeyVersion: 1, privateKey: testKeyHandle('member-private-key', new Uint8Array(32).fill(3)) }
   const session: Protocol2SessionAccessor = {
     getAccessToken: async () => 'token',
     refreshAccessToken: async () => null,
@@ -453,7 +455,7 @@ describe('Protocol2VaultDataService canonical password capture', () => {
         organizationId: USER_ID,
         metadataRevision: '1',
       }),
-      expect.objectContaining({ privateKey: expect.any(Uint8Array) }),
+      expect.objectContaining({ privateKey: expect.any(SecretKeyHandle) }),
       USER_ID,
     )
   })
@@ -1027,7 +1029,7 @@ describe('Protocol2VaultDataService canonical password capture', () => {
       icon: 'public-asset:11111111-1111-4111-8111-111111111111' })
     const rejected = expect(saving).rejects.toThrow('Session changed')
     await vi.waitFor(() => expect(client.getCatalogIcon).toHaveBeenCalled())
-    session.getMemberKey = () => ({ memberKeyVersion: 1, privateKey: new Uint8Array(32).fill(9) })
+    session.getMemberKey = () => ({ memberKeyVersion: 1, privateKey: testKeyHandle("member-private-key", new Uint8Array(32).fill(9)) })
     resolve({ kind: 'publicAsset', assetId: USER_ID, revision: 1, url: 'https://example.test/icon.png' })
     await rejected
     expect(client.issueEntryCreationChallenge).not.toHaveBeenCalled()

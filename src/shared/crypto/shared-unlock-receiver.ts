@@ -1,10 +1,11 @@
 import type { SharedUnlockTransportPolicy } from '@palladin/crypto'
 import {
-  createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, constantTimeEqual, hashSharedUnlockTranscript, wipe,
+  createSharedUnlockIdentityProofSigner, createSharedUnlockRecipientOffer, hashSharedUnlockTranscript,
   type SharedUnlockContext, type SharedUnlockIdentityProofContext, type SharedUnlockKeyContext,
   type SharedUnlockRecipientParticipant,
 } from '@palladin/crypto'
 import { recoverSharedUnlockKeys } from './shared-unlock-keys'
+import { releaseKey } from './core'
 import type { SessionKeys } from '../../background/session/types'
 
 /** Identity response material; only the consumed response supplies key authority. */
@@ -75,14 +76,14 @@ export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void
       let keys: SessionKeys | null = null
       let returned = false
       try {
-        const mk = await participant.open(envelope)
+        const mk = await participant.openHandle(envelope)
         // recover owns MK immediately, including cancellation before its first await.
         keys = await recoverSharedUnlockKeys(mk, consumed.keyContext, consumed.context.accountId,
           consumed.context.keyContextDigest, check)
         check()
         returned = true
         return keys
-      } finally { if (keys && !returned) { wipe(keys.masterKey); wipe(keys.privateKey) } }
+      } finally { if (keys && !returned) { releaseKey(keys.masterKey); releaseKey(keys.privateKey) } }
     },
     async commitProof() {
       check()
@@ -102,10 +103,8 @@ export async function createSharedUnlockReceiverCrypto(assertCurrent: () => void
 
 /** A newer authority may replace tokens, never the already-live account keys. */
 export async function assertSameSharedUnlockKeys(candidate: SessionKeys, own: SessionKeys): Promise<void> {
-  if (candidate.masterKey.length !== 32 || own.masterKey.length !== 32
-    || candidate.privateKey.length !== 32 || own.privateKey.length !== 32
-    || candidate.memberKeyVersion !== own.memberKeyVersion
-    || !constantTimeEqual(candidate.masterKey, own.masterKey) || !constantTimeEqual(candidate.privateKey, own.privateKey)) {
+  if (candidate.memberKeyVersion !== own.memberKeyVersion
+    || !candidate.masterKey.matches(own.masterKey) || !candidate.privateKey.matches(own.privateKey)) {
     throw new Error('Shared unlock account keys changed')
   }
 }

@@ -1,3 +1,4 @@
+import { testKeyHandle } from '../../test/key-handles';
 import { sendSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,7 +75,7 @@ async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise
   // Establish a real own session independently of the source operation. The
   // authority snapshot stands in for already-tested Identity manual preparation.
   await (await manager.beginSharedUnlockInstall(original.accountId, apiUrl, () => {})).install({
-    keys: { masterKey, privateKey: member.privateKey, memberKeyVersion: 1 },
+    keys: { masterKey: testKeyHandle("master-key", masterKey), privateKey: testKeyHandle("member-private-key", member.privateKey), memberKeyVersion: 1 },
     tokens: { apiUrl, userId: original.accountId, accessToken: "own-source-access", refreshToken: "own-source-refresh" },
     material: { accountId: keyContext.accountId, encryptedPrivateKey: keyContext.encryptedPrivateKey,
       kdf: { securityVersion: keyContext.securityVersion, minimumSecurityVersion: keyContext.minimumSecurityVersion,
@@ -143,11 +144,11 @@ describe("Extension source transaction with real SDK and own SessionManager", ()
     expect(JSON.parse(String(f.fetcher.mock.lastCall![1]!.body))).toMatchObject({
       idleDeadlineMs: limits!.idleDeadlineMs, absoluteDeadlineMs: limits!.absoluteDeadlineMs, offlineDeadlineMs: limits!.offlineDeadlineMs });
     const receiver = f.recipient.bind(result.operation.context, result.operation.transcriptHash);
-    const mk = await receiver.open(result.envelope);
+    const mk = await receiver.openHandle(result.envelope);
     const keys = await recoverSharedUnlockKeys(mk, result.operation.keyContext, result.operation.context.accountId,
       result.operation.context.keyContextDigest, () => {});
-    expect(keys.privateKey).toEqual(f.member.privateKey);
-    keys.masterKey.fill(0); keys.privateKey.fill(0); receiver.dispose();
+    expect(keys.privateKey.exportBytes()).toEqual(f.member.privateKey);
+    keys.masterKey.free(); keys.privateKey.free(); receiver.dispose();
     expect(f.manager.getKeys()).toBe(before); expect(f.manager.getSharedUnlockLimits()).toEqual(limits);
     expect(f.storage.values()).toEqual(persisted);
     f.routeAbort.abort(); f.source.cancel();

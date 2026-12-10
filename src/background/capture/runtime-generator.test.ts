@@ -29,7 +29,7 @@ describe('generated fill runtime boundary', () => {
     const keys = { privateKey: new Uint8Array(32) };
     vi.spyOn(sessionManager, 'getKeys').mockImplementation(() => {
       activeTab = 8;
-      return keys as ReturnType<typeof sessionManager.getKeys>;
+      return keys as unknown as ReturnType<typeof sessionManager.getKeys>;
     });
     try {
       expect(captureCoordinator.observe({ channel: CAPTURE_DETECTED_CHANNEL, documentId,
