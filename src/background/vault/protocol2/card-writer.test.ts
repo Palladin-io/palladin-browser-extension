@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { Protocol2CredentialWriter, type CredentialWriterDeps } from './credential-writer';
 import { VaultKeyEpochFloor } from './key-epoch-floor';
 import { KEY_WRAPPER_SUITE } from '@palladin/crypto';
-const mocks = vi.hoisted(() => ({ openVaultProjectionHandle: vi.fn(), openCurrentMemberSecret: vi.fn(), openVaultDerivedEnvelope: vi.fn(), sealCurrentCanonicalEntry: vi.fn(), buildCanonicalGrantEnvelope: vi.fn(), wipe: vi.fn() }));
+const mocks = vi.hoisted(() => ({ openVaultProjectionHandle: vi.fn(), openCurrentMemberSecret: vi.fn(), openVaultDerivedKey: vi.fn(), sealCurrentCanonicalEntry: vi.fn(), buildCanonicalGrantEnvelope: vi.fn(), wipe: vi.fn() }));
 vi.mock('@palladin/crypto', async original => ({...await original<typeof import('@palladin/crypto')>(), ...mocks}));
 const pan = '4111111111111111';
 const secret = { schema: 'palladin.member-secret.v1', entryType: 'creditCard', memberLabel: 'My Visa', agentLabel: null, discoverable: false, description: null, icon: null, color: null, agentFieldAccess: Object.fromEntries(['memberLabel','agentLabel','description','icon','color','entryType','creditCard.cardholderName','creditCard.cardNumber','creditCard.cvv','creditCard.expiryMonth','creditCard.expiryYear','creditCard.billingAddress','notes'].map(id => [id, 'never'])), content: {cardNumber: pan, cardholderName: 'Holder', expiryMonth: '12', expiryYear: '2031', cvv: '123', billingAddress: 'Address', notes: 'Note', customFields: []} };
@@ -15,7 +15,7 @@ const target = { id: 'e', vaultId: 'v', revision: '1', name: 'My Visa', vaultNam
 beforeEach(() => {
  vi.resetAllMocks(); const memberKey = { memberKeyVersion: 1, privateKey: new Uint8Array(32) };
  client.listVaults.mockResolvedValue([{id:'v'}]); client.getVault.mockResolvedValue(vault); client.getEntry.mockResolvedValue(detail); client.getActiveGrants.mockResolvedValue([]); client.updateEntry.mockResolvedValue({currentRevision:'2'});
- data.refresh.mockResolvedValue([{id:'e',vaultId:'v',type:3}]); mocks.openVaultProjectionHandle.mockResolvedValue({vaultKey:{free:vi.fn()},metadata:{name:'Personal'}}); mocks.openCurrentMemberSecret.mockResolvedValue(secret); mocks.openVaultDerivedEnvelope.mockResolvedValue(new Uint8Array(32)); mocks.sealCurrentCanonicalEntry.mockResolvedValue({entryKey:{},memberSecret:{},memberIndex:{},agentDiscovery:null});
+ data.refresh.mockResolvedValue([{id:'e',vaultId:'v',type:3}]); mocks.openVaultProjectionHandle.mockResolvedValue({vaultKey:{free:vi.fn()},metadata:{name:'Personal'}}); mocks.openCurrentMemberSecret.mockResolvedValue(secret); mocks.openVaultDerivedKey.mockReturnValue({free:vi.fn()}); mocks.sealCurrentCanonicalEntry.mockResolvedValue({entryKey:{},memberSecret:{},memberIndex:{},agentDiscovery:null});
  canWrite.mockResolvedValue(true); authorized.mockResolvedValue(true);
  writer = new Protocol2CredentialWriter({client,data,canWrite,keyEpochFloor:new VaultKeyEpochFloor(),session:{getUserId:async()=> 'u',getMemberKey:()=>memberKey,getAccessToken:async()=> 'token'}} as unknown as CredentialWriterDeps);
 });

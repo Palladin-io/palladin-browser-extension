@@ -3,12 +3,12 @@ import {
   buildCanonicalScriptExecutionManifest,
   currentVaultPlaintext,
   fromBase64,
-  openVaultDerivedEnvelope,
   sealCanonicalScriptExecutionPackage,
   wipe,
   type ScriptExecutionPackageReferenceInput,
 } from '@palladin/crypto';
 import type { EncryptedVaultSummary } from './contracts';
+import { openVaultManifestSigningKey } from './vault-keys';
 
 export async function buildVaultScriptPackage(input: {
   vault: EncryptedVaultSummary;
@@ -45,9 +45,9 @@ export async function buildVaultScriptPackage(input: {
     throw new Error('Unavailable script signing material');
   const entries: ScriptExecutionPackageReferenceInput[] = [];
   const recipient = { keySuiteId: input.agentKeySuiteId, publicKey: fromBase64(input.agentPublicKey) };
-  let signingKey: Uint8Array | undefined;
+  let signingKey: SecretKeyHandle | undefined;
   try {
-    signingKey = await openVaultDerivedEnvelope(signing, input.vaultKey);
+    signingKey = openVaultManifestSigningKey(vault, signing, input.vaultKey);
     const referenceRevisions: Record<string, string> = {};
     for (const entryId of new Set(
       secret.content.refs.map((ref) => ref.entryId),
@@ -84,7 +84,7 @@ export async function buildVaultScriptPackage(input: {
     });
   } finally {
     wipe(recipient.publicKey);
-    if (signingKey) wipe(signingKey);
+    signingKey?.free();
     for (const entry of entries) wipe(entry.encodedMemberSecret);
   }
 }

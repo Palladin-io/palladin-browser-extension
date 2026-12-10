@@ -27,7 +27,7 @@ const cryptoMocks = vi.hoisted(() => ({
     metadata: { name: 'Personal' },
     vaultKey: vaultKeyHandle,
   })),
-  openVaultDerivedEnvelope: vi.fn(async () => new Uint8Array(32).fill(2)),
+  openVaultDerivedKey: vi.fn(() => ({ free: vi.fn() })),
   sealCanonicalEntry: vi.fn(),
   sealCurrentCanonicalEntry: vi.fn(),
   wipe: vi.fn(),
@@ -1210,7 +1210,7 @@ describe('Vault key epoch floor on canonical writes', () => {
 describe('Vault key epoch floor raised during a canonical write', () => {
   const raised = { ...vault, memberKeyGeneration: 2, currentKeyEpoch: { ...vault.currentKeyEpoch, vaultKeyVersion: 2 } }
   const cases = [
-    ['create', 'before sealing', 'openVaultDerivedEnvelope'],
+    ['create', 'before sealing', 'openVaultProjection'],
     ['create', 'before submitting', 'sealCanonicalEntry'],
     ['update', 'before sealing', 'openMemberSecret'],
     ['update', 'before submitting', 'sealCanonicalEntry'],
@@ -1277,7 +1277,7 @@ describe('Entry deletion', () => {
     expect(cryptoMocks.sealCurrentCanonicalEntry).toHaveBeenCalledWith(expect.objectContaining({
       organizationId: USER_ID, vaultId: VAULT_ID, entryId: ENTRY_ID,
       revision: '2', entryKeyVersion: 2, memberIndexRevision: '2',
-    }), expect.objectContaining({ memberLabel: 'Example' }), vaultKeyHandle, expect.any(Uint8Array), 5)
+    }), expect.objectContaining({ memberLabel: 'Example' }), vaultKeyHandle, expect.objectContaining({ free: expect.any(Function) }), 5)
   })
 
   it('does not send a mutation while locked', async () => {

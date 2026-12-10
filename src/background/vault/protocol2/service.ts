@@ -1,16 +1,15 @@
 import type { SecretKeyHandle } from '@palladin/crypto'
+import { openVaultDiscoveryKey } from './vault-keys'
 import { mutateSignInMethod, isSignInMethodInputs, type SignInMethodInput } from '@shared/signin/binding'
 import {
   currentVaultPlaintext,
   openCurrentMemberSecret,
   openMemberIndex,
   openMemberSecret,
-  openVaultDerivedEnvelope,
   presentationIconReference,
   projectAgentDiscovery,
   sealCanonicalEntry,
   sealCurrentCanonicalEntry,
-  wipe,
   type AgentFieldAccess,
   type MemberSecretV1,
   type ScriptInterpreter,
@@ -518,7 +517,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
           this.withAuth((token) => this.deps.client.getEntry(token, vaultId, entryId)),
         ])
         let vaultKey: SecretKeyHandle | null = null
-        let discoveryKey: Uint8Array | null = null
+        let discoveryKey: SecretKeyHandle | null = null
         try {
           vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
             () => openProjectionVaultKey(vault, memberKey, userId))
@@ -528,7 +527,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
             entryId,
             revision: detail.currentRevision,
           })
-          discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+          discoveryKey = openVaultDiscoveryKey(vault, vaultKey)
           this.deps.keyEpochFloor.assertCurrent(userId, vault)
           const material = await sealCurrentCanonicalEntry({
             organizationId: vault.organizationId,
@@ -562,7 +561,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
             })
           })
         } finally {
-          if (discoveryKey !== null) wipe(discoveryKey)
+          if (discoveryKey !== null) discoveryKey.free()
           if (vaultKey !== null) vaultKey.free()
           if (dispatched) await this.purgeVault(userId, vaultId).catch(() => undefined)
         }
@@ -675,11 +674,11 @@ export class Protocol2VaultDataService implements VaultDataSource {
     const entryId = await this.withAuth((token) =>
       this.deps.client.issueEntryCreationChallenge(token, vault.id))
     let vaultKey: SecretKeyHandle | null = null
-    let discoveryKey: Uint8Array | null = null
+    let discoveryKey: SecretKeyHandle | null = null
     try {
       vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
         () => openProjectionVaultKey(vault, memberKey, userId))
-      discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+      discoveryKey = openVaultDiscoveryKey(vault, vaultKey)
       const coordinates = {
         organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
         vaultId: vault.id,
@@ -715,7 +714,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       await this.refreshAfterCommittedMutation()
       return { status: 'created', entryId, vaultId: vault.id }
     } finally {
-      if (discoveryKey !== null) wipe(discoveryKey)
+      if (discoveryKey !== null) discoveryKey.free()
       if (vaultKey !== null) vaultKey.free()
     }
   }
@@ -734,11 +733,11 @@ export class Protocol2VaultDataService implements VaultDataSource {
       this.withAuth((token) => this.deps.client.getEntry(token, metadata.vaultId, metadata.id)),
     ])
     let vaultKey: SecretKeyHandle | null = null
-    let discoveryKey: Uint8Array | null = null
+    let discoveryKey: SecretKeyHandle | null = null
     try {
       vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
         () => openProjectionVaultKey(vault, memberKey, userId))
-      discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+      discoveryKey = openVaultDiscoveryKey(vault, vaultKey)
       const previous = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
         organizationId: detail.organizationId,
         vaultId: metadata.vaultId,
@@ -798,7 +797,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       await this.refreshAfterCommittedMutation()
       return { status: 'updated' }
     } finally {
-      if (discoveryKey !== null) wipe(discoveryKey)
+      if (discoveryKey !== null) discoveryKey.free()
       if (vaultKey !== null) vaultKey.free()
     }
   }

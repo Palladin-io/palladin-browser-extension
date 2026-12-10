@@ -10,17 +10,16 @@ import {
   GRANT_DELIVERY_POLICY,
   listCanonicalGrantableFieldIds,
   openCurrentMemberSecret,
-  openVaultDerivedEnvelope,
   projectCanonicalCredentialDiscovery,
   sealCanonicalCredentialEntry,
   sealCurrentCanonicalEntry,
-  wipe,
   type CredentialMemberSecret,
 } from '@palladin/crypto'
 type MemberSecretV1 = currentVaultPlaintext.MemberSecretV1
 import { isManualCustomFields } from '../commands'
 import type { TotpEntryRef } from '@shared/messaging/totp-capture'
 import { openMemberVaultProjection } from '@shared/crypto/member-key'
+import { openVaultDiscoveryKey } from './vault-keys'
 import { matchesTab } from '@shared/security/domain'
 import { readSignInMethods, mutateSignInMethod, sameSignInAccount, withSignInBinding, type SignInBinding, type SignInBindingState } from '@shared/signin/binding'
 import type { SubmittedCredential } from '@shared/messaging/credential-capture'
@@ -205,12 +204,12 @@ export class Protocol2CredentialWriter {
     const vault = await this.withAuth((token) => this.deps.client.getVault(token, target.vaultId))
     const opened = await this.deps.keyEpochFloor.openForWrite(userId, vault,
       () => openMemberVaultProjection(vault, memberKey, userId))
-    let discoveryKey: Uint8Array | undefined
+    let discoveryKey: SecretKeyHandle | undefined
     const assertEpoch = () => this.deps.keyEpochFloor.assertCurrent(userId, vault)
     const authorized = async () => this.deps.session.getMemberKey() === memberKey
       && await this.deps.session.getUserId() === userId && await stillAuthorized()
     try {
-      discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, opened.vaultKey)
+      discoveryKey = openVaultDiscoveryKey(vault, opened.vaultKey)
       if (target.action === 'create') {
         const entryId = await this.withAuth((token) => this.deps.client.issueEntryCreationChallenge(token, vault.id))
         const icon = await this.withAuth(token => this.deps.client.resolveWebsiteIcon(token, site.hostname))
@@ -242,7 +241,7 @@ export class Protocol2CredentialWriter {
       return { action: 'updated', revision: saved.currentRevision, vaultId: vault.id, entryId: target.entryId }
     } finally {
       opened.vaultKey.free()
-      if (discoveryKey) wipe(discoveryKey)
+      discoveryKey?.free()
     }
   }
 
@@ -304,10 +303,10 @@ export class Protocol2CredentialWriter {
     const vault = await this.withAuth((token) => this.deps.client.getVault(token, target.vaultId))
     const opened = await this.deps.keyEpochFloor.openForWrite(userId, vault,
       () => openMemberVaultProjection(vault, memberKey, userId))
-    let discoveryKey: Uint8Array | undefined
+    let discoveryKey: SecretKeyHandle | undefined
     const assertEpoch = () => this.deps.keyEpochFloor.assertCurrent(userId, vault)
     try {
-      discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, opened.vaultKey)
+      discoveryKey = openVaultDiscoveryKey(vault, opened.vaultKey)
       const entryId = await this.withAuth((token) => this.deps.client.issueEntryCreationChallenge(token, vault.id))
       const icon = await this.withAuth(token => this.deps.client.resolveWebsiteIcon(token, site.hostname))
       const secret = withSignInBinding({ ...createCapturedCredentialSecret({ label: entryName ?? site.hostname, username: '',
@@ -328,7 +327,7 @@ export class Protocol2CredentialWriter {
       return { action: 'created', revision: created.currentRevision, vaultId: vault.id, entryId }
     } finally {
       opened.vaultKey.free()
-      if (discoveryKey) wipe(discoveryKey)
+      discoveryKey?.free()
     }
   }
 
@@ -365,12 +364,12 @@ export class Protocol2CredentialWriter {
     const vault = await this.withAuth((token) => this.deps.client.getVault(token, vaultId))
     const opened = await this.deps.keyEpochFloor.openForWrite(userId, vault,
       () => openMemberVaultProjection(vault, memberKey, userId))
-    let discoveryKey: Uint8Array | undefined
+    let discoveryKey: SecretKeyHandle | undefined
     const assertEpoch = () => this.deps.keyEpochFloor.assertCurrent(userId, vault)
     const authorized = async () => this.deps.session.getMemberKey() === memberKey
       && await this.deps.session.getUserId() === userId && await stillAuthorized()
     try {
-      discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, opened.vaultKey)
+      discoveryKey = openVaultDiscoveryKey(vault, opened.vaultKey)
       const detail = await this.withAuth((token) => this.deps.client.getEntry(token, vault.id, entryId))
       if (expectedRevision !== null && detail.currentRevision !== expectedRevision) throw new Protocol2MutationConflictError()
       assertCoordinates(detail, vault, entryId)
@@ -384,7 +383,7 @@ export class Protocol2CredentialWriter {
       return saved.currentRevision
     } finally {
       opened.vaultKey.free()
-      if (discoveryKey) wipe(discoveryKey)
+      discoveryKey?.free()
     }
   }
 
@@ -430,7 +429,7 @@ export class Protocol2CredentialWriter {
     if (!(await authorized())) throw new VaultDataError('locked', 'Capture authorization changed')
     const vault = await this.withAuth(token => this.deps.client.getVault(token, target.vaultId))
     const opened = await this.deps.keyEpochFloor.openForWrite(userId, vault, () => openMemberVaultProjection(vault, memberKey, userId))
-    let discoveryKey: Uint8Array | undefined
+    let discoveryKey: SecretKeyHandle | undefined
     try {
       const detail = await this.withAuth(token => this.deps.client.getEntry(token, vault.id, target.id))
       assertCoordinates(detail, vault, target.id)
@@ -448,17 +447,17 @@ export class Protocol2CredentialWriter {
         content: { ...content, cardNumber: pan, cardholderName: input.cardholderName.trim(),
           expiryMonth: input.expiryMonth, expiryYear: input.expiryYear, ...(input.cvv ? { cvv: input.cvv } : {}),
           billingAddress: input.billingAddress || null, notes: input.notes || null, customFields: fields } }
-      discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, opened.vaultKey)
+      discoveryKey = openVaultDiscoveryKey(vault, opened.vaultKey)
       await this.commitUpdate(vault, detail, previous, next, opened.vaultKey, discoveryKey, authorized,
         () => this.deps.keyEpochFloor.assertCurrent(userId, vault))
       void this.refreshAfterWrite()
       return { status: 'saved' }
-    } finally { opened.vaultKey.free(); if (discoveryKey) wipe(discoveryKey) }
+    } finally { opened.vaultKey.free(); discoveryKey?.free() }
   }
 
   private async commitUpdate(
     vault: EncryptedVaultSummary, detail: EntryDetail, previous: MemberSecretV1, next: MemberSecretV1,
-    vaultKey: SecretKeyHandle, discoveryKey: Uint8Array, authorized: () => Promise<boolean>, assertEpoch: () => void,
+    vaultKey: SecretKeyHandle, discoveryKey: SecretKeyHandle, authorized: () => Promise<boolean>, assertEpoch: () => void,
   ) {
     if (next.entryType !== previous.entryType || (next.entryType !== 'credential' && next.entryType !== 'creditCard')) throw new Error('Capture update changed the Entry type')
     const revision = (BigInt(detail.currentRevision) + 1n).toString()
