@@ -218,7 +218,7 @@ export class FederatedSignInSurface {
 
   private footer(promptId: string): HTMLDivElement {
     const footer = this.doc.createElement('div');
-    footer.className = 'footer';
+    footer.className = 'footer cv-action-row';
     this.dismissControl = createCaptureDismiss(this.doc, {
       button: (label, style, action) => this.button(label, style, action),
       dismissLabel: this.text('secretCapture.dismiss'), muteLabel: this.text('captureToast.mute'), optionsLabel: this.text('captureToast.dismissOptions'), site: registrableDomain(this.prompt?.site) ?? this.prompt?.site ?? '',

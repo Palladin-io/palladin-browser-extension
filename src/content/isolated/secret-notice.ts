@@ -84,7 +84,7 @@ export class SecretCaptureNotice {
     header.append(close);
     if (this.locked) header.append(captureNoticeCountdown(this.doc, 12_000, () => void this.runAction('dismiss')));
     panel.append(header);
-    const footer = this.doc.createElement('div'); footer.className = 'footer notice-footer';
+    const footer = this.doc.createElement('div'); footer.className = 'footer notice-footer cv-action-row';
     const text = this.doc.createElement('div'); text.className = 'notice-body'; text.textContent = copy[this.kind === 'totp' ? 'totpCapture.notice' : 'secretCapture.notice'];
     if (!this.locked && this.identity) {
       text.replaceChildren();

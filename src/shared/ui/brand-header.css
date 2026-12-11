@@ -1,0 +1,60 @@
+/*
+ * Shared Palladin brand header: on-page capture notices, the capture review
+ * frame and the popup sign-in / unlock / TOTP screens render this one header.
+ * Consumers provide the --cv-* theme tokens and --cv-brand-grain (the grain
+ * texture as a url(): a data URI in closed shadow roots, an asset in pages).
+ * The wordmark inherits its font family from the surface.
+ */
+.cv-brand-header {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 68px;
+  min-height: 68px;
+  flex: 0 0 68px;
+  margin: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--cv-border);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--cv-t3) 4%, var(--cv-surface)), var(--cv-surface));
+}
+.cv-brand-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--cv-brand-grain) repeat;
+  background-size: 180px;
+  opacity: var(--cv-grain-opacity);
+  mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 0.25));
+}
+.cv-brand-header .cv-brand-lockup {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 16px;
+  margin: 0;
+}
+.cv-brand-header .cv-brand-logo {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+.cv-brand-header .cv-brand-wordmark {
+  margin: 0;
+  color: var(--cv-t1);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: normal;
+  letter-spacing: normal;
+}
+.cv-brand-header .cv-brand-tld {
+  color: var(--cv-primary);
+}

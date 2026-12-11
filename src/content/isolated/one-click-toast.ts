@@ -174,7 +174,7 @@ export class OneClickToast {
 
   private strip(closable: boolean): HTMLDivElement {
     const element = this.doc.createElement('div');
-    element.className = 'header toast-strip';
+    element.className = 'header cv-brand-header toast-strip';
     const brand = this.doc.createElement('span');
     brand.className = 'toast-brand';
     const logo = this.doc.createElement('img');
