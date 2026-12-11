@@ -352,17 +352,15 @@ host permissions from stale pre-change state.
 
 Password-manager coexistence is guidance, not discovery. No target declares
 `management`, reads the installed-extension list, or infers that a built-in or
-third-party manager is enabled. A first-run screen explains the concrete
-symptom - duplicate icons and suggestion prompts - and offers browser-owned
-password and extension settings through explicit user gestures. Palladin never
-disables or uninstalls another product.
+third-party manager is enabled. The full-page onboarding tab opened on a fresh
+installation explains the concrete symptom - duplicate icons and suggestion
+prompts - and offers the browser-owned extension settings through an explicit
+user gesture. Palladin never disables or uninstalls another product.
 
-The screen is gated by the versioned, non-secret local marker
-`palladin.onboarding.password-manager-guidance.v1`. Only the literal completed
-state suppresses it; malformed state is treated as not completed. After the
-user continues, the guidance does not recur unless extension data is cleared or
-a future onboarding version deliberately uses a new key. No installed software
-metadata is stored, logged, analysed, or sent to Palladin.
+Updates never reopen it, and the popup no longer shows a separate guidance
+screen, so no onboarding state is persisted; earlier builds' value-free
+`palladin.onboarding.password-manager-guidance.v1` marker is no longer read.
+No installed software metadata is stored, logged, analysed, or sent to Palladin.
 
 Fresh installation also opens the branded full-page onboarding surface. Its
 hero and completion screen reuse the approved logo at the landing's proportions:

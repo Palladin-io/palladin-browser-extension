@@ -36,11 +36,11 @@ background-owned generation barrier drains API-backed work before the switch,
 invalidates pending TOTP, and serializes optional-permission cleanup.
 Appearance and Server URL are compact disclosure sections in Settings, so
 advanced controls do not crowd the everyday popup.
-Before first use, one versioned, non-secret local onboarding marker gates a
-single guidance screen explaining that Palladin works best as the only active
-password manager. It links to browser-owned password and extension settings,
-never scans installed software, never requests `management`, and does not
-repeat after the user continues.
+A fresh installation opens one full-page onboarding tab explaining that
+Palladin works best as the only active password manager. It links to the
+browser-owned extension settings, never scans installed software, never
+requests `management`, and is not repeated on updates. The popup itself opens
+directly to sign-in.
 The popup ships complete English and Polish catalogs (including localized
 manifest metadata), follows the browser language by default, and allows an
 explicit language override. Its `System / Light / Dark` preference defaults to

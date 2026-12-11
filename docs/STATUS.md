@@ -108,10 +108,10 @@ production release acceptance. See [capture behavior and acceptance](SECRET-CAPT
   defaults to the browser UI language (English fallback) with an explicit
   override. Theme defaults to the system color scheme and supports persistent
   Light/Dark overrides using the web panel's reviewed `--cv-*` tokens.
-- First use shows one EN/PL guidance screen explaining that overlapping
-  password managers can duplicate icons and prompts. It offers explicit links
-  to browser-owned password and extension settings, persists only a versioned
-  `completed` marker, and does not repeat after continuation. No target requests
+- A fresh installation opens one EN/PL full-page onboarding tab explaining that
+  overlapping password managers can duplicate icons and prompts. It offers an
+  explicit link to browser-owned extension settings and is not repeated on
+  updates; the popup opens directly to sign-in. No target requests
   `management`, enumerates installed extensions, or claims that a competing
   manager was detected.
 - Copy is available only in the Chromium artifact, where the reviewed offscreen

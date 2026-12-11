@@ -13,17 +13,11 @@ import { Button } from "./components/Button";
 import { Header } from "./components/Header";
 import { createServerConfigClient, type ServerConfigClient } from "./config/client";
 import { useI18n } from "./i18n";
-import {
-  createPasswordManagerOnboardingClient,
-  type PasswordManagerOnboardingClient,
-  type PasswordManagerOnboardingStatus,
-} from "./onboarding/client";
 import { createSessionClient, type SessionClient } from "./session/client";
 import { startSurfaceActivity } from "./session/surface-activity";
 import { SharedUnlockNotice } from './session/SharedUnlockNotice';
 import { startSurfaceSessionLiveness } from "./session/surface-liveness";
 import { useSession, type SessionPhase } from "./session/useSession";
-import { PasswordManagerIntro } from "./screens/PasswordManagerIntro";
 import { SignInScreen } from "./screens/SignInScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { TotpScreen } from "./screens/TotpScreen";
@@ -40,8 +34,6 @@ export interface AppProps {
   client?: SessionClient;
   /** Injected in tests; defaults to the server configuration channel. */
   serverConfigClient?: ServerConfigClient;
-  /** Injected in tests; defaults to the versioned local first-run marker. */
-  onboardingClient?: PasswordManagerOnboardingClient;
   /** Popup stays compact; the side panel reuses the same state machine at full height. */
   surface?: ExtensionSurface;
   /** Injected in tests; defaults to opening web registration in a browser tab. */
@@ -66,7 +58,6 @@ function headerStatus(phase: SessionPhase): SessionStatus | undefined {
 export function App({
   client,
   serverConfigClient,
-  onboardingClient,
   surface = "popup",
   onCreateAccount = openRegistration,
 }: AppProps): React.JSX.Element {
@@ -76,34 +67,14 @@ export function App({
     () => serverConfigClient ?? createServerConfigClient(),
     [serverConfigClient],
   );
-  const passwordManagerIntroClient = useMemo(
-    () => onboardingClient ?? createPasswordManagerOnboardingClient(),
-    [onboardingClient],
-  );
   const session = useSession(sessionClient);
   useEffect(() => {
     if (session.phase !== "unlocked" || typeof chrome === "undefined") return;
     return startSurfaceActivity(window, message => chrome.runtime.sendMessage(message));
   }, [session.phase]);
-  const [onboardingStatus, setOnboardingStatus] = useState<
-    PasswordManagerOnboardingStatus | "loading"
-  >("loading");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [vaultViewRevision, setVaultViewRevision] = useState(0);
   const [shareViewRevision, setShareViewRevision] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setOnboardingStatus("loading");
-    void passwordManagerIntroClient.getStatus()
-      .then((status) => {
-        if (active) setOnboardingStatus(status);
-      })
-      .catch(() => {
-        if (active) setOnboardingStatus("completed");
-      });
-    return () => { active = false; };
-  }, [passwordManagerIntroClient]);
 
   useEffect(() => {
     if (typeof chrome === "undefined" || !chrome.runtime?.onMessage) return;
@@ -172,45 +143,21 @@ export function App({
   }, [session.phase, session.retryInit]);
 
   return (
-    <main className={settingsOpen ? "popup popup-settings" : "popup"} data-surface={surface} data-phase={onboardingStatus === "pending" ? "intro" : settingsOpen ? "settings" : session.phase}>
+    <main className={settingsOpen ? "popup popup-settings" : "popup"} data-surface={surface} data-phase={settingsOpen ? "settings" : session.phase}>
       <SharedUnlockNotice unlocked={session.phase === 'unlocked'} />
-      {session.phase !== "unlocked" || settingsOpen || onboardingStatus !== "completed" ? <Header
-        authBrand={onboardingStatus === "completed" && ["signed-out", "locked", "totp"].includes(session.phase)}
-        status={onboardingStatus === "completed" ? headerStatus(session.phase) : undefined}
-        contextLabel={onboardingStatus === "pending"
-          ? "onboarding.managers.eyebrow"
-          : undefined}
+      {session.phase !== "unlocked" || settingsOpen ? <Header
+        authBrand={["signed-out", "locked", "totp"].includes(session.phase)}
+        status={headerStatus(session.phase)}
         settingsOpen={settingsOpen}
-        {...(onboardingStatus === "completed"
-          ? { onToggleSettings: () => setSettingsOpen((open) => !open) }
-          : {})}
+        onToggleSettings={() => setSettingsOpen((open) => !open)}
       /> : null}
-      {onboardingStatus === "loading" ? (
-        <div className="centered">
-          <LoadingSkeleton />
-        </div>
-      ) : onboardingStatus === "pending" ? (
-        <PasswordManagerIntro
-          onContinue={completePasswordManagerIntro}
-          onOpenPasswordSettings={passwordManagerIntroClient.openPasswordSettings}
-          onOpenExtensionManager={passwordManagerIntroClient.openExtensionManager}
-        />
-      ) : settingsOpen ? (
+      {settingsOpen ? (
         <SettingsScreen
           onServerChanged={session.retryInit}
         />
       ) : renderPhase()}
     </main>
   );
-
-  async function completePasswordManagerIntro(): Promise<void> {
-    try {
-      await passwordManagerIntroClient.complete();
-    } catch {
-      // Guidance must never block access when browser-owned UI storage is unavailable.
-    }
-    setOnboardingStatus("completed");
-  }
 
   function renderPhase(): React.JSX.Element {
     switch (session.phase) {

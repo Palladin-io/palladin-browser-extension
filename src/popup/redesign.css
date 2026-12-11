@@ -403,7 +403,6 @@ body {
 .settings-section {
   border-radius: 8px;
 }
-.popup[data-phase='intro'],
 .popup[data-phase='signed-out'],
 .popup[data-phase='locked'],
 .popup[data-phase='totp'] {
@@ -414,7 +413,7 @@ body {
   isolation: isolate;
 }
 .popup:is(
-    [data-phase='intro'], [data-phase='signed-out'],
+    [data-phase='signed-out'],
     [data-phase='locked'],
     [data-phase='totp']
   )::before {
@@ -428,26 +427,26 @@ body {
   opacity: var(--cv-grain-opacity);
   mask-image: radial-gradient(ellipse at 50% 20%, #000, transparent 75%);
 }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
+.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
   > .popup-header:not(.cv-brand-header) {
   flex-direction: column;
   padding: 32px 20px 12px;
 }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
+.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
   > .popup-header:not(.cv-brand-header) .brand-lockup {
   flex-direction: column;
   gap: 16px;
 }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
+.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
   > .popup-header:not(.cv-brand-header) .brand-logo {
   width: 72px;
   height: 72px;
 }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
+.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
   .status-chip {
   display: none;
 }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
+.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
   .popup-header-actions {
   position: absolute;
   top: 16px;
@@ -815,27 +814,20 @@ html[data-extension-surface='side-panel'] .popup-header {
 
 .pending-count { display:inline-flex; min-width:18px; height:18px; align-items:center; justify-content:center; margin-left:6px; padding:0 4px; font-size:10px; border-radius:4px; background:var(--cv-selection); color:var(--cv-t1); }
 
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) {
+.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) {
   justify-content: safe center;
   padding: 32px;
   overflow-y: auto;
 }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header:not(.cv-brand-header) {
+.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header:not(.cv-brand-header) {
   position: static;
   padding: 0 0 20px;
   min-height: 0;
 }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header:not(.cv-brand-header) .brand-lockup { gap: 12px; }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header:not(.cv-brand-header) .brand-logo { width: 56px; height: 56px; }
-.popup[data-phase='intro'] .header-context-label { display: none; }
+.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header:not(.cv-brand-header) .brand-lockup { gap: 12px; }
+.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header:not(.cv-brand-header) .brand-logo { width: 56px; height: 56px; }
 .auth-form-panel { width: 100%; max-width: 340px; padding: 0; overflow: visible; flex-shrink: 0; }
 .auth-form-panel .screen-subtitle { margin: 0 0 24px; font-size: 12px; }
-.manager-intro { width: 100%; max-width: 340px; margin: 0 auto; padding: 0; flex-shrink: 0; }
-.manager-intro-title { font-size: 17px; line-height: 1.35; }
-.manager-intro-copy { max-width: none; margin: 10px 0 16px; }
-.manager-intro-recommendations { max-width: none; margin: 0 0 16px; padding: 0; border: 0; background: transparent; font-weight: 400; gap: 12px; color: var(--cv-t2); }
-.manager-intro-shortcuts { grid-template-columns: 1fr; gap: 6px; margin-bottom: 12px; }
-.manager-intro-footnote { font-size: 11px; margin-top: 12px; }
 .toolbar-icon:disabled { opacity: .5; cursor: wait; }
 .workspace-loading { display:flex; align-items:center; justify-content:center; gap:10px; padding:24px; color:var(--cv-t2); font-size:12px; }
 .detail-field .toolbar-icon { width:30px; height:30px; border:0; background:transparent; }
@@ -843,9 +835,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 
 .detail-link:hover { color:var(--cv-t1); }
 
-.popup[data-phase='intro'] { padding: 24px 32px; }
-.popup[data-phase='intro'] .brand-logo { width: 44px; height: 44px; }
-.popup[data-phase='intro'] > .popup-header { padding-bottom: 16px; }
 
 .detail-navigation {
   margin-top: 16px;

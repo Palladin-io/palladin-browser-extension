@@ -34,7 +34,7 @@ try {
   await context.route('https://**/*', route => route.fulfill({contentType:'text/html',body:fixture(new URL(route.request().url()))}));
   const onboarding = context.pages().find(p => p.url().includes('/onboarding/')) ?? await context.waitForEvent('page', { predicate: p => p.url().includes('/onboarding/') })
   await onboarding.close(); popup = await openNativePopup(worker, profile, extensionId)
-  await popup.click('Continue to Palladin'); await popup.waitButton('Sign in')
+  await popup.waitButton('Sign in')
   assert.equal((await popup.configureConnection({ name: 'Synthetic API', apiUrl: api.url, webUrl: api.url, allowHttp: true, sharedUnlockEnabled: false })).ok, true)
   await popup.fill('input[type="email"]', api.email); await popup.fill('input[type="password"]', api.password)
   await popup.click('Sign in'); await popup.waitText('No entries yet.'); await popup.dismiss(); popup = null
