@@ -14,7 +14,7 @@ try {
  import {UnlockScreen} from '/src/popup/screens/UnlockScreen.tsx';
  import {PopupSessionError} from '/src/popup/session/errors.ts';
  import {Header} from '/src/popup/components/Header.tsx';
- import '/src/popup/popup.css'; import '/src/popup/redesign.css';
+ import '/src/popup/popup.css'; import '/src/popup/redesign.css'; import '/src/shared/ui/brand-header.css'; import '/src/shared/ui/action-row.css';
  createRoot(document.getElementById('root')).render(React.createElement('div',{className:'popup','data-phase':'locked'},React.createElement(Header,{authBrand:true}),React.createElement(UnlockScreen,{biometricAvailable:false,onSignOut:async()=>{},onUnlock:async()=>{throw new PopupSessionError('incorrect-password');}})));
  window.sizes=[];const sample=()=>{const panel=document.querySelector('.auth-form-panel');window.sizes.push({height:document.body.getBoundingClientRect().height,scroll:panel?panel.scrollHeight-panel.clientHeight:0,overflow:panel?getComputedStyle(panel).overflowY:''});requestAnimationFrame(sample)};sample();
  </script></body></html>`}));

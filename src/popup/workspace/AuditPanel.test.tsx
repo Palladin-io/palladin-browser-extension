@@ -143,8 +143,7 @@ it('keeps both ends of a long Entry name or login and leaves short values intact
 
 it('orders chips by type and keeps the Reason chip last', async () => {
   const { container } = renderRows([accessRow()]);
-  await screen.findByText('Synthetic deployment check');
-  expect(container.querySelector('.audit-primary p')?.textContent).toBe('Synthetic agent used Example');
+  await waitFor(() => expect(container.querySelector('.audit-primary p')?.textContent).toBe('Synthetic agent used Example'));
   expect(chipTexts(container)).toEqual(['Synthetic agent', 'Example', 'synthetic_user', 'Personal', 'Inject', 'Reason']);
 });
 
@@ -159,7 +158,7 @@ it('folds chips that do not fit, including the Reason chip, behind "+N"', async 
   const reasonChip = container.querySelector<HTMLElement>('.audit-reason-chip')!;
   expect(reasonChip.style.display).toBe('none');
   fireEvent.click(more);
-  expect(reasonChip.style.display).toBe('');
+  await waitFor(() => expect(reasonChip.style.display).toBe(''));
   expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument();
 });
 
@@ -272,8 +271,18 @@ it('opens the agent, Entry and Vault a chip names and leaves attribute chips ine
   expect(screen.queryByRole('button', { name: 'Inject' })).toBeNull();
 });
 
+it('mounts event details only for the opened row', async () => {
+  const { container } = renderRows([accessRow(), accessRow({ id: 'second' })]);
+  await waitFor(() => expect(container.querySelectorAll('.audit-event')).toHaveLength(2));
+  expect(container.querySelector('.details-zone-grid')).toBeNull();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]);
+  expect(await screen.findByText('Synthetic deployment check')).toBeInTheDocument();
+  expect(container.querySelectorAll('.details-zone-grid')).toHaveLength(1);
+});
+
 it('never links a deleted agent or a Vault the extension cannot open', async () => {
   renderRows([accessRow({ vaultId: 'other-vault', entryId: null })], { onOpenAgent: vi.fn(), onOpenVault: vi.fn() });
+  fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
   await screen.findByText('Synthetic deployment check');
   expect(screen.queryByRole('button', { name: /other-vault|other-…/ })).toBeNull();
   expect(document.querySelectorAll('.audit-chip-link')).toHaveLength(0);

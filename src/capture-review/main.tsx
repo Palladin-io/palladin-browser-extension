@@ -4,6 +4,7 @@ import { CaptureFrameApp } from './App';
 import { bindCaptureFrame } from './frame-connection';
 import '../popup/popup.css';
 import '../popup/redesign.css';
+import '../shared/ui/brand-header.css';
 import './frame.css';
 import { initCryptoCore } from '../shared/crypto/core';
 

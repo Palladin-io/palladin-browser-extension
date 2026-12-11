@@ -117,8 +117,9 @@ button.account:hover {
   background: var(--cv-subtle);
 }
 
-/* Reuses the capture notice header gradient and grain as a slim brand strip. */
-.toast-strip.header {
+/* Reuses the shared brand header gradient and grain as a slim brand strip. */
+.toast-strip.cv-brand-header {
+  flex: none;
   justify-content: flex-start;
   gap: 4px;
   height: auto;

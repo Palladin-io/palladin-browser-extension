@@ -232,6 +232,9 @@ export function AuditPanel({
   const inFlight = useRef(false);
   const [pageError, setPageError] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Only the last opened row keeps its details mounted (for the close animation): rendering
+  // hidden details for every row doubled the Logs DOM and slowed each keystroke and page load.
+  const [revealed, setRevealed] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   useEffect(
     () => () => {
@@ -396,7 +399,7 @@ export function AuditPanel({
               ? t(item.metadata.filtersUsed?.toLowerCase() === 'true' ? 'audit.chip.exportFiltered' : 'audit.chip.exportFull')
               : undefined;
           // Every property of the row, in the same order as the mobile details sheet.
-          const fields: DetailField[] = [
+          const detailFields = (): DetailField[] => [
             { label: t('audit.detail.who'), value: slots.actor, ...searchLink(slots.actor) },
             {
               label: t('audit.detail.event'),
@@ -441,7 +444,10 @@ export function AuditPanel({
           }
           const open = expanded === item.id;
           const detailsId = `audit-details-${item.id}`;
-          const toggle = () => setExpanded(current => current === item.id ? null : item.id);
+          const toggle = () => {
+            setRevealed(item.id);
+            setExpanded(current => current === item.id ? null : item.id);
+          };
           return (
             <article
               key={item.id}
@@ -529,7 +535,7 @@ export function AuditPanel({
                 </ChipOverflowRow>
                 <div id={detailsId} className="audit-reason-reveal" data-open={open} aria-hidden={!open} inert={!open}>
                   <div>
-                    <DetailsZone reason={item.reason} reasonLabel={t(reasonLabel(item))} fields={fields} />
+                    {revealed === item.id ? <DetailsZone reason={item.reason} reasonLabel={t(reasonLabel(item))} fields={detailFields()} /> : null}
                   </div>
                 </div>
               </div>

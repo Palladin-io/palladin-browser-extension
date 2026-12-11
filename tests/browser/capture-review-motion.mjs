@@ -22,7 +22,7 @@ try {
       import { PopupPreferencesProvider } from '/src/popup/preferences.tsx';
       import { CaptureFrameApp } from '/src/capture-review/App.tsx';
       import { bindCaptureFrame } from '/src/capture-review/frame-connection.ts';
-      import '/src/popup/popup.css'; import '/src/popup/redesign.css'; import '/src/capture-review/frame.css';
+      import '/src/popup/popup.css'; import '/src/popup/redesign.css'; import '/src/shared/ui/brand-header.css'; import '/src/capture-review/frame.css';
       window.React = React;
       window.frameSamples=[];
       const sampleFrame=()=>{const header=document.querySelector('.popup-header')?.getBoundingClientRect();window.frameSamples.push({at:performance.now(),background:getComputedStyle(document.body).backgroundColor,header:header?{height:header.height,top:header.top,width:header.width}:null,stage:document.querySelector('.capture-review')?.dataset.stage,viewport:innerHeight,footerBottom:document.querySelector('.capture-review-footer')?.getBoundingClientRect().bottom,done:[...document.querySelectorAll('button')].some(b=>b.textContent==='Done')});requestAnimationFrame(sampleFrame);};sampleFrame();
