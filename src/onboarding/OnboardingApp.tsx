@@ -49,7 +49,7 @@ export interface ExtensionSurfaceBrowserApi {
 export interface OnboardingAppProps {
   target?: ExtensionBuildTarget;
   sessionClient?: Pick<SessionClient, "getStatus">;
-  onboardingClient?: Pick<PasswordManagerOnboardingClient, "complete" | "openExtensionManager">;
+  onboardingClient?: Pick<PasswordManagerOnboardingClient, "openExtensionManager">;
   browserActions?: BrowserActions;
 }
 
@@ -96,17 +96,6 @@ export function OnboardingApp({
     return () => window.removeEventListener("focus", onFocus);
   }, [refreshSession]);
 
-  useEffect(() => {
-    if (step !== 1) return;
-
-    // This full-page flow replaces the legacy popup guidance. Persist its
-    // marker before the user asks to sign in, so opening extension-owned UI
-    // can remain the first awaited browser call and retain user activation.
-    void onboarding.complete().catch(() => {
-      setActionError(t("onboarding.page.account.openError"));
-    });
-  }, [onboarding, step, t]);
-
   function goToStep(next: OnboardingStep): void {
     setStep(next);
     setFurthestStep((current) => Math.max(current, next) as OnboardingStep);
@@ -119,7 +108,6 @@ export function OnboardingApp({
       // Browser-owned popup APIs require the call to stay within the original
       // user gesture. Do not await storage or any other work before this call.
       await browser.openExtension();
-      await onboarding.complete();
     } catch {
       setActionError(t("onboarding.page.account.openError"));
     }
@@ -142,14 +130,8 @@ export function OnboardingApp({
     }
   }
 
-  async function finish(): Promise<void> {
-    setActionError("");
-    try {
-      await onboarding.complete();
-      setFinished(true);
-    } catch {
-      setActionError(t("onboarding.page.finishError"));
-    }
+  function finish(): void {
+    setFinished(true);
   }
 
   if (finished) {
@@ -471,7 +453,7 @@ function ImportStep({
   t: Translate;
   onOpenPanel(): Promise<void>;
   onBack(): void;
-  onFinish(): Promise<void>;
+  onFinish(): void;
 }): React.JSX.Element {
   return (
     <div className="step-copy step-copy--import step-enter">
@@ -491,7 +473,7 @@ function ImportStep({
       <p className="local-encryption-note"><Glyph name="shield" />{t("onboarding.page.import.security")}</p>
       <div className="stage__actions stage__actions--split">
         <button className="button button--ghost" type="button" onClick={onBack}>{t("common.back")}</button>
-        <button className="button button--accent" type="button" onClick={() => void onFinish()}>
+        <button className="button button--accent" type="button" onClick={onFinish}>
           {t("onboarding.page.finish")}
           <Glyph name="check" />
         </button>

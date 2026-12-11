@@ -26,16 +26,16 @@ try {
   await context.route('https://**/*', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Synthetic fixture</title>' }))
   const onboarding = context.pages().find(p => p.url().includes('/onboarding/')) ?? await context.waitForEvent('page', { predicate: p => p.url().includes('/onboarding/') })
   await onboarding.close(); popup = await openNativePopup(worker, profile, extensionId)
-  await popup.click('Continue to Palladin'); await popup.waitButton('Sign in')
+  await popup.waitButton('Sign in')
   assert.equal((await popup.configureConnection({ name: 'Synthetic API', apiUrl: api.url, webUrl: api.url, allowHttp: true, sharedUnlockEnabled: false })).ok, true)
   await popup.fill('input[type="email"]', api.email); await popup.fill('input[type="password"]', api.password)
   await popup.click('Sign in'); await popup.waitText('No entries yet.')
-  await popup.click('Lock'); await popup.waitButton('Unlock'); await popup.waitHeight(292,292);
+  await popup.click('Lock'); await popup.waitButton('Unlock'); await popup.waitHeight(231,231);
   await popup.fill('input[type="password"]','synthetic-wrong-password');
   await popup.observeResize(); await popup.click('Unlock');
-  await popup.waitText('Incorrect master password.'); await popup.waitHeight(310,320);
+  await popup.waitText('Incorrect master password.'); await popup.waitHeight(249,259);
   const samples=await popup.resizeSamples();
-  assert(samples.some(s=>s.height>292&&s.height<310),'native popup animates intermediate heights');
+  assert(samples.some(s=>s.height>231&&s.height<249),'native popup animates intermediate heights');
   assert(samples.every(s=>s.scroll<=1||!['auto','scroll'].includes(s.overflow)),'native error never shows form scrollbar');
   assert(samples.every(s=>s.popupScroll<=1||!['auto','scroll'].includes(s.popupOverflow)),'outer popup never flashes a scrollbar');
   assert(samples.at(-1).scroll<=1,'native form fully fits');

@@ -195,6 +195,5 @@ class SafariPopup(WebDriverActions):
           if (!popup) return {present:false};
           const text=popup.document.body?.innerText || '';
           return {present:true,closed:popup.closed,readyState:popup.document.readyState,focused:popup.document.hasFocus(),
-            signIn:text.includes('Sign in'),unlocked:text.includes('Unlocked'),
-            onboarding:text.includes('Continue to Palladin')};
+            signIn:text.includes('Sign in'),unlocked:text.includes('Unlocked')};
         ''')

@@ -112,8 +112,6 @@ try:
     register_and_login_web(browser, web_origin, email, password, verify_url, set_stage, checks.append)
     stage = 'extension-native-popup'
     popup()
-    stage = 'extension-onboarding'
-    if browser.native_has_text('Continue to Palladin'): browser.native_click('Continue to Palladin')
     stage = 'extension-automatic-unlock'
     browser.native_wait_text('Unlocked'); checks.append('actual-extension-automatic-unlock')
     browser.native_wait_text('No entries yet'); checks.append('extension-authoritative-empty-snapshot-before-entry-creation')
@@ -195,7 +193,7 @@ except Exception as error:
                     if(response?.ok===true && ['signed-out','locked','unlocked'].includes(response.status)) runtimeStatus=response.status;
                   } catch { }
                   return {runtimeStatus,
-                  onboarding:t.includes('Continue to Palladin'),unlocked:t.includes('Unlocked'),
+                  unlocked:t.includes('Unlocked'),
                   signIn:t.includes('Sign in'),unlock:t.includes('Unlock'),retry:t.includes('Try again'),
                   empty:t.includes('No entries yet'),entryVisible:t.includes('Synthetic shared unlock proof'),unreachable:t.includes("Couldn't reach Palladin"),
                   changed:t.includes('Your session changed')};})()''')

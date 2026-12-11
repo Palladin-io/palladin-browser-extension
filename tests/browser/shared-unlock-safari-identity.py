@@ -236,7 +236,6 @@ try:
     register_and_login_web(browser, web_origin, email, password, verify_url, set_stage, checks.append)
     stage = 'extension-automatic-unlock'
     popup.show()
-    if popup.has_text('Continue to Palladin'): popup.click_button('Continue to Palladin')
     popup.wait_text('Unlocked'); checks.append('actual-extension-automatic-unlock')
     popup.wait_text('No entries yet'); checks.append('extension-empty-snapshot-before-entry-creation')
     browser.request('POST', '/window', {'handle': web_handle})
