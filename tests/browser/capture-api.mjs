@@ -22,7 +22,6 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
   const encryptedPrivateKey = crypto.toBase64Url(crypto.sealAccountPrivateKey(member.privateKey, identity.masterKey))
   const expectedAuth = crypto.toBase64Url(identity.authCredential)
   identity.masterKey.free()
-  member.privateKey.free()
   crypto.wipe(identity.authCredential)
   const memberRecipient = { keySuiteId: suite, keyKind: crypto.RECIPIENT_KEY_KIND.memberEncryption, keyVersion: 1, publicKey: member.publicKey }
   const recipientFingerprint = crypto.toBase64Url(crypto.computeRecipientFingerprint(suite, memberRecipient.keyKind, member.publicKey))
@@ -38,52 +37,35 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
   const iconPng = await readFile(new URL('../../icons/icon-32.png', import.meta.url))
   const errors = []
   let rejectNextUpdate = false
+  const memberKey = { keySuiteId: member.keySuiteId, keyKind: crypto.RECIPIENT_KEY_KIND.memberEncryption, keyVersion: 1,
+    publicKey: member.publicKey, privateKey: member.privateKey }
   for (const name of ['Personal', 'Team']) {
     const id = randomUUID()
-    const vaultKey = await crypto.randomBytes(32)
-    const discoveryKey = await crypto.randomBytes(32)
-    const scope = { organizationId, vaultId: id }
-    const memberKeyDescriptor = { protocolVersion: crypto.KEY_WRAPPER_PROTOCOL_VERSION, wrapperSuiteId: suite,
-      purpose: crypto.KEY_WRAPPER_PURPOSE.memberVaultKey, scope: { ...scope, memberId: userId },
-      resourceRevision: '1', wrappedKeyVersion: 1, memberKeyGeneration: 1, recipientKeyKind: memberRecipient.keyKind,
-      recipientKeyVersion: 1, recipientFingerprint }
-    const memberVaultKey = { wrappedVaultKey: { descriptor: crypto.toWireKeyWrapperDescriptor(memberKeyDescriptor),
-      encodedSealedKeyPackage: await crypto.sealKey(memberKeyDescriptor, vaultKey, memberRecipient) } }
-    const seal = async (purpose, bytes) => {
-      const descriptor = { protocolVersion: 2, cryptoSuiteId: crypto.VAULT_XCHACHA20_POLY1305_V1,
-        purpose, scope, resourceRevision: '1', keyVersion: 1, memberKeyGeneration: 1,
-        binding: purpose === 1 ? {} : { wrappingVaultKeyVersion: 1 } }
-      const key = await crypto.deriveVaultSubkey(vaultKey, { protocolVersion: 2,
-        cryptoSuiteId: crypto.VAULT_XCHACHA20_POLY1305_V1, purpose, organizationId,
-        vaultId: id, keyVersion: 1, memberKeyGeneration: 1 })
-      try { return await crypto.sealVaultEnvelope(descriptor, bytes, key, purpose === 1 ? undefined : { wrappingVkVersion: 1 }) }
-      finally { crypto.wipe(key) }
-    }
-    const message = await crypto.generateRecipientKeyPair()
-    const signing = await crypto.generateSigningKeyPair(crypto.ED25519_SIGNATURE_SUITE)
+    // The production producer creates the Vault; its keys stay core handles in this synthetic server.
+    const payload = await crypto.createVaultProtocolPayload({ vaultId: id, organizationId, memberId: userId, memberKeyVersion: 1,
+      memberKey, metadata: { schema: 'palladin.member-vault-metadata.v1', name, description: null, icon: null, color: null, grantMode: 'granular' } })
     const stamp = new Date().toISOString()
-    const publicKey = (bytes, fingerprint, keyKind, schemeId) => ({ protocolVersion: 2, schemeId,
-      keyKind, keyVersion: 1, encodedPublicKey: crypto.toBase64Url(bytes), fingerprint: crypto.toBase64Url(fingerprint) })
     const detail = {
       id, organizationId, isDefault: name === 'Personal', protocolVersion: 2, metadataRevision: '1',
       memberSequence: '1', discoverySequence: '1', memberKeyGeneration: 1,
-      currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1, agentMessageKeyVersion: 1, manifestSigningKeyVersion: 1 },
-      memberVaultMetadata: await seal(1, crypto.encodeMemberVaultMetadata({
-        schema: 'palladin.member-vault-metadata.v1', name, description: null, icon: null, color: null, grantMode: 'granular' })),
-      memberVaultKey, discoveryKey: await seal(2, discoveryKey),
-      vaultPrivateKeys: [await seal(3, message.privateKey), await seal(4, signing.privateKey)],
-      vaultAgentMessageKeySuiteId: suite,
-      vaultAgentMessagePublicKey: publicKey(message.publicKey, crypto.computeRecipientFingerprint(suite,
-        crypto.RECIPIENT_KEY_KIND.vaultAgentMessage, message.publicKey), 'agentMessage', suite),
-      vaultManifestSigningPublicKey: publicKey(signing.publicKey, vaultSigningFingerprint(signing.publicKey),
-        'manifestSigning', 'palladin-ed25519-v1'),
+      currentKeyEpoch: payload.currentKeyEpoch,
+      memberVaultMetadata: payload.memberVaultMetadata,
+      memberVaultKey: { wrappedVaultKey: { descriptor: crypto.toWireKeyWrapperDescriptor(payload.creatorVaultKey.wrappedVaultKey.descriptor),
+        encodedSealedKeyPackage: payload.creatorVaultKey.wrappedVaultKey.encodedSealedKeyPackage } },
+      discoveryKey: payload.discoveryKey,
+      vaultPrivateKeys: payload.vaultPrivateKeys,
+      vaultAgentMessageKeySuiteId: payload.vaultAgentMessagePublicKey.schemeId,
+      vaultAgentMessagePublicKey: payload.vaultAgentMessagePublicKey,
+      vaultManifestSigningPublicKey: payload.vaultManifestSigningPublicKey,
       createdAt: stamp, updatedAt: stamp, memberCount: 1, entryCount: 0, activeGrantCount: 0,
     }
-    crypto.wipe(message.privateKey)
-    crypto.wipe(signing.privateKey)
+    const { vaultKey } = await crypto.openVaultProjectionHandle({ ...detail, memberVaultKey: payload.creatorVaultKey }, memberKey, userId)
+    const discoveryKey = crypto.openVaultDerivedKey(detail.discoveryKey, vaultKey,
+      { organizationId, vaultId: id, keyVersion: detail.currentKeyEpoch.vdkVersion }, 'vault-discovery-key')
     const grantFixture = await createCaptureGrantFixture(organizationId, id)
     vaults.push({ name, detail, vaultKey, discoveryKey, grantFixture, entries: new Map(), challenges: new Set() })
   }
+  member.privateKey.free()
   // Stands in for the signed-in device that scans the QR, matches the SAS and approves this browser.
   const approveTransfer = async (transfer) => {
     const session = { accountId: userId, transferId: crypto.toBase64Url(Buffer.from(transfer.transferId.replaceAll('-', ''), 'hex')),
@@ -270,13 +252,8 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
         { organizationId, vaultId: vault.detail.id, entryId: entry.id, revision: entry.currentRevision })
     },
     async close() { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); crypto.wipe(accountSecret)
-      for (const vault of vaults) { crypto.wipe(vault.vaultKey); crypto.wipe(vault.discoveryKey); vault.grantFixture.close() } },
+      for (const vault of vaults) { vault.vaultKey.free(); vault.discoveryKey.free(); vault.grantFixture.close() } },
   }
-}
-
-// Protocol 2 public-key fingerprint: SHA-256("PLDNV2FP" || u16 version 2 || u16 vaultSigning kind 3 || key).
-function vaultSigningFingerprint(publicKey) {
-  return crypto.sha256Digest(new Uint8Array([...Buffer.from('PLDNV2FP'), 0, 2, 0, 3, ...publicKey]))
 }
 
 const purposes = ['', 'memberVaultMetadata', 'vaultDiscoveryKey', 'vaultAgentMessagePrivateKey',
