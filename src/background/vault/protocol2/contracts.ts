@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SIGNATURE_SUITE } from '@palladin/crypto'
 import {
   canonicalU64Schema as canonicalU64,
   canonicalUuidSchema as canonicalUuid,
@@ -83,7 +84,8 @@ const vaultAgentMessagePublicKeySchema = z.object({
 }).strict()
 const vaultManifestSigningPublicKeySchema = z.object({
   ...vaultPublicKeyShape,
-  schemeId: z.literal('palladin-ed25519-v1'),
+  // Vaults created by the core carry the hybrid suite; the core binds the key to this publication.
+  schemeId: z.enum([SIGNATURE_SUITE.ed25519, SIGNATURE_SUITE.ed25519MlDsa65]),
   keyKind: z.literal('manifestSigning'),
 }).strict()
 

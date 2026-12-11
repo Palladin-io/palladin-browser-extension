@@ -4,6 +4,7 @@ import {
   currentVaultPlaintext,
   fromBase64,
   sealCanonicalScriptExecutionPackage,
+  vaultSigningPublication,
   wipe,
   type ScriptExecutionPackageReferenceInput,
 } from '@palladin/crypto';
@@ -80,6 +81,8 @@ export async function buildVaultScriptPackage(input: {
       recipientAgentKey: recipient,
       vaultSigningKeyVersion: vault.currentKeyEpoch.manifestSigningKeyVersion,
       vaultSigningPrivateKey: signingKey,
+      // A hybrid key signs the successor format, which binds the Vault's authenticated publication.
+      vaultSigningPublication: vaultSigningPublication(vault.vaultManifestSigningPublicKey),
       entries,
     });
   } finally {

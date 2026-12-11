@@ -290,6 +290,15 @@ describe('Protocol2VaultClient transport boundary', () => {
     await expect(client.getVault(TOKEN, VAULT_ID)).rejects.toMatchObject({ code: 'network' })
   })
 
+  it('accepts a Vault signed with the hybrid suite the core creates and rejects an unregistered suite', async () => {
+    const hybrid = vaultDetail()
+    hybrid.vaultManifestSigningPublicKey = { ...hybrid.vaultManifestSigningPublicKey, schemeId: 'palladin-ed25519-mldsa65-v1' }
+    await expect(new Protocol2VaultClient(async () => json(hybrid), API).getVault(TOKEN, VAULT_ID)).resolves.toBeDefined()
+    const unknown = vaultDetail()
+    unknown.vaultManifestSigningPublicKey = { ...unknown.vaultManifestSigningPublicKey, schemeId: 'palladin-unknown-v9' }
+    await expect(new Protocol2VaultClient(async () => json(unknown), API).getVault(TOKEN, VAULT_ID)).rejects.toMatchObject({ code: 'network' })
+  })
+
   it('rejects the retired algorithm-named manifest signing key kind', async () => {
     const body = vaultDetail()
     body.vaultManifestSigningPublicKey = { ...body.vaultManifestSigningPublicKey, keyKind: 'manifestSigningEd25519' }
