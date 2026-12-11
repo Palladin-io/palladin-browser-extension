@@ -10,18 +10,23 @@ import github from '../../popup/assets/sign-in-providers/github.svg?inline';
 import facebook from '../../popup/assets/sign-in-providers/facebook.svg?inline';
 import brandGrainUrl from '../../popup/assets/brand-grain.svg?inline';
 import brandLogoUrl from '../../../icons/icon-128.png?inline';
+import brandHeaderStyles from '../../shared/ui/brand-header.css?inline';
+import actionRowStyles from '../../shared/ui/action-row.css?inline';
 
 export function captureNoticeHeader(doc: Document): HTMLDivElement {
   const header = doc.createElement('div');
-  header.className = 'header';
+  header.className = 'header cv-brand-header';
   const brand = doc.createElement('div');
-  brand.className = 'notice-brand';
+  brand.className = 'notice-brand cv-brand-lockup';
   const icon = doc.createElement('img');
+  icon.className = 'cv-brand-logo';
   icon.src = brandLogoUrl;
   icon.alt = '';
   const wordmark = doc.createElement('strong');
+  wordmark.className = 'cv-brand-wordmark';
   wordmark.append('Palladin');
   const domain = doc.createElement('span');
+  domain.className = 'cv-brand-tld';
   domain.textContent = '.io';
   wordmark.append(domain);
   brand.append(icon, wordmark);
@@ -54,25 +59,16 @@ export function captureNoticeCountdown(doc: Document, ms: number, onEnd: () => v
   return line;
 }
 
-export const CAPTURE_NOTICE_STYLES = `
+export const CAPTURE_NOTICE_STYLES = brandHeaderStyles + actionRowStyles + `
   :host { color-scheme:light; --cv-primary:#D43E3E; --cv-primary-hover:color-mix(in srgb,var(--cv-primary) 90%,black);
     --cv-bg:#f3f5f8; --cv-surface:#fff; --cv-t3:#5a6478; --cv-grain-opacity:.018; --cv-t1:#0c0e12; --cv-t2:#5a6478;
-    --cv-border:rgba(12,14,18,.13); --cv-subtle:rgba(12,14,18,.05); }
+    --cv-border:rgba(12,14,18,.13); --cv-subtle:rgba(12,14,18,.05);
+    --cv-brand-grain:url('${brandGrainUrl}'); }
   :host([data-theme="dark"]) { color-scheme:dark; --cv-bg:#15171b; --cv-surface:#191c20; --cv-t3:#b8c5d4; --cv-grain-opacity:.055;
     --cv-t1:#e8eaed; --cv-t2:#b8c5d4; --cv-border:rgba(232,234,237,.15); --cv-subtle:rgba(232,234,237,.07); }
   * { box-sizing:border-box; }
   .panel { overflow:hidden; border:1px solid var(--cv-border); border-radius:10px; background:var(--cv-surface);
     color:var(--cv-t1); box-shadow:0 12px 32px rgba(0,0,0,.16); font:13px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; animation:notice-appear 180ms ease-out; }
-  .header { display:flex; align-items:center; justify-content:space-between; gap:12px; height:68px; min-height:68px; padding:16px 20px;
-    border-bottom:1px solid var(--cv-border); background:linear-gradient(110deg,color-mix(in srgb,var(--cv-t3) 4%,var(--cv-surface)),var(--cv-surface)); }
-  .header { position:relative; isolation:isolate; }
-  .header::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none;
-    background:url('${brandGrainUrl}') repeat; background-size:180px; opacity:var(--cv-grain-opacity);
-    mask-image:linear-gradient(to bottom,#000,rgb(0 0 0 / .25)); }
-  .notice-brand { display:flex; align-items:center; gap:16px; font-size:16px; font-weight:700; }
-  .notice-brand img { width:28px; height:28px; object-fit:contain; }
-  .notice-brand strong { font:inherit; }
-  .notice-brand strong span { color:var(--cv-primary); }
   .notice-body { padding:16px 20px; }
   .notice-title { margin:0; font-size:18px; font-weight:600; }
   .site { margin-top:5px; color:var(--cv-t2); font-size:12px; overflow-wrap:anywhere; }
@@ -85,8 +81,7 @@ export const CAPTURE_NOTICE_STYLES = `
   .primary:hover { background:var(--cv-primary-hover); }
   .secondary { min-height:36px; padding:7px 13px; background:var(--cv-surface); color:var(--cv-t1); border-color:var(--cv-border); }
   .secondary:hover,.close:hover,.site-mute:hover { background:var(--cv-subtle); }
-  .footer { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; padding:12px 20px; border-top:1px solid var(--cv-border); }
-  .footer button { width:100%; min-width:0; }
+  .footer { padding:12px 20px; border-top:1px solid var(--cv-border); }
   .notice-summary { display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--cv-border);border-radius:8px;margin-top:16px; }
   .notice-identity-icon { display:grid;place-items:center;flex:0 0 36px;width:36px;height:32px;border:1px solid var(--cv-border);border-radius:6px;color:var(--cv-t2); }
   .notice-identity-icon img { max-width:28px;max-height:22px;object-fit:contain; }

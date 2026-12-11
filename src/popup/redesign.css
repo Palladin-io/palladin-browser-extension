@@ -37,6 +37,7 @@
   --cv-card-shadow: 0 5px 18px rgb(35 45 61 / 0.08);
   --cv-panel-wash: #fff;
   --cv-grain-opacity: 0.018;
+  --cv-brand-grain: url('./assets/brand-grain.svg');
   --cv-brand-bloom: #fff;
   --cv-t3: #5a6478;
 }
@@ -428,17 +429,17 @@ body {
   mask-image: radial-gradient(ellipse at 50% 20%, #000, transparent 75%);
 }
 .popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
-  > .popup-header {
+  > .popup-header:not(.cv-brand-header) {
   flex-direction: column;
   padding: 32px 20px 12px;
 }
 .popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
-  .brand-lockup {
+  > .popup-header:not(.cv-brand-header) .brand-lockup {
   flex-direction: column;
   gap: 16px;
 }
 .popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp'])
-  .brand-logo {
+  > .popup-header:not(.cv-brand-header) .brand-logo {
   width: 72px;
   height: 72px;
 }
@@ -819,13 +820,13 @@ html[data-extension-surface='side-panel'] .popup-header {
   padding: 32px;
   overflow-y: auto;
 }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header {
+.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header:not(.cv-brand-header) {
   position: static;
   padding: 0 0 20px;
   min-height: 0;
 }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) .brand-lockup { gap: 12px; }
-.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) .brand-logo { width: 56px; height: 56px; }
+.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header:not(.cv-brand-header) .brand-lockup { gap: 12px; }
+.popup:is([data-phase='intro'], [data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .popup-header:not(.cv-brand-header) .brand-logo { width: 56px; height: 56px; }
 .popup[data-phase='intro'] .header-context-label { display: none; }
 .auth-form-panel { width: 100%; max-width: 340px; padding: 0; overflow: visible; flex-shrink: 0; }
 .auth-form-panel .screen-subtitle { margin: 0 0 24px; font-size: 12px; }
@@ -887,19 +888,7 @@ html[data-extension-surface='side-panel'] .popup-header {
   letter-spacing: -0.01em;
 }
 .popup:has(> .auth-brand-header) { padding: 0; justify-content: flex-start; }
-.popup > .popup-header.auth-brand-header {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  align-items: center;
-  min-height: 68px;
-  padding: 16px 24px;
-  gap: 12px;
-  border-bottom: 1px solid var(--cv-border);
-}
-.popup .popup-header.auth-brand-header .brand-lockup { flex-direction: row; gap: 18px; margin: 0; }
-.popup .popup-header.auth-brand-header .brand-logo { width: 32px; height: 32px; }
-.popup-header.auth-brand-header .wordmark { font-size: 21px; }
+/* Auth header geometry, gradient and grain come from shared/ui/brand-header.css. */
 .popup .popup-header.auth-brand-header .popup-header-actions { position: static; margin-left: auto; }
 .popup:has(> .auth-brand-header) .auth-form-panel { margin: 24px auto 20px; max-width: 356px; padding: 0 12px; }
 .popup:has(> .auth-brand-header) .auth-form-panel .form { gap: 16px; }
@@ -964,17 +953,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 
 .popup:has(> .auth-brand-header) { background: var(--cv-bg); }
 .popup:has(> .auth-brand-header)::before { content: none; }
-.popup > .popup-header.auth-brand-header {
-  position: relative;
-  min-height: 72px;
-  padding: 16px;
-  background: linear-gradient(110deg, color-mix(in srgb, var(--cv-t3) 4%, var(--cv-surface)), var(--cv-surface));
-}
-.popup .popup-header.auth-brand-header .brand-lockup { gap: 14px; }
-.popup .popup-header.auth-brand-header .brand-logo { width: 36px; height: 36px; }
-.popup-header.auth-brand-header .wordmark { font-size: 19px; }
-.popup-header.auth-brand-header::before { opacity: var(--cv-grain-opacity); mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / .25)); }
-:root[data-theme='dark'] .popup-header.auth-brand-header::before { opacity: 0.085; }
 .settings-screen, .settings-detail { background: linear-gradient(150deg, color-mix(in srgb, var(--cv-t3) 5%, var(--cv-surface)), var(--cv-surface)); }
 .settings-split { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100%; min-height: 0; }
 .settings-list { padding: 12px; border-right: 1px solid var(--cv-border); background: var(--cv-surface); }
@@ -1032,20 +1010,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 .grant-detail { padding-right: 8px; }
 @media (max-width: 600px) { .grants-layout { grid-template-rows: minmax(100px, 1fr) minmax(0, 1fr); } }
 
-.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']):has(> .auth-brand-header)::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: url('./assets/brand-grain.svg') repeat;
-  background-size: 180px;
-  opacity: var(--cv-grain-opacity);
-  mask-image: none;
-}
-:root[data-theme='dark'] .popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']):has(> .auth-brand-header)::before { opacity: 0.085; }
-.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .auth-brand-header { background: transparent; }
-.popup:is([data-phase='signed-out'], [data-phase='locked'], [data-phase='totp']) > .auth-brand-header::before { content: none; }
 .auth-form-panel .field-input { background: color-mix(in srgb, var(--cv-surface) 30%, transparent); }
 :root[data-theme='dark'] .auth-form-panel .field-input { background: var(--cv-input-bg); }
 
@@ -1213,6 +1177,8 @@ html[data-extension-surface='side-panel'] .popup-header {
 .popup-header { background: linear-gradient(110deg, color-mix(in srgb, var(--cv-t3) 4%, var(--cv-surface)), var(--cv-surface)); }
 .btn--accent, .toolbar-primary { background: var(--cv-primary-hover); }
 .btn--accent:hover:not(:disabled), .toolbar-primary:hover { background: color-mix(in srgb, var(--cv-primary-hover) 90%, black); }
+.btn--secondary { background: var(--cv-surface); color: var(--cv-t1); border-color: var(--cv-border); box-shadow: none; }
+.btn--secondary:hover:not(:disabled) { background: var(--cv-subtle); }
 .btn--positive, .btn--danger { background: var(--cv-surface); border-color: var(--cv-border); box-shadow: none; }
 .btn--positive { color: color-mix(in srgb, var(--cv-success) 60%, black); }
 .btn--danger { color: var(--cv-primary); }
