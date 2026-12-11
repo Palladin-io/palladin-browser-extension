@@ -77,13 +77,11 @@ try {
   const onboarding = context.pages().find(page => page.url().includes('/onboarding/')); if (onboarding) await onboarding.close();
   await worker.evaluate(() => chrome.storage.local.set({ 'palladin.ui.preferences': { language: 'en', theme: 'light' } }));
   popup = await openNativePopup(worker, profile, extensionId);
-  await popup.waitButton('Continue to Palladin');
-  await popup.screenshot(path.join(output, 'intro-light.png'));
+  await popup.waitButton('Sign in');
+  await popup.screenshot(path.join(output, 'signin-light.png'));
   const initialSize = await popup.viewportSize();
   assert.equal(initialSize.width, 400, 'Auth uses a compact native width');
   assert.equal(initialSize.height, 360, 'Auth uses a compact native height');
-  await popup.click('Continue to Palladin');
-  await popup.waitButton('Sign in');
   assert.equal((await popup.configureConnection({ name: 'Synthetic workspace API', apiUrl: api.url,
     webUrl: api.url, allowHttp: true, sharedUnlockEnabled: false })).ok, true);
   const brand = await popup.brandTypography();
@@ -169,9 +167,9 @@ try {
   await popup.observeResize();
   await popup.click('Lock'); await popup.waitText('Master password');
   await popup.waitWidth(400, 400);
-  await popup.waitHeight(292, 292);
+  await popup.waitHeight(231, 231);
   assert.equal((await popup.viewportSize()).width, 400, 'Lock preserves the compact auth width');
-  assert.equal((await popup.viewportSize()).height, 292, 'Unlock removes unused vertical space');
+  assert.equal((await popup.viewportSize()).height, 231, 'Unlock removes unused vertical space');
   await popup.screenshot(path.join(output, 'unlock-light.png'));
   assert(!await popup.hasText('synthetic@example.test'));
   await popup.click('Settings');

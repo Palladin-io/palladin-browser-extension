@@ -40,7 +40,6 @@ function setup(locale: Locale = 'en') {
   const mount = (target: typeof surface) => {
     surface = target;
     return render(<I18nProvider locale={locale}><App surface={target} client={client}
-      onboardingClient={{ getStatus: async () => 'completed', complete: async () => {}, openPasswordSettings: async () => {}, openExtensionManager: async () => {} }}
     /></I18nProvider>);
   };
   const unlocked = () => { for (const fn of onMessage.listeners) fn(sessionChanged('unlocked')); };

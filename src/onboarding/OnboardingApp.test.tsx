@@ -14,7 +14,6 @@ function dependencies(status: "signed-out" | "locked" | "unlocked" = "signed-out
   return {
     sessionClient: { getStatus: vi.fn(async () => status) },
     onboardingClient: {
-      complete: vi.fn(async () => undefined),
       openExtensionManager: vi.fn(async () => undefined),
     },
     browserActions: {
@@ -132,14 +131,8 @@ describe("full-page extension onboarding", () => {
     expect(chrome.runtime.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "config/connections/save" }));
   });
 
-  it("opens secure sign-in without waiting on storage and losing user activation", async () => {
+  it("opens secure sign-in from the account step", async () => {
     const deps = dependencies();
-    let finishStorage!: () => void;
-    deps.onboardingClient.complete.mockImplementation(
-      () => new Promise<undefined>((resolve) => {
-        finishStorage = () => resolve(undefined);
-      }),
-    );
     const user = userEvent.setup();
     render(<OnboardingApp {...deps} />);
 
@@ -147,10 +140,10 @@ describe("full-page extension onboarding", () => {
     await user.click(await screen.findByRole("button", { name: "Open sign-in" }));
 
     expect(deps.browserActions.openExtension).toHaveBeenCalledOnce();
-    finishStorage();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("opens import in the web panel and records completion", async () => {
+  it("opens import in the web panel and finishes setup", async () => {
     const deps = dependencies("locked");
     const user = userEvent.setup();
     render(<OnboardingApp {...deps} />);
@@ -175,6 +168,5 @@ describe("full-page extension onboarding", () => {
     expect(screen.queryByText("Setup complete")).not.toBeInTheDocument();
     expect(screen.getByText("Web panel")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("App Store")).toHaveAttribute("aria-disabled", "true");
-    expect(deps.onboardingClient.complete).toHaveBeenCalledTimes(2);
   });
 });

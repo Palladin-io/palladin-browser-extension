@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import type { ServerConfigClient } from "./config/client";
-import type { PasswordManagerOnboardingClient } from "./onboarding/client";
 import { PopupSessionError } from "./session/errors";
 import type { SessionClient } from "./session/client";
 import { sessionChanged } from "@shared/messaging";
@@ -31,17 +30,6 @@ function makeServerConfigClient(): ServerConfigClient {
   return {
     get: vi.fn(async () => ({ apiUrl: "https://api.palladin.io", changed: false })),
     save: vi.fn(async (apiUrl) => ({ apiUrl, changed: true })),
-  };
-}
-
-function makeOnboardingClient(
-  status: "pending" | "completed" = "completed",
-): PasswordManagerOnboardingClient {
-  return {
-    getStatus: vi.fn(async () => status),
-    complete: vi.fn(async () => undefined),
-    openPasswordSettings: vi.fn(async () => undefined),
-    openExtensionManager: vi.fn(async () => undefined),
   };
 }
 
@@ -72,8 +60,7 @@ describe("popup state machine", () => {
       getManifest: () => ({ version: "9.8.7" }), sendMessage, onMessage: { addListener: vi.fn(), removeListener: vi.fn() } },
       tabs: { onActivated: { addListener: vi.fn(), removeListener: vi.fn() }, onUpdated: { addListener: vi.fn(), removeListener: vi.fn() } } })
     try {
-      const view = render(<App surface={surface} client={makeClient()} serverConfigClient={makeServerConfigClient()}
-        onboardingClient={makeOnboardingClient()} />)
+      const view = render(<App surface={surface} client={makeClient()} serverConfigClient={makeServerConfigClient()} />)
       const user = userEvent.setup()
       await user.click(await screen.findByRole('button', { name: 'Settings' }))
       expect(await screen.findByRole('switch', { name: 'Shared unlock' })).toHaveAttribute('aria-checked', 'true')
@@ -83,7 +70,7 @@ describe("popup state machine", () => {
   })
   it("opens settings as a tab without leaving the unlocked surface", async () => {
     render(<App client={makeClient({ getStatus: vi.fn(async () => "unlocked" as const) })}
-      serverConfigClient={makeServerConfigClient()} onboardingClient={makeOnboardingClient()} />);
+      serverConfigClient={makeServerConfigClient()} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('tab', { name: 'Settings' }));
     expect(screen.getByRole('main')).toHaveAttribute('data-phase', 'unlocked');
@@ -115,7 +102,6 @@ describe("popup state machine", () => {
       <App
         client={makeClient()}
         serverConfigClient={makeServerConfigClient()}
-        onboardingClient={makeOnboardingClient()}
       />,
     );
     const user = userEvent.setup();
@@ -140,20 +126,12 @@ describe("popup state machine", () => {
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });
 
-  it("shows password-manager guidance once before the session UI", async () => {
-    const onboarding = makeOnboardingClient("pending");
-    render(<App client={makeClient()} onboardingClient={onboarding} />);
-    const user = userEvent.setup();
-
-    expect(await screen.findByRole("heading", { name: "One password manager works best" }))
-      .toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Sign in" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Continue to Palladin" }));
+  it("opens sign-in on first run because the install page owns the guidance", async () => {
+    render(<App client={makeClient()} />);
 
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
-    expect(onboarding.complete).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("heading", { name: "One password manager works best" }))
+      .not.toBeInTheDocument();
   });
 
   it("signs in and shows the unlocked screen", async () => {
@@ -465,7 +443,6 @@ describe("popup state machine", () => {
         <App
           surface="side-panel"
           client={makeClient({ getStatus: vi.fn(async () => "unlocked" as const) })}
-          onboardingClient={makeOnboardingClient()}
         />,
       );
       expect(await screen.findByText("No entries yet.")).toBeInTheDocument();

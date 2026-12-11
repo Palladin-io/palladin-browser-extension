@@ -374,7 +374,6 @@ try {
   stage = 'extension-automatic-unlock'
   popup = await openNativePopup(worker, path.join(temporary, 'profile'), extensionId)
   if (insecureHttpApi) assert.equal(await worker.evaluate(origin => chrome.permissions.contains({ origins: [origin + '/*'] }), new URL(apiUrl).origin), false)
-  await popup.click('Continue to Palladin')
   await popup.click('Settings')
   await popup.click('Server URL')
   await popup.fill('input[autocomplete="url"]', apiUrl, { replace: true })

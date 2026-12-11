@@ -495,11 +495,9 @@ def run_product_channel(extension_id, diagnostic_handle, web_handle):
     checks.append('native-popup-reaches-unchanged-private-command-guard')
     stage = 'native-popup-product-ui-callback'
     popup.show()
-    popup.wait_text('Continue to Palladin')
-    popup.click_button('Continue to Palladin')
     popup.wait_button('Sign in')
-    checks.append('native-popup-product-onboarding-callback-completes')
-    stage = 'native-popup-reopen-preserves-onboarding-choice'
+    checks.append('native-popup-product-ui-opens-sign-in')
+    stage = 'native-popup-reopen-opens-sign-in'
     try:
         popup.fresh()
         popup.wait(lambda: popup.read('return !!popup?.syntheticPopupObservation && popup.syntheticPopupObservation.pending !== true'), 'reopened Popup observation')
@@ -507,13 +505,12 @@ def run_product_channel(extension_id, diagnostic_handle, web_handle):
         observations['reopenedNativePopup'] = reopened
         assert reopened.get('configured') is True and reopened.get('configurationWritten') is False
         popup.wait_button('Sign in')
-        assert popup.has_text('Continue to Palladin') is False
     finally:
         observations['nativePopupUiStage'] = popup.last_stage
         observations['nativePopupDismissal'] = popup.last_dismissal
         try: observations['nativePopupUiState'] = popup.snapshot()
         except Exception: observations['nativePopupUiState'] = {'unavailable': True}
-    checks.append('fresh-native-popup-preserves-completed-onboarding')
+    checks.append('fresh-native-popup-opens-sign-in')
     report = {'status': 'instrumented-product-channel-only', 'checks': checks, 'observations': observations,
         'fixtureSha256': fixture_hash, 'osVersion': platform.mac_ver()[0], 'architecture': platform.machine(),
         'observedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'identityOrKeysUsed': False, 'fullMatrix': False}
