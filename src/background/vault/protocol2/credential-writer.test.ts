@@ -11,14 +11,14 @@ import { VaultKeyEpochFloor } from './key-epoch-floor'
 import { VaultClientError } from '../transport'
 
 const cryptoMocks = vi.hoisted(() => ({
-  openVaultProjection: vi.fn(), openCurrentMemberSecret: vi.fn(), openVaultDerivedKey: vi.fn(),
+  openMemberVaultProjection: vi.fn(), openCurrentMemberSecret: vi.fn(), openVaultDerivedKey: vi.fn(),
   sealCanonicalCredentialEntry: vi.fn(), buildCanonicalGrantEnvelope: vi.fn(),
   buildCanonicalScriptExecutionManifest: vi.fn(), sealCanonicalScriptExecutionPackage: vi.fn(), wipe: vi.fn(),
   openVaultSigningKey: vi.fn(), vaultSigningPublication: vi.fn(),
 }))
 vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof import('@palladin/crypto')>(), ...cryptoMocks }))
 vi.mock('@shared/crypto/member-key', () => ({
-  openMemberVaultProjection: (...args: unknown[]) => (cryptoMocks.openVaultProjection as (...a: unknown[]) => unknown)(...args),
+  openMemberVaultProjection: (...args: unknown[]) => (cryptoMocks.openMemberVaultProjection as (...a: unknown[]) => unknown)(...args),
 }))
 
 const VAULT = '11111111-1111-4111-8111-111111111111'
@@ -93,7 +93,7 @@ describe('captured Credential canonical writer', () => {
     client.updateEntry.mockResolvedValue({ currentRevision: '5' })
     data.refresh.mockResolvedValue([{ vaultId: VAULT, id: ENTRY, type: 1, urlDomain: 'accounts.example.com', username: 'alice' }])
     vaultKeyHandle = { free: vi.fn() }
-    cryptoMocks.openVaultProjection.mockResolvedValue({ vaultKey: vaultKeyHandle, metadata: { name: 'Personal' } })
+    cryptoMocks.openMemberVaultProjection.mockResolvedValue({ vaultKey: vaultKeyHandle, metadata: { name: 'Personal' } })
     discoveryKeyHandle = { free: vi.fn() }
     cryptoMocks.openVaultDerivedKey.mockReturnValue(discoveryKeyHandle)
     cryptoMocks.openVaultSigningKey.mockReturnValue({ free: vi.fn() })
@@ -498,7 +498,7 @@ describe('captured Credential canonical writer', () => {
       client.getVault.mockResolvedValueOnce(projection(1))
 
       await expect(writer.save(credential, url, selected, authorized)).rejects.toMatchObject({ code: 'decrypt-failed' })
-      expect(cryptoMocks.openVaultProjection).toHaveBeenCalledTimes(1)
+      expect(cryptoMocks.openMemberVaultProjection).toHaveBeenCalledTimes(1)
       expect(sealedEpochs()).toEqual([2])
       expect(action === 'create' ? client.createEntry : client.updateEntry).toHaveBeenCalledTimes(1)
     })
@@ -522,7 +522,7 @@ describe('captured Credential canonical writer', () => {
       client.getVault.mockResolvedValueOnce(projection(2))
       await writer.save(registration, url, create, authorized)
       client.getVault.mockResolvedValueOnce(projection(4))
-      cryptoMocks.openVaultProjection.mockRejectedValueOnce(new Error('wrapper'))
+      cryptoMocks.openMemberVaultProjection.mockRejectedValueOnce(new Error('wrapper'))
       await expect(writer.save(registration, url, create, authorized)).rejects.toThrow('wrapper')
       client.getVault.mockResolvedValueOnce(projection(3))
 
@@ -558,7 +558,7 @@ describe('captured Credential canonical writer', () => {
       await expect(writer.saveSignIn(url, { action: 'create', vaultId: VAULT },
         { provider: 'google', account: null, entry: null }, 'Sign-in method', authorized))
         .rejects.toMatchObject({ code: 'decrypt-failed' })
-      expect(cryptoMocks.openVaultProjection).toHaveBeenCalledTimes(1)
+      expect(cryptoMocks.openMemberVaultProjection).toHaveBeenCalledTimes(1)
       expect(sealedEpochs()).toEqual([2])
       expect(client.createEntry).toHaveBeenCalledTimes(1)
     })
@@ -573,7 +573,7 @@ describe('captured Credential canonical writer', () => {
     })
     it('does not seed the next session from an open that finished after lock', async () => {
       let finishOpen!: () => void
-      cryptoMocks.openVaultProjection.mockImplementationOnce(() => new Promise((resolve) => {
+      cryptoMocks.openMemberVaultProjection.mockImplementationOnce(() => new Promise((resolve) => {
         finishOpen = () => resolve({ vaultKey: { free: vi.fn() }, metadata: { name: 'Personal' } })
       }))
       client.getVault.mockResolvedValueOnce(projection(2))

@@ -1,3 +1,4 @@
+import { memberKeyHandle } from '../../test/key-handles';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CAPTURE_DETECTED_CHANNEL, GENERATOR_PREVIEW_CHANNEL } from '@shared/messaging/capture';
 import { captureCoordinator, handleGeneratorPreview } from './runtime';
@@ -26,7 +27,7 @@ describe('generated fill runtime boundary', () => {
     });
     vi.stubGlobal('chrome', { windows: { getLastFocused: vi.fn(async () => ({ id: 1 })) },
       tabs: { query: vi.fn(async () => [{ id: activeTab, windowId: 1, incognito: false }]), sendMessage } });
-    const keys = { privateKey: new Uint8Array(32) };
+    const keys = { privateKey: memberKeyHandle() };
     vi.spyOn(sessionManager, 'getKeys').mockImplementation(() => {
       activeTab = 8;
       return keys as unknown as ReturnType<typeof sessionManager.getKeys>;

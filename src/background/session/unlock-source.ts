@@ -16,7 +16,6 @@
 import {
   deriveIdentityV2Keys,
   fromBase64Url,
-  NotImplementedError,
   openAccountPrivateKeyHandle,
   wipe,
   type SecretKeyHandle,
@@ -109,6 +108,13 @@ export class MasterPasswordUnlock implements UnlockSource {
  * multi-profile). Typed and wired into the same contract now so the manager code
  * does not change when it lands; every operation throws until then.
  */
+export class NotImplementedError extends Error {
+  constructor(feature: string, operation: string) {
+    super(`${feature}.${operation} is not implemented`);
+    this.name = "NotImplementedError";
+  }
+}
+
 export class RuntimeUnlock implements UnlockSource {
   readonly id = "runtime";
 

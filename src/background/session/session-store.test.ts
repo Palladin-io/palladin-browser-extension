@@ -1,3 +1,4 @@
+import { masterKeyHandle } from '../../test/key-handles';
 import {
   sealBrowserSessionEnvelope,
   type BrowserSessionEnvelopeContext,
@@ -25,7 +26,7 @@ const context: BrowserSessionEnvelopeContext = {
 async function envelope() {
   return sealBrowserSessionEnvelope(
     new TextEncoder().encode('{"state":"refresh-pending"}'),
-    new Uint8Array(32).fill(0x41),
+    masterKeyHandle(new Uint8Array(32).fill(0x41)),
     context,
   );
 }
@@ -36,7 +37,7 @@ describe("SessionStore", () => {
     const apiUrl = 'http://vault.example.test:8080/api';
     let approved = apiUrl;
     const store = new SessionStore(area, undefined, () => ({ allowHttpApiUrls: [approved] }));
-    const sealed = await sealBrowserSessionEnvelope(new Uint8Array([1]), new Uint8Array(32),
+    const sealed = await sealBrowserSessionEnvelope(new Uint8Array([1]), masterKeyHandle(new Uint8Array(32)),
       { ...context, apiUrl }, { allowHttpApiUrls: [apiUrl] });
     await store.setSealedSession(sealed);
     expect(await store.getSealedSession()).toEqual(sealed);

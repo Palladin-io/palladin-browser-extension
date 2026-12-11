@@ -14,7 +14,7 @@ import { WorkspaceError, type WorkspaceOperation } from './service';
 import type { AuditLogItem, CreateEntryShareInput } from '../../shared/workspace/contracts';
 
 const cryptoMocks = vi.hoisted(() => ({
-  openVaultProjection: vi.fn(),
+  openMemberVaultProjection: vi.fn(),
   openCurrentMemberSecret: vi.fn(),
   buildCanonicalGrantEnvelope: vi.fn(),
   openEncryptedReason: vi.fn(),
@@ -24,7 +24,7 @@ vi.mock('@palladin/crypto', async (original) => ({
   ...cryptoMocks,
 }));
 vi.mock('@shared/crypto/member-key', () => ({
-  openMemberVaultProjection: (...args: unknown[]) => (cryptoMocks.openVaultProjection as (...a: unknown[]) => unknown)(...args),
+  openMemberVaultProjection: (...args: unknown[]) => (cryptoMocks.openMemberVaultProjection as (...a: unknown[]) => unknown)(...args),
 }));
 const vaultId = '11111111-1111-4111-8111-111111111111';
 const entryId = '22222222-2222-4222-8222-222222222222';
@@ -76,7 +76,7 @@ function setup() {
     getEntry: vi.fn(async () => detail),
   };
   const memberKey = { memberKeyVersion: 1, privateKey: memberKeyHandle() };
-  cryptoMocks.openVaultProjection.mockImplementation(async () => ({
+  cryptoMocks.openMemberVaultProjection.mockImplementation(async () => ({
     vaultKey: { free: vi.fn() },
   }));
   cryptoMocks.openCurrentMemberSecret.mockResolvedValue(source);
@@ -539,7 +539,7 @@ describe('encrypted workspace operations', () => {
     await expect(actions.handle({ type: 'workspace/approve-grant', vaultId, grantId, entryId, revision: '4',
       methods: 4, fields: ['credential.password'], selection: 'selected', policy: { kind: 'lifetime' } }, operation))
       .rejects.toMatchObject({ code: 'decrypt-failed' });
-    expect(cryptoMocks.openVaultProjection).not.toHaveBeenCalled();
+    expect(cryptoMocks.openMemberVaultProjection).not.toHaveBeenCalled();
     expect(cryptoMocks.buildCanonicalGrantEnvelope).not.toHaveBeenCalled();
     expect(request.mock.calls.some((call) => call[1] === 'PUT')).toBe(false);
   });

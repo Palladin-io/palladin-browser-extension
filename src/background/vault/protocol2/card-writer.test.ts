@@ -1,3 +1,4 @@
+import { memberKeyHandle } from '../../../test/key-handles';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Protocol2CredentialWriter, type CredentialWriterDeps } from './credential-writer';
 import { VaultKeyEpochFloor } from './key-epoch-floor';
@@ -13,7 +14,7 @@ const data = { refresh: vi.fn(), refreshAfterWrite: vi.fn(async () => []), getMe
 const canWrite = vi.fn(); const authorized = vi.fn(); let writer: Protocol2CredentialWriter;
 const target = { id: 'e', vaultId: 'v', revision: '1', name: 'My Visa', vaultName: 'Personal', entry: { entryType: 'creditCard' as const, label: 'My Visa', ...secret.content } };
 beforeEach(() => {
- vi.resetAllMocks(); const memberKey = { memberKeyVersion: 1, privateKey: new Uint8Array(32) };
+ vi.resetAllMocks(); const memberKey = { memberKeyVersion: 1, privateKey: memberKeyHandle() };
  client.listVaults.mockResolvedValue([{id:'v'}]); client.getVault.mockResolvedValue(vault); client.getEntry.mockResolvedValue(detail); client.getActiveGrants.mockResolvedValue([]); client.updateEntry.mockResolvedValue({currentRevision:'2'});
  data.refresh.mockResolvedValue([{id:'e',vaultId:'v',type:3}]); mocks.openVaultProjectionHandle.mockResolvedValue({vaultKey:{free:vi.fn()},metadata:{name:'Personal'}}); mocks.openCurrentMemberSecret.mockResolvedValue(secret); mocks.openVaultDerivedKey.mockReturnValue({free:vi.fn()}); mocks.sealCurrentCanonicalEntry.mockResolvedValue({entryKey:{},memberSecret:{},memberIndex:{},agentDiscovery:null});
  canWrite.mockResolvedValue(true); authorized.mockResolvedValue(true);

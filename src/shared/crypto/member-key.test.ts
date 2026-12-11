@@ -1,10 +1,13 @@
 import {
   computeRecipientFingerprint,
+  createVaultProtocolPayload,
   generateRecipientKeyPairHandle,
+  openVaultProjectionHandle,
   openMemberVaultKeyHandle,
   RECIPIENT_KEY_KIND,
   sealKey,
   toBase64Url,
+  type SecretKeyHandle,
 } from '@palladin/crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -14,7 +17,21 @@ import { memberRecipient } from './member-key'
 const ORGANIZATION_ID = '11111111-1111-4111-8111-111111111111'
 const VAULT_ID = '22222222-2222-4222-8222-222222222222'
 const MEMBER_ID = '33333333-3333-4333-8333-333333333333'
-const VAULT_KEY = new Uint8Array(32).fill(7)
+
+/** A real Vault key handle, created by the production Vault producer for another member. */
+async function createVaultKey(): Promise<SecretKeyHandle> {
+  const creator = await generateRecipientKeyPairHandle()
+  const memberKey = { keySuiteId: creator.keySuiteId, keyKind: RECIPIENT_KEY_KIND.memberEncryption, keyVersion: 1,
+    publicKey: creator.publicKey, privateKey: creator.privateKey }
+  const payload = await createVaultProtocolPayload({ vaultId: VAULT_ID, organizationId: ORGANIZATION_ID, memberId: MEMBER_ID,
+    memberKeyVersion: 1, memberKey, metadata: { schema: 'palladin.member-vault-metadata.v1', name: 'Fixture', description: null,
+      icon: null, color: null, grantMode: 'granular' } })
+  const { vaultKey } = await openVaultProjectionHandle({ id: VAULT_ID, organizationId: ORGANIZATION_ID, protocolVersion: 2, metadataRevision: '1', memberSequence: '1',
+    discoverySequence: '1', memberKeyGeneration: 1, ...payload, memberVaultKey: payload.creatorVaultKey } as never, memberKey, MEMBER_ID)
+  creator.privateKey.free()
+  return vaultKey
+}
+let VAULT_KEY: SecretKeyHandle
 
 /** The member Vault key wrapper as the backend sends it: registry names, algorithm only in wrapperSuiteId. */
 type MemberKeyPair = Awaited<ReturnType<typeof generateRecipientKeyPairHandle>>
@@ -50,6 +67,7 @@ describe('member Vault key through the neutral key wrapper', () => {
   let envelope: Awaited<ReturnType<typeof wireEnvelope>>
 
   beforeAll(async () => {
+    VAULT_KEY = await createVaultKey()
     member = await generateRecipientKeyPairHandle()
     envelope = await wireEnvelope(member)
   })
@@ -58,7 +76,7 @@ describe('member Vault key through the neutral key wrapper', () => {
     const recipient = await memberRecipient({ memberKeyVersion: 4, privateKey: member.privateKey })
 
     const vaultKey = await openMemberVaultKeyHandle(parse(envelope), recipient)
-    expect(vaultKey.kind).toBe('vault-key')
+    expect(vaultKey.matches(VAULT_KEY)).toBe(true)
     vaultKey.free()
   })
 

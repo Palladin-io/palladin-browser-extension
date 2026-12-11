@@ -67,6 +67,15 @@ export async function createCaptureGrantFixture(organizationId, vaultId) {
         plaintext.fill(0)
       }
     },
+    /** The agent reads AgentDiscovery with the Vault Discovery key wrapped to its own key, as in production. */
+    async readDiscovery(envelope, discoveryKey, vdkVersion) {
+      const wrappedVdk = await crypto.wrapKeyForRecipient(discoveryKey,
+        { keySuiteId: agent.keySuiteId, keyKind: crypto.RECIPIENT_KEY_KIND.agentEncryption, keyVersion: 1, publicKey: agent.publicKey },
+        { purpose: crypto.KEY_WRAPPER_PURPOSE.agentVaultDiscoveryKey, scope: { organizationId, vaultId, agentId },
+          resourceRevision: String(vdkVersion), wrappedKeyVersion: vdkVersion })
+      return agentCrypto.openAgentDiscoveryAsAgent(envelope, { wrappedVdk, agent: { ...agent, keyVersion: 1 },
+        expected: { organizationId, vaultId, agentId, vdkVersion } })
+    },
     close() { agent.privateKey.fill(0) },
   }
 }

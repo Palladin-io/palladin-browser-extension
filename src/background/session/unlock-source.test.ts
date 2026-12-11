@@ -1,9 +1,8 @@
 import { isReleased, memberPublicKey } from '../../test/key-handles';
 import * as crypto from "@palladin/crypto";
-import { NotImplementedError } from "@palladin/crypto";
 import { describe, expect, it, vi } from "vitest";
 
-import { MasterPasswordUnlock, RuntimeUnlock } from "./unlock-source";
+import { MasterPasswordUnlock, NotImplementedError, RuntimeUnlock } from "./unlock-source";
 import { SessionError } from "./types";
 import { accountMaterial, buildTestAccount } from "./test-support";
 

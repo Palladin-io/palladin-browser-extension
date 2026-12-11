@@ -25,7 +25,7 @@ const cryptoMocks = vi.hoisted(() => ({
   openMemberIndex: vi.fn(),
   openMemberSecret: vi.fn(),
   openCurrentMemberSecret: vi.fn(),
-  openVaultProjection: vi.fn(async () => ({
+  openMemberVaultProjection: vi.fn(async () => ({
     metadata: { name: 'Personal' },
     vaultKey: vaultKeyHandle,
   })),
@@ -40,7 +40,7 @@ vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...cryptoMocks,
 }))
 vi.mock('@shared/crypto/member-key', () => ({
-  openMemberVaultProjection: (...args: unknown[]) => (cryptoMocks.openVaultProjection as (...a: unknown[]) => unknown)(...args),
+  openMemberVaultProjection: (...args: unknown[]) => (cryptoMocks.openMemberVaultProjection as (...a: unknown[]) => unknown)(...args),
 }))
 
 const USER_ID = '11111111-1111-4111-8111-111111111111'
@@ -449,7 +449,7 @@ describe('Protocol2VaultDataService canonical password capture', () => {
     await service.getMetadata()
 
     expect(client.getVault).not.toHaveBeenCalled()
-    expect(cryptoMocks.openVaultProjection).toHaveBeenCalledWith(
+    expect(cryptoMocks.openMemberVaultProjection).toHaveBeenCalledWith(
       expect.objectContaining({
         id: VAULT_ID,
         organizationId: USER_ID,
@@ -1212,7 +1212,7 @@ describe('Vault key epoch floor on canonical writes', () => {
 describe('Vault key epoch floor raised during a canonical write', () => {
   const raised = { ...vault, memberKeyGeneration: 2, currentKeyEpoch: { ...vault.currentKeyEpoch, vaultKeyVersion: 2 } }
   const cases = [
-    ['create', 'before sealing', 'openVaultProjection'],
+    ['create', 'before sealing', 'openMemberVaultProjection'],
     ['create', 'before submitting', 'sealCanonicalEntry'],
     ['update', 'before sealing', 'openMemberSecret'],
     ['update', 'before submitting', 'sealCanonicalEntry'],
