@@ -48,6 +48,8 @@ function TransferMode({ actions, onReady, onBack, onManual }: Omit<SecretKeyStep
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  // The worker signs in with the received Secret Key; leaving now could not undo that sign-in.
+  const [completing, setCompleting] = useState(false);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
 
@@ -72,7 +74,8 @@ function TransferMode({ actions, onReady, onBack, onManual }: Omit<SecretKeyStep
         const status = await actions.pollSecretKeyTransfer();
         if (!active) return;
         if (status === "ready") {
-          await onReadyRef.current();
+          setCompleting(true);
+          try { await onReadyRef.current(); } finally { if (active) setCompleting(false); }
           return;
         }
       } catch (err) {
@@ -133,8 +136,8 @@ function TransferMode({ actions, onReady, onBack, onManual }: Omit<SecretKeyStep
         <div className="centered"><Spinner /></div>
       )}
       <div className="form secret-key-actions">
-        <Button variant="subtle" block onClick={onManual}>{t("auth.secretKey.transfer.manual")}</Button>
-        <Button variant="ghost" block onClick={onBack}>{t("common.back")}</Button>
+        <Button variant="subtle" block onClick={onManual} disabled={completing}>{t("auth.secretKey.transfer.manual")}</Button>
+        <Button variant="ghost" block onClick={onBack} disabled={completing}>{t("common.back")}</Button>
       </div>
     </section>
   );

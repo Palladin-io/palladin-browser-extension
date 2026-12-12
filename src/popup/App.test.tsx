@@ -215,6 +215,29 @@ describe("popup state machine", () => {
     expect(screen.getByLabelText("Master password")).toHaveValue("");
   });
 
+  it("does not offer leaving the transfer step while the paired sign-in completes", async () => {
+    let finishLogin!: () => void;
+    const login = vi.fn()
+      .mockResolvedValueOnce({ status: "secret-key-required" as const })
+      .mockImplementationOnce(() => new Promise(resolve => { finishLogin = () => resolve({ status: "unlocked" as const }); }));
+    const client = makeClient({
+      login,
+      startSecretKeyTransfer: vi.fn(async () => ({ qrPayload: "palladin-pair:v1:synthetic", sas: "123 456", expiresAt: Date.now() + 300_000 })),
+      pollSecretKeyTransfer: vi.fn(async () => "ready" as const),
+    });
+    render(<App client={client} />);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Email"), "user@palladin.io");
+    await user.type(screen.getByLabelText("Master password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(2), { timeout: 5_000 });
+
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Enter Secret Key from Emergency Kit" })).toBeDisabled();
+    finishLogin();
+  });
+
   it("shows an inline error and stays on Sign in for a wrong password", async () => {
     const client = makeClient({
       login: vi.fn(async () => {
