@@ -30,6 +30,7 @@ const encryptedVaultSummaryShape = {
   id: canonicalUuid,
   isDefault: z.boolean(),
   protocolVersion: z.literal(2),
+  metadataRevision: canonicalU64,
   memberSequence: canonicalU64,
   discoverySequence: canonicalU64,
   memberKeyGeneration: u32,
@@ -92,7 +93,6 @@ const vaultManifestSigningPublicKeySchema = z.object({
 export const encryptedVaultSummarySchema = z.object({
   ...encryptedVaultSummaryShape,
   organizationId: canonicalUuid,
-  metadataRevision: canonicalU64,
   vaultAgentMessageKeySuiteId: z.string().min(1),
   vaultAgentMessagePublicKey: vaultAgentMessagePublicKeySchema,
   vaultManifestSigningPublicKey: vaultManifestSigningPublicKeySchema,

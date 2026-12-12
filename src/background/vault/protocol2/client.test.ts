@@ -206,6 +206,19 @@ describe('Protocol2VaultClient transport boundary', () => {
     expect(String(doFetch.mock.calls[0]?.[0])).toBe(`${API}/api/vaults?limit=200&offset=0`)
   })
 
+  it('accepts the list summary with the server-owned metadata revision', async () => {
+    const {
+      organizationId: _organizationId,
+      vaultAgentMessageKeySuiteId: _suiteId,
+      vaultAgentMessagePublicKey: _messageKey,
+      vaultManifestSigningPublicKey: _signingKey,
+      ...summary
+    } = vaultDetail()
+    const client = new Protocol2VaultClient(async () => json({ vaults: [summary], total: 1 }), API)
+
+    await expect(client.listVaults(TOKEN)).resolves.toMatchObject([{ id: VAULT_ID, metadataRevision: '1' }])
+  })
+
   it('requests a token refresh only for HTTP 401', async () => {
     const client = new Protocol2VaultClient(async () => json({}, 401), API)
 
