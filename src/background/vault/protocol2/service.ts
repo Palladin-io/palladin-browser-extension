@@ -1,22 +1,22 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
+import { openVaultDiscoveryKey } from './vault-keys'
 import { mutateSignInMethod, isSignInMethodInputs, type SignInMethodInput } from '@shared/signin/binding'
 import {
   currentVaultPlaintext,
   openCurrentMemberSecret,
   openMemberIndex,
   openMemberSecret,
-  openVaultProjection,
-  openVaultDerivedEnvelope,
   presentationIconReference,
   projectAgentDiscovery,
   sealCanonicalEntry,
   sealCurrentCanonicalEntry,
-  wipe,
   type AgentFieldAccess,
   type MemberSecretV1,
   type ScriptInterpreter,
   type TotpParams,
 } from '@palladin/crypto'
 
+import { openMemberVaultProjection, type MemberKey } from '@shared/crypto/member-key'
 import { matchesTab, registrableDomain } from '@shared/security/domain'
 
 import type { VaultDataSource } from '../data-source'
@@ -67,7 +67,7 @@ export interface Protocol2SessionAccessor {
   getAccessToken(): Promise<string | null>
   refreshAccessToken(): Promise<string | null>
   getUserId(): Promise<string | null>
-  getPrivateKey(): Uint8Array | null
+  getMemberKey(): MemberKey | null
 }
 
 export type GeneratedPasswordSaveResult =
@@ -324,8 +324,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
 
   private async getMetadataNow(): Promise<EntryMetadata[]> {
     const userId = await this.deps.session.getUserId()
-    const privateKey = this.deps.session.getPrivateKey()
-    if (userId === null || privateKey === null) return []
+    const memberKey = this.deps.session.getMemberKey()
+    if (userId === null || memberKey === null) return []
 
     const metadata: EntryMetadata[] = []
     const activeStates = await this.deps.cache.listActiveStates(userId)
@@ -335,7 +335,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
     for (const initialActive of activeStates) {
       const vaultId = initialActive.vault.id
       if (this.pendingPurges.has(`${userId}:${vaultId}`)) continue
-      let vaultKey: Uint8Array | null = null
+      let vaultKey: SecretKeyHandle | null = null
       try {
         this.validateActiveState(initialActive, userId, this.now())
         this.currentVaults.set(vaultId, initialActive.vault)
@@ -344,7 +344,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
           const opened = await this.deps.keyEpochFloor.observe(userId, initialActive.vault, () => openProjectionVault({
             ...initialActive.vault,
             memberVaultKey: initialActive.memberVaultKey,
-          }, privateKey, userId))
+          }, memberKey, userId))
           vaultKey = opened.vaultKey
           vaultName = opened.metadata.name
         } catch {
@@ -399,7 +399,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
         if (error instanceof VaultDataError) throw error
         throw new VaultDataError('decrypt-failed', 'vault-index')
       } finally {
-        if (vaultKey !== null) wipe(vaultKey)
+        if (vaultKey !== null) vaultKey.free()
       }
     }
     return metadata
@@ -414,8 +414,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
   }
 
   private async revealEntryNow<T>(vaultId: string, entryId: string, open: (...args: Parameters<typeof openMemberSecret>) => Promise<T>): Promise<T> {
-    const privateKey = this.deps.session.getPrivateKey()
-    if (privateKey === null) throw new VaultDataError('locked', 'Session is locked')
+    const memberKey = this.deps.session.getMemberKey()
+    if (memberKey === null) throw new VaultDataError('locked', 'Session is locked')
     const userId = await this.deps.session.getUserId()
     if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
     if (this.pendingPurges.has(`${userId}:${vaultId}`)) {
@@ -429,14 +429,14 @@ export class Protocol2VaultDataService implements VaultDataSource {
     if (cached === null || cached.item.kind !== 'head' || cached.item.state !== 'active') {
       throw new VaultDataError('decrypt-failed', 'Current entry is unavailable')
     }
-    let vaultKey: Uint8Array | null = null
+    let vaultKey: SecretKeyHandle | null = null
     try {
       this.validateActiveState(cached.active, userId, this.now())
       validateCompleteItem(cached.item, cached.active)
       vaultKey = await this.deps.keyEpochFloor.observe(userId, cached.active.vault, () => openProjectionVaultKey({
         ...cached.active.vault,
         memberVaultKey: cached.active.memberVaultKey,
-      }, privateKey, userId))
+      }, memberKey, userId))
       return await open(cached.item.entryKey, cached.item.memberSecret, vaultKey, {
         organizationId: cached.active.accessContext.organizationId,
         vaultId,
@@ -448,7 +448,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       if (error instanceof VaultDataError) throw error
       throw new VaultDataError('decrypt-failed', 'Failed to decrypt entry')
     } finally {
-      if (vaultKey !== null) wipe(vaultKey)
+      if (vaultKey !== null) vaultKey.free()
     }
   }
 
@@ -508,26 +508,26 @@ export class Protocol2VaultDataService implements VaultDataSource {
     let dispatched = false
     try {
       await this.enqueueSync(async () => {
-        const privateKey = this.deps.session.getPrivateKey()
-        if (privateKey === null) throw new VaultDataError('locked', 'Session is locked')
+        const memberKey = this.deps.session.getMemberKey()
+        if (memberKey === null) throw new VaultDataError('locked', 'Session is locked')
         const userId = await this.deps.session.getUserId()
         if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
         const [vault, detail] = await Promise.all([
           this.withAuth((token) => this.deps.client.getVault(token, vaultId)),
           this.withAuth((token) => this.deps.client.getEntry(token, vaultId, entryId)),
         ])
-        let vaultKey: Uint8Array | null = null
-        let discoveryKey: Uint8Array | null = null
+        let vaultKey: SecretKeyHandle | null = null
+        let discoveryKey: SecretKeyHandle | null = null
         try {
           vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
-            () => openProjectionVaultKey(vault, privateKey, userId))
+            () => openProjectionVaultKey(vault, memberKey, userId))
           const secret = await openCurrentMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
             organizationId: vault.organizationId,
             vaultId,
             entryId,
             revision: detail.currentRevision,
           })
-          discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+          discoveryKey = openVaultDiscoveryKey(vault, vaultKey)
           this.deps.keyEpochFloor.assertCurrent(userId, vault)
           const material = await sealCurrentCanonicalEntry({
             organizationId: vault.organizationId,
@@ -544,7 +544,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
           }, secret, vaultKey, discoveryKey, 5)
           await this.withAuth(async (token) => {
             const currentUserId = await this.deps.session.getUserId()
-            if (this.deps.session.getPrivateKey() !== privateKey || currentUserId !== userId) {
+            if (this.deps.session.getMemberKey() !== memberKey || currentUserId !== userId) {
               throw new VaultDataError('locked', 'Session changed during deletion')
             }
             this.deps.keyEpochFloor.assertCurrent(userId, vault)
@@ -561,8 +561,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
             })
           })
         } finally {
-          if (discoveryKey !== null) wipe(discoveryKey)
-          if (vaultKey !== null) wipe(vaultKey)
+          if (discoveryKey !== null) discoveryKey.free()
+          if (vaultKey !== null) vaultKey.free()
           if (dispatched) await this.purgeVault(userId, vaultId).catch(() => undefined)
         }
       })
@@ -612,15 +612,15 @@ export class Protocol2VaultDataService implements VaultDataSource {
   /** Extension-owned confirmation options. Names are decrypted only in worker memory. */
   async sharedCopyVaults(): Promise<readonly { id: string; name: string; isDefault: boolean }[]> {
     if (this.currentVaults.size === 0) await this.refresh()
-    const privateKey = this.deps.session.getPrivateKey()
+    const memberKey = this.deps.session.getMemberKey()
     const userId = await this.deps.session.getUserId()
-    if (!privateKey || !userId) throw new VaultDataError('locked', 'Session is locked')
+    if (!memberKey || !userId) throw new VaultDataError('locked', 'Session is locked')
     const options: { id: string; name: string; isDefault: boolean }[] = []
     for (const vault of this.currentVaults.values()) {
       const opened = await this.deps.keyEpochFloor.observe(userId, vault,
-        () => openProjectionVault({ ...vault, memberVaultKey: vault.memberVaultKey }, privateKey, userId))
+        () => openProjectionVault({ ...vault, memberVaultKey: vault.memberVaultKey }, memberKey, userId))
       try { options.push({ id: vault.id, name: opened.metadata.name, isDefault: vault.isDefault }) }
-      finally { wipe(opened.vaultKey) }
+      finally { opened.vaultKey.free() }
     }
     return options
   }
@@ -651,8 +651,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
     isCurrent?: () => boolean,
     catalogAssetId?: string,
   ): Promise<{ status: 'created'; entryId: string; vaultId: string } | Extract<GeneratedPasswordSaveResult, { status: 'blocked' }>> {
-    const privateKey = this.deps.session.getPrivateKey()
-    if (privateKey === null) throw new VaultDataError('locked', 'Session is locked')
+    const memberKey = this.deps.session.getMemberKey()
+    if (memberKey === null) throw new VaultDataError('locked', 'Session is locked')
     const userId = await this.deps.session.getUserId()
     if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
     const vault = selectedVaultId ? this.currentVaults.get(selectedVaultId)
@@ -668,17 +668,17 @@ export class Protocol2VaultDataService implements VaultDataSource {
       const icon = await this.withAuth(token => this.deps.client.resolveWebsiteIcon(token, hostname))
       entry = { ...entry, secret: { ...entry.secret, icon: icon ?? null } }
     }
-    if (this.deps.session.getPrivateKey() !== privateKey || await this.deps.session.getUserId() !== userId) {
+    if (this.deps.session.getMemberKey() !== memberKey || await this.deps.session.getUserId() !== userId) {
       throw new VaultDataError('locked', 'Session changed while preparing Entry')
     }
     const entryId = await this.withAuth((token) =>
       this.deps.client.issueEntryCreationChallenge(token, vault.id))
-    let vaultKey: Uint8Array | null = null
-    let discoveryKey: Uint8Array | null = null
+    let vaultKey: SecretKeyHandle | null = null
+    let discoveryKey: SecretKeyHandle | null = null
     try {
       vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
-        () => openProjectionVaultKey(vault, privateKey, userId))
-      discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+        () => openProjectionVaultKey(vault, memberKey, userId))
+      discoveryKey = openVaultDiscoveryKey(vault, vaultKey)
       const coordinates = {
         organizationId: vault.memberVaultKey.wrappedVaultKey.descriptor.scope.organizationId,
         vaultId: vault.id,
@@ -696,7 +696,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
         await this.withAuth(async (token) => {
           await assertCurrent?.()
           const currentUserId = await this.deps.session.getUserId()
-          if (this.deps.session.getPrivateKey() !== privateKey || currentUserId !== userId || isCurrent?.() === false) throw new VaultDataError('locked', 'Session changed while preparing Entry')
+          if (this.deps.session.getMemberKey() !== memberKey || currentUserId !== userId || isCurrent?.() === false) throw new VaultDataError('locked', 'Session changed while preparing Entry')
           this.deps.keyEpochFloor.assertCurrent(userId, vault)
           return this.deps.client.createEntry(token, {
             vaultId: vault.id,
@@ -714,8 +714,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
       await this.refreshAfterCommittedMutation()
       return { status: 'created', entryId, vaultId: vault.id }
     } finally {
-      if (discoveryKey !== null) wipe(discoveryKey)
-      if (vaultKey !== null) wipe(vaultKey)
+      if (discoveryKey !== null) discoveryKey.free()
+      if (vaultKey !== null) vaultKey.free()
     }
   }
 
@@ -724,20 +724,20 @@ export class Protocol2VaultDataService implements VaultDataSource {
     password: string,
     captureUrl: string,
   ): Promise<GeneratedPasswordSaveResult> {
-    const privateKey = this.deps.session.getPrivateKey()
-    if (privateKey === null) throw new VaultDataError('locked', 'Session is locked')
+    const memberKey = this.deps.session.getMemberKey()
+    if (memberKey === null) throw new VaultDataError('locked', 'Session is locked')
     const userId = await this.deps.session.getUserId()
     if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
     const [vault, detail] = await Promise.all([
       this.requireVault(metadata.vaultId),
       this.withAuth((token) => this.deps.client.getEntry(token, metadata.vaultId, metadata.id)),
     ])
-    let vaultKey: Uint8Array | null = null
-    let discoveryKey: Uint8Array | null = null
+    let vaultKey: SecretKeyHandle | null = null
+    let discoveryKey: SecretKeyHandle | null = null
     try {
       vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
-        () => openProjectionVaultKey(vault, privateKey, userId))
-      discoveryKey = await openVaultDerivedEnvelope(vault.discoveryKey, vaultKey)
+        () => openProjectionVaultKey(vault, memberKey, userId))
+      discoveryKey = openVaultDiscoveryKey(vault, vaultKey)
       const previous = await openMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
         organizationId: detail.organizationId,
         vaultId: metadata.vaultId,
@@ -797,8 +797,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
       await this.refreshAfterCommittedMutation()
       return { status: 'updated' }
     } finally {
-      if (discoveryKey !== null) wipe(discoveryKey)
-      if (vaultKey !== null) wipe(vaultKey)
+      if (discoveryKey !== null) discoveryKey.free()
+      if (vaultKey !== null) vaultKey.free()
     }
   }
 
@@ -1470,18 +1470,18 @@ function accessLeaseBounds(access: OfflineAccessContext): {
 
 async function openProjectionVaultKey(
   vault: EncryptedVaultSummary,
-  privateKey: Uint8Array,
+  memberKey: MemberKey,
   memberId: string,
-): Promise<Uint8Array> {
-  return (await openProjectionVault(vault, privateKey, memberId)).vaultKey
+): Promise<SecretKeyHandle> {
+  return (await openProjectionVault(vault, memberKey, memberId)).vaultKey
 }
 
 async function openProjectionVault(
   vault: EncryptedVaultSummary,
-  privateKey: Uint8Array,
+  memberKey: MemberKey,
   memberId: string,
 ) {
-  return openVaultProjection({
+  return openMemberVaultProjection({
     id: vault.id,
     organizationId: vault.organizationId,
     metadataRevision: vault.metadataRevision,
@@ -1489,7 +1489,7 @@ async function openProjectionVault(
     currentKeyEpoch: vault.currentKeyEpoch,
     memberVaultMetadata: vault.memberVaultMetadata,
     memberVaultKey: vault.memberVaultKey,
-  }, privateKey, memberId)
+  }, memberKey, memberId)
 }
 
 function credentialSecret(site: string, origin: string, host: string, password: string): MemberSecretV1 {

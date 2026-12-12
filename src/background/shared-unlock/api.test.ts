@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { hashSharedUnlockKeyContext, hashSharedUnlockTranscript } from "@palladin/crypto";
-import fixtures from "./fixtures/session-api-v1.json";
+import fixtures from "./fixtures/session-api-v2.json";
 import { SharedUnlockApi } from "./api";
 import type { SharedUnlockOperation, SharedUnlockOperationInput } from "./api-types";
 import type { SessionTokens } from "../session/types";
@@ -22,7 +22,7 @@ const input: SharedUnlockOperationInput = {
   idleDeadlineMs: context.idleDeadlineMs, absoluteDeadlineMs: context.absoluteDeadlineMs, offlineDeadlineMs: context.offlineDeadlineMs,
   apiOrigin: context.apiOrigin, webOrigin: context.webOrigin, extensionId: context.extensionId,
   documentBinding: context.documentBinding, webGeneration: context.webGeneration, extensionGeneration: context.extensionGeneration,
-  sourcePublicKey: operation.sourcePublicKey, recipientPublicKey: operation.recipientPublicKey,
+  recipientPublicKey: operation.recipientPublicKey, kemCiphertext: operation.kemCiphertext,
   recipientProofPublicKey: operation.recipientProofPublicKey,
 };
 
@@ -68,8 +68,8 @@ for (const vector of fixtures.responses) {
       case "operation": {
         const result = await client.consume(apiUrl, context.operationId, "synthetic-consume-proof");
         expect(await hashSharedUnlockKeyContext(result.keyContext)).toBe(result.context.keyContextDigest);
-        expect(await hashSharedUnlockTranscript(result.context, result.sourcePublicKey, result.recipientPublicKey)).toBe(result.transcriptHash);
-        expect({ context: result.context, sourcePublicKey: result.sourcePublicKey, recipientPublicKey: result.recipientPublicKey,
+        expect(await hashSharedUnlockTranscript(result.context, result.recipientPublicKey, result.kemCiphertext)).toBe(result.transcriptHash);
+        expect({ context: result.context, recipientPublicKey: result.recipientPublicKey, kemCiphertext: result.kemCiphertext,
           recipientProofPublicKey: result.recipientProofPublicKey, challenge: result.challenge,
           transcriptHash: result.transcriptHash, keyContext: result.keyContext }).toEqual(vector.body);
         break;

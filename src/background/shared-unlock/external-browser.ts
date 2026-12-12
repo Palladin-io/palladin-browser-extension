@@ -1,3 +1,4 @@
+import { deferUntilCryptoCore } from '../../shared/crypto/core';
 import type { SharedUnlockEnvironment } from "../../shared/config/shared-unlock-environments";
 import type { SharedUnlockOperationFrame } from "../../shared/messaging/shared-unlock-operation";
 import { randomBytes, toBase64Url } from "@palladin/crypto";
@@ -57,7 +58,7 @@ export function startExternalSharedUnlockBrowser<Route extends DocumentRoute>(op
       connections.delete(disconnect);
       unverified.delete(disconnect);
       documents.delete(disconnect);
-      port.onMessage.removeListener(message);
+      port.onMessage.removeListener(received);
       port.onDisconnect.removeListener(disconnect);
       if (route && active.get(route.tabId) === route) active.delete(route.tabId);
       if (route) route.close();
@@ -117,7 +118,8 @@ export function startExternalSharedUnlockBrowser<Route extends DocumentRoute>(op
       })().catch(disconnect);
     };
     documents.set(disconnect, { tabId: tabId!, documentId: port.sender?.documentId });
-    port.onMessage.addListener(message);
+    const received = deferUntilCryptoCore(message);
+    port.onMessage.addListener(received);
     port.onDisconnect.addListener(disconnect);
     if (initialized) { connections.add(disconnect); return; }
     unverified.add(disconnect);

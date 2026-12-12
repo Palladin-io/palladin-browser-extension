@@ -84,3 +84,10 @@ it('bounds preview options and accepts only ID-bound use without a supplied pass
   expect(isGeneratorPreviewCommand({ ...base, type: 'use', previewId: ID, operationId: ID })).toBe(true);
   expect(isGeneratorPreviewCommand({ ...base, type: 'use', previewId: ID, operationId: ID, value: 'site-substitution' })).toBe(false);
 });
+
+it('keeps the content-side generator bounds equal to the crypto package', async () => {
+  const { GENERATOR_BOUNDS } = await import('./capture');
+  const core = await import('@palladin/crypto');
+  expect(GENERATOR_BOUNDS).toEqual({ passwordMinLength: core.PASSWORD_MIN_LENGTH, passwordMaxLength: core.PASSWORD_MAX_LENGTH,
+    passphraseMinWords: core.PASSPHRASE_MIN_WORDS, passphraseMaxWords: core.PASSPHRASE_MAX_WORDS });
+});

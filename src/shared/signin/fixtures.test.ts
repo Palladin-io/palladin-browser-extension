@@ -1,4 +1,4 @@
-import { createCapturedCredentialSecret, currentVaultPlaintext, signInMethodsDiscoverySchema } from '@palladin/crypto';
+import { createCapturedCredentialSecret, currentVaultPlaintext, parseSignInMethodsDiscovery } from '@palladin/crypto';
 import { describe, expect, it } from 'vitest';
 import fixtures from './fixtures/v2.json';
 import { readSignInMethods } from './binding';
@@ -16,6 +16,6 @@ describe('versioned federated sign-in fixtures', () => {
   expect(value).not.toContain('Private label');
  });
  it.each(fixtures.negative.map(value => [value]))('rejects unsupported versions and invalid disclosure shapes', value => {
-  expect(signInMethodsDiscoverySchema.safeParse(value).success).toBe(false);
+  expect(parseSignInMethodsDiscovery(value)).toBeNull();
  });
 });

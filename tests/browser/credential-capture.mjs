@@ -526,13 +526,10 @@ try {
     }
     return [await chrome.storage.local.get(null), await chrome.storage.session.get(null), databases]
   }))
-  const keyRepresentations = api.vaults.flatMap((vault) => [
-    Buffer.from(vault.vaultKey).toString('base64url'), Buffer.from(vault.vaultKey).toString('base64'),
-    JSON.stringify(vault.vaultKey), JSON.stringify([...vault.vaultKey]),
-  ])
-  assert([...capturedPasswords, api.password, ...keyRepresentations]
-    .every((secret) => !persisted.includes(secret)), 'No plaintext credentials or Vault keys in extension persistent storage')
-  console.log('PASS: inspected chrome storage and IndexedDB contain no synthetic plaintext passwords or Vault keys')
+  // Vault keys are core handles on both sides, so their bytes never exist in JavaScript to be stored.
+  assert([...capturedPasswords, api.password]
+    .every((secret) => !persisted.includes(secret)), 'No plaintext credentials in extension persistent storage')
+  console.log('PASS: inspected chrome storage and IndexedDB contain no synthetic plaintext passwords')
   assert.deepEqual(api.errors, [])
   console.log(`PASS: ${api.writes.length} encrypted writes; browser artifacts: ${artifactDir}`)
 } catch (error) {

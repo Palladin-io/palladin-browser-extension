@@ -431,8 +431,8 @@ try {
     }
     return [await chrome.storage.local.get(null), await chrome.storage.session.get(null), await chrome.storage.sync.get(null), stores]
   }))
-  const vaultKeys = api.vaults.flatMap(vault => [Buffer.from(vault.vaultKey).toString('base64'), Buffer.from(vault.vaultKey).toString('base64url'), JSON.stringify([...vault.vaultKey])])
-  assert([...testedSecrets, ...allKeys, ...vaultKeys].every(value => !persisted.includes(value)), 'Synthetic secrets absent from persisted extension stores')
+  // Vault keys are core handles on both sides, so their bytes never exist in JavaScript to be stored.
+  assert([...testedSecrets, ...allKeys].every(value => !persisted.includes(value)), 'Synthetic secrets absent from persisted extension stores')
   assert.deepEqual(api.errors, [])
   console.log(`PASS: persistence contains no tested synthetic secret material; ${api.writes.length} encrypted writes`)
 } finally {

@@ -3,7 +3,7 @@ import { IDENTITY_KDF_PROFILE_ID, toBase64Url } from "@palladin/crypto";
 import { SharedUnlockApi } from "./api";
 import { SharedUnlockSourceAuthority } from "./source-authority";
 import type { ManualUnlockContext } from "../session/manual-unlock";
-import fixtures from "./fixtures/session-api-v1.json";
+import fixtures from "./fixtures/session-api-v2.json";
 
 const authorization = fixtures.operations[0].sourceAuthorization;
 const apiUrl = "https://api.example.test";

@@ -1,3 +1,4 @@
+import { KEY_WRAPPER_SUITE } from '@palladin/crypto'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
@@ -21,14 +22,14 @@ function json(body: unknown, status = 200, headers?: HeadersInit): Response {
   })
 }
 
-function scope(memberId: string | null = null) {
+function scope() {
   return {
     organizationId: ORGANIZATION_ID,
     vaultId: VAULT_ID,
     entryId: null,
     grantOrRequestId: null,
     agentId: null,
-    memberId,
+    memberId: null,
   }
 }
 
@@ -73,16 +74,15 @@ function vaultDetail(metadataRevision: unknown = '1') {
       wrappedVaultKey: {
         descriptor: {
           protocolVersion: 2,
-          wrapperSuiteId: 'palladin-x25519-sealed-box-v1',
+          wrapperSuiteId: KEY_WRAPPER_SUITE.active,
           purpose: 'memberVaultKey',
-          scope: scope(MEMBER_ID),
+          scope: { organizationId: ORGANIZATION_ID, vaultId: VAULT_ID, memberId: MEMBER_ID },
           resourceRevision: '1',
           wrappedKeyVersion: 1,
           memberKeyGeneration: 1,
-          recipientKeyKind: 'memberX25519',
+          recipientKeyKind: 'memberEncryption',
           recipientKeyVersion: 1,
           recipientFingerprint: 'recipient-fingerprint',
-          parentDescriptorHash: null,
         },
         encodedSealedKeyPackage: 'sealed-key-package',
       },
@@ -92,10 +92,11 @@ function vaultDetail(metadataRevision: unknown = '1') {
       vaultEnvelope('vaultAgentMessagePrivateKey', 1, { wrappingVaultKeyVersion: 1 }),
       vaultEnvelope('vaultManifestSigningPrivateKey', 1, { wrappingVaultKeyVersion: 1 }),
     ],
+    vaultAgentMessageKeySuiteId: KEY_WRAPPER_SUITE.active,
     vaultAgentMessagePublicKey: {
       protocolVersion: 2,
-      schemeId: 'palladin-x25519-v1',
-      keyKind: 'agentMessageX25519',
+      schemeId: KEY_WRAPPER_SUITE.active,
+      keyKind: 'agentMessage',
       keyVersion: 1,
       encodedPublicKey: 'agent-message-public-key',
       fingerprint: 'agent-message-fingerprint',
@@ -103,7 +104,7 @@ function vaultDetail(metadataRevision: unknown = '1') {
     vaultManifestSigningPublicKey: {
       protocolVersion: 2,
       schemeId: 'palladin-ed25519-v1',
-      keyKind: 'manifestSigningEd25519',
+      keyKind: 'manifestSigning',
       keyVersion: 1,
       encodedPublicKey: 'manifest-signing-public-key',
       fingerprint: 'manifest-signing-fingerprint',
@@ -279,6 +280,31 @@ describe('Protocol2VaultClient transport boundary', () => {
       organizationId: ORGANIZATION_ID,
       metadataRevision: '1',
     })
+  })
+
+  it('rejects an algorithm-named Vault message key kind', async () => {
+    const body = vaultDetail()
+    body.vaultAgentMessagePublicKey = { ...body.vaultAgentMessagePublicKey, keyKind: 'agentMessageX25519' }
+    const client = new Protocol2VaultClient(async () => json(body), API)
+
+    await expect(client.getVault(TOKEN, VAULT_ID)).rejects.toMatchObject({ code: 'network' })
+  })
+
+  it('accepts a Vault signed with the hybrid suite the core creates and rejects an unregistered suite', async () => {
+    const hybrid = vaultDetail()
+    hybrid.vaultManifestSigningPublicKey = { ...hybrid.vaultManifestSigningPublicKey, schemeId: 'palladin-ed25519-mldsa65-v1' }
+    await expect(new Protocol2VaultClient(async () => json(hybrid), API).getVault(TOKEN, VAULT_ID)).resolves.toBeDefined()
+    const unknown = vaultDetail()
+    unknown.vaultManifestSigningPublicKey = { ...unknown.vaultManifestSigningPublicKey, schemeId: 'palladin-unknown-v9' }
+    await expect(new Protocol2VaultClient(async () => json(unknown), API).getVault(TOKEN, VAULT_ID)).rejects.toMatchObject({ code: 'network' })
+  })
+
+  it('rejects the retired algorithm-named manifest signing key kind', async () => {
+    const body = vaultDetail()
+    body.vaultManifestSigningPublicKey = { ...body.vaultManifestSigningPublicKey, keyKind: 'manifestSigningEd25519' }
+    const client = new Protocol2VaultClient(async () => json(body), API)
+
+    await expect(client.getVault(TOKEN, VAULT_ID)).rejects.toMatchObject({ code: 'network' })
   })
 
   it.each([

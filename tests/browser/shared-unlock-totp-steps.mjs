@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import './crypto-core.mjs'
 import { generateTotp } from '@palladin/crypto'
 
 // Real account enrollment and login through Web UI. The test authenticator's

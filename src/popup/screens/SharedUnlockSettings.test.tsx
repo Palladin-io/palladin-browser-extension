@@ -7,7 +7,7 @@ import { SharedUnlockSettings as WorkerSettings } from '../../background/shared-
 import { SharedUnlockPreferenceGate } from '../../background/shared-unlock/preference-gate'
 import { SharedUnlockApiError } from '../../background/shared-unlock/api'
 import { I18nProvider } from '../i18n'
-import fixtures from '../../background/shared-unlock/fixtures/session-api-v1.json'
+import fixtures from '../../background/shared-unlock/fixtures/session-api-v2.json'
 
 const root = fixtures.operations[0].sourceAuthorization
 const tokens = { apiUrl: 'https://api.test', userId: root.accountId, accessToken: 'synthetic-access', refreshToken: 'synthetic-refresh' }

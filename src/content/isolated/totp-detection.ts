@@ -1,6 +1,5 @@
 import jsQR from 'jsqr';
-import { parseCapturedTotp } from '@shared/totp-capture';
-export { parseCapturedTotp } from '@shared/totp-capture';
+import { isCapturedTotpUriCandidate } from '@shared/totp-uri';
 
 function visible(element: Element): boolean {
   for (let node: Element | null = element; node; node = node.parentElement) {
@@ -17,7 +16,7 @@ export function detectTotpUris(doc: Document): string[] {
   for (const link of Array.from(doc.querySelectorAll('a[href],output')).slice(0, 1000)) {
     if (link.closest('pre,code,[contenteditable]')) continue;
     const value = link.tagName === 'A' ? link.getAttribute('href') : link.textContent?.trim();
-    if (value && visible(link) && parseCapturedTotp(value)) values.add(value);
+    if (value && visible(link) && isCapturedTotpUriCandidate(value)) values.add(value);
     if (values.size >= 8) break;
   }
   return [...values];
@@ -38,7 +37,7 @@ export function scanTotpQr(doc: Document, decode: (pixels: Uint8ClampedArray, wi
       const context = canvas.getContext('2d', { willReadFrequently: true }); if (!context) continue;
       context.drawImage(source, 0, 0, canvas.width, canvas.height);
       const value = decode(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
-      if (value && parseCapturedTotp(value)) found.add(value);
+      if (value && isCapturedTotpUriCandidate(value)) found.add(value);
       if (found.size >= 8) break;
     } catch { /* Tainted or inaccessible pixels cannot be read locally. */ }
   }

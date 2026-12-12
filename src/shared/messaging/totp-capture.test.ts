@@ -7,11 +7,13 @@ it('separates content observations from native save commands and bounds payloads
   expect(isTotpPopupCommand({ channel, type: 'save', id: 'a', targetId: 'b', replace: false })).toBe(true);
   expect(isTotpPopupCommand({ channel, type: 'observe', uri: 'x' })).toBe(false);
 });
-it('accepts only a bounded worker verification request', async () => {
-  const { isTotpVerificationRequest } = await import('./totp-capture');
-  const expected = { secret: 'JBSWY3DPEHPK3PXP', algorithm: 'SHA1', digits: 6, period: 30, issuer: null, account: null };
-  expect(isTotpVerificationRequest({ channel, type: 'verify-page', expected })).toBe(true);
-  expect(isTotpVerificationRequest({ channel, type: 'verify-page', expected: { ...expected, secret: 'a'.repeat(1000) } })).toBe(false);
+it('sends no TOTP values to the page in a worker verification request', async () => {
+  const { isTotpVerificationRequest, isTotpVerificationResponse } = await import('./totp-capture');
+  expect(isTotpVerificationRequest({ channel, type: 'verify-page' })).toBe(true);
+  expect(isTotpVerificationRequest({ channel, type: 'verify-page', expected: { secret: 'JBSWY3DPEHPK3PXP' } })).toBe(false);
+  expect(isTotpVerificationResponse(null)).toBe(true);
+  expect(isTotpVerificationResponse('otpauth://totp/x?secret=AAAA')).toBe(true);
+  expect(isTotpVerificationResponse('x'.repeat(2049))).toBe(false);
 });
 
 it('requires a bounded Entry reference for native manual scans', () => {

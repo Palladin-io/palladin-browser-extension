@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import './crypto-core.mjs'
 import * as crypto from '@palladin/crypto'
+// The agent side runs in Rust in production; the test-only core simulates it.
+import * as agentCrypto from '@palladin/crypto-testing'
 
 export async function createCaptureGrantFixture(organizationId, vaultId) {
-  const sodium = await crypto.loadSodium()
-  const agent = sodium.crypto_box_keypair()
+  const agent = agentCrypto.generateAgentKeyPair()
   const agentId = randomUUID()
   const publicKey = crypto.toBase64(agent.publicKey)
-  const fingerprint = await crypto.computeVaultKeyFingerprint(agent.publicKey, crypto.VAULT_KEY_KIND.agentX25519)
-  const common = { vaultId, agentId, agentAccessEpoch: 1, agentPublicKey: publicKey,
+  const common = { vaultId, agentId, agentAccessEpoch: 1, agentPublicKey: publicKey, agentKeySuiteId: agent.keySuiteId,
     recipientAgentKeyVersion: 1, methods: 'get, exec, inject', entryId: null,
     entryScopes: [], scriptScopes: [], scriptPackageRevision: null, expiresAt: null, queryLimit: null, queryCount: 0 }
   const grants = [{ ...common, id: randomUUID(), type: 'full' }]
@@ -31,59 +32,50 @@ export async function createCaptureGrantFixture(organizationId, vaultId) {
       return grant
     },
     async verifyScript(sealed, grant, vault, entryId, expectedPassword) {
-      const signingKey = crypto.fromBase64Url(vault.vaultManifestSigningPublicKey.encodedPublicKey)
       let opened
       try {
-        opened = await crypto.openScriptExecutionPackage(sealed, agent.privateKey, {
+        opened = agentCrypto.openScriptExecutionPackageAsAgent(sealed, agent, {
           organizationId, vaultId, grantId: grant.id, agentId, agentAccessEpoch: 1,
           scriptEntryId: grant.scriptScopes[0].entryId, scriptRevision: '1', packageRevision: '2',
           recipientAgentKeyVersion: 1, vaultSigningKeyVersion: 1,
           vaultSigningKeyFingerprint: vault.vaultManifestSigningPublicKey.fingerprint,
-          vaultSigningPublicKey: signingKey,
+          vaultSigningPublication: crypto.vaultSigningPublication(vault.vaultManifestSigningPublicKey),
         })
         assert.equal(opened.entries.length, 1)
         assert.equal(opened.entries[0].entryId, entryId)
         assert.equal(opened.entries[0].entryRevision, '2')
-        assert.deepEqual(crypto.parseGrantPayload(opened.entries[0].encodedGrantPayload).fields, [
+        // A Discovery field in a Script reference is delivered at runtime (script-execution v1).
+        assert.deepEqual(crypto.parseScriptReferencePayload(opened.entries[0].encodedGrantPayload).fields, [
           { id: 'credential.password', kind: 'concealed', mode: 'value', value: expectedPassword },
-          { id: 'credential.username', kind: 'text', mode: 'value', value: 'grant-user' },
+          { id: 'credential.username', kind: 'text', mode: 'runtime', value: 'grant-user' },
         ])
         assert.deepEqual(opened.manifest.references.map((ref) => ref.fieldId).sort(), ['credential.password', 'credential.username'])
       } finally {
-        crypto.wipe(signingKey)
-        for (const entry of opened?.entries ?? []) crypto.wipe(entry.encodedGrantPayload)
+        for (const entry of opened?.entries ?? []) entry.encodedGrantPayload.fill(0)
       }
     },
     async verifyGranular(envelope, grant, entryRevision, expectedPassword) {
       assert.deepEqual(envelope.fieldIds, ['credential.password'])
-      const commitment = await crypto.computeFieldSetCommitment(['credential.password'])
-      const expected = { protocolVersion: 2, cryptoSuiteId: crypto.VAULT_XCHACHA20_POLY1305_V1,
-        purpose: crypto.ENVELOPE_PURPOSE.grant, organizationId, vaultId, entryId: grant.entryId,
-        grantOrRequestId: grant.id, agentId, resourceRevision: 2n, keyVersion: 2, memberKeyGeneration: 1 }
-      const aad = crypto.encodeDeliveryBoundGrantAad(expected, { entryRevision: BigInt(entryRevision),
-        wrapperSuiteId: crypto.X25519_SEALED_BOX_V1, recipientKeyVersion: 1,
-        recipientKeyFingerprint: fingerprint, methods: 4, deliveryPolicy: 0,
-        fieldSetCommitment: commitment, remainingUses: 8 })
-      const parentHash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', aad))
-      let dek, key, plaintext
+      const plaintext = agentCrypto.openGrantEnvelopeAsAgent(envelope, { ...agent, keyVersion: 1 }, {
+        organizationId, vaultId, entryId: grant.entryId, grantId: grant.id, agentId, resourceRevision: '2', keyVersion: 2,
+        memberKeyGeneration: 1, entryRevision: String(entryRevision), methods: 4, deliveryPolicy: 0,
+        fieldIds: ['credential.password'], remainingUses: 8 })
       try {
-        dek = await crypto.openKeyFromX25519Recipient(crypto.fromBase64Url(envelope.wrappedGrantDek.encodedSealedKeyPackage),
-          agent.publicKey, agent.privateKey, { protocolVersion: 2, wrapperSuiteId: crypto.X25519_SEALED_BOX_V1,
-            purpose: crypto.WRAPPER_PURPOSE.grantDek, organizationId, vaultId, entryId: grant.entryId,
-            grantOrRequestId: grant.id, agentId, resourceRevision: 2n, wrappedKeyVersion: 2, memberKeyGeneration: 1,
-            recipientKeyKind: crypto.VAULT_KEY_KIND.agentX25519, recipientKeyVersion: 1,
-            recipientFingerprint: fingerprint, parentDescriptorHash: parentHash })
-        const { resourceRevision, ...kdf } = expected
-        void resourceRevision
-        key = await crypto.deriveVaultSubkey(dek, kdf)
-        const suite = crypto.requireCryptoSuite(crypto.VAULT_XCHACHA20_POLY1305_V1)
-        plaintext = await suite.open({ key, aad, payload: suite.validateEncodedPayload(crypto.fromBase64Url(envelope.encodedSuitePayload)) })
         assert.deepEqual(crypto.parseGrantPayload(plaintext), { schema: 'palladin.grant-payload.v1', entryType: 'credential',
           fields: [{ id: 'credential.password', kind: 'concealed', mode: 'value', value: expectedPassword }] })
       } finally {
-        for (const bytes of [dek, key, plaintext, commitment, parentHash]) if (bytes) crypto.wipe(bytes)
+        plaintext.fill(0)
       }
     },
-    close() { crypto.wipe(agent.privateKey); crypto.wipe(fingerprint) },
+    /** The agent reads AgentDiscovery with the Vault Discovery key wrapped to its own key, as in production. */
+    async readDiscovery(envelope, discoveryKey, vdkVersion) {
+      const wrappedVdk = await crypto.wrapKeyForRecipient(discoveryKey,
+        { keySuiteId: agent.keySuiteId, keyKind: crypto.RECIPIENT_KEY_KIND.agentEncryption, keyVersion: 1, publicKey: agent.publicKey },
+        { purpose: crypto.KEY_WRAPPER_PURPOSE.agentVaultDiscoveryKey, scope: { organizationId, vaultId, agentId },
+          resourceRevision: String(vdkVersion), wrappedKeyVersion: vdkVersion })
+      return agentCrypto.openAgentDiscoveryAsAgent(envelope, { wrappedVdk, agent: { ...agent, keyVersion: 1 },
+        expected: { organizationId, vaultId, agentId, vdkVersion } })
+    },
+    close() { agent.privateKey.fill(0) },
   }
 }

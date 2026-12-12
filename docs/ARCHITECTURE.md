@@ -121,7 +121,7 @@ idle/absolute limits. Invalidated extension contexts do not reconnect.
   encrypted host↔extension session and mutually authenticated local CLI↔host
   channel. It announces the public key in a strict, value-free `session.offer`;
   the extension keeps it only for that Native Messaging port and verifies the
-  signed ephemeral transcript. This session-local check is not the authority
+  hybrid Ed25519 + ML-DSA-65 signature over the X-Wing session transcript. This session-local check is not the authority
   that lets the Runtime release a credential—the browser/platform identity
   boundary is.
 - A disconnected authenticated host is replaced immediately, including its idle
@@ -160,14 +160,23 @@ idle/absolute limits. Invalidated extension contexts do not reconnect.
    failure or HTTP 429 restores the prior sealed active envelope and keeps the
    unlocked session retryable; an explicit refresh rejection still clears the
    session fail-closed.
-   Password authentication uses the shared `identity-argon2id-password-v1`
-   profile and strict bootstrap/account-state binding. Unknown emails receive a
-   same-shaped deterministic pseudo AccountId and salt, so the worker runs the
-   identical KDF and backend login path without a local sentinel. A pending TOTP
+   Password authentication runs only the Secret Key profile
+   `identity-argon2id-account-secret-v2`, with strict bootstrap/account-state
+   binding; the member key is X-Wing (`palladin-xwing-v1`). A password-only
+   `identity-argon2id-password-v1` account fails closed as `upgrade-required`
+   before any derivation or request: such accounts are re-created and their data
+   imported from a `palladin-json` export, never migrated in place. Unknown
+   emails receive a same-shaped deterministic pseudo AccountId and salt under
+   the current profile. A browser without the account's Secret Key derives and sends nothing:
+   the popup offers the `recipient-shows-qr` device pairing (one-time X-Wing key
+   in worker memory, SAS, five-minute session, ciphertext-only relay) or PSK2
+   entry from the Emergency Kit. The received Secret Key stays in worker memory
+   until the private-key unwrap proves it, then lives only in the device wrapper
+   (step 3). A pending TOTP
    challenge owns only its derived master key in worker memory, is bound to the exact API
    URL and lifecycle generation, and is wiped on cancel, logout, server change,
    failed completion, or a five-minute worker-owned expiry; the popup never
-   retains the master password.
+   retains the master password beyond the open sign-in form.
 2. Keep cryptographic keys only in service-worker JavaScript memory. A worker
    restart loses them and restores a compatible account only as locked; explicit
    lock and logout wipe them immediately. While the
@@ -182,7 +191,14 @@ idle/absolute limits. Invalidated extension contexts do not reconnect.
 3. Persist the sealed authentication envelope in `storage.local`, and canonical
    Vault ciphertext envelopes plus structural sync cursors in IndexedDB. Decrypt
    only at the latest point required for a user-approved operation. Obsolete
-   plaintext session records are deleted without migration.
+   plaintext session records are deleted without migration. The one explicit
+   exception is the Secret Key: AES-256-GCM ciphertext under a
+   non-extractable WebCrypto key in the extension-origin IndexedDB
+   (`identity-kdf/v3` browser device wrapper). It opens nothing without the
+   master password. Sign-out keeps it, so signing in again on this browser needs
+   only the password; only Settings > Account > "Remove account from this
+   browser" (`session/removeAccount`) deletes it and signs out. Shared unlock from the web panel
+   transports the master key and does not use it.
 4. Bind preparation to the active tab and browser-issued top-frame document ID,
    then validate the isolated page-load ID, exact HTTPS origin, registered
    domain, and authorization again immediately before filling.
@@ -251,11 +267,17 @@ The same typed Port receives only a coarse worker-owned liveness control. Pings
 exist exclusively while the worker reports `unlocked` and receive no response,
 so a visited page cannot infer unlock state from bridge traffic.
 
-Agent Inject uses `palladin.inject-provider.v1`. The Native Host first sends a
-value-free `session.offer`; the extension keeps that public key only in memory,
-then `session.open` / `session.ready` bind the browser extension origin, both
-nonces, both ephemeral keys, and the announced signing key. All prepare/inject
-traffic then travels only in sequence-checked AEAD `secure` frames. The Runtime
+Agent Inject uses the `palladin.inject-provider.v2` session. The Native Host
+first sends a value-free `session.offer` with its hybrid Ed25519 + ML-DSA-65
+public key; the extension keeps that key only in memory and answers
+`session.open` with a fresh X-Wing public key. The host encapsulates once and
+signs a `session.ready` transcript that binds the browser extension origin, both
+nonces, the X-Wing key and ciphertext, and the announced signing key. All
+prepare/inject traffic then travels only in sequence-checked AEAD `secure`
+frames whose application messages keep the `palladin.inject-provider.v1`
+schema. A v1 session is rejected (`native-host-protocol-unsupported` in the
+worker log) and retried only on the normal reconnect alarm; the Runtime and the
+extension must be released together. The Runtime
 sends `prepare` before opening the Agent profile, grant, or credential. A browser framework supplies the
 `targetTabId` and exact `targetUrl` snapshot during secretless preparation. The
 extension independently resolves only that WebExtensions tab ID, requires the
@@ -563,7 +585,7 @@ a consumed commit is never replayed to recover a missing token. These API mechan
 still require the actual receiver transaction and browser coordinator to call them.
 
 
-`shared-unlock/receiver.ts` now composes the published SDK proof/DH receiver,
+`shared-unlock/receiver.ts` now composes the published SDK proof/X-Wing receiver,
 Identity consume/commit, key recovery and SessionManager installation. The browser
 coordinator must supply account/org/link/preference and exact document/generation
 bindings independently of the offered operation. Both signed proofs bind the
@@ -649,7 +671,7 @@ not automatic unlock or full browser lifecycle acceptance.
 ## Browser operation transport (implementation increment)
 
 The established Chromium route now supports strict bounded operation frames:
-source offer, receiver DH/proof offer, encrypted handoff, ACK and cancellation.
+value-free source offer, receiver X-Wing/proof offer, encrypted handoff, ACK and cancellation.
 The outer attempt ID is separate from the ACK payload, which still contains only
 operation ID and Web/Extension generations. API, handshake nonce, channel ID and
 browser document binding must match the live route. Extra fields and oversized

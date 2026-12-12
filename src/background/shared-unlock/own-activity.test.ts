@@ -3,7 +3,7 @@ import { SharedUnlockApi } from "./api";
 import { SharedUnlockSourceAuthority } from "./source-authority";
 import { SharedUnlockExpiryStore } from "./expiry-store";
 import { OwnSharedUnlockActivityRecorder } from "./own-activity";
-import fixtures from "./fixtures/session-api-v1.json";
+import fixtures from "./fixtures/session-api-v2.json";
 
 const apiUrl = "https://api.example.test";
 const base = fixtures.operations[0].sourceAuthorization;

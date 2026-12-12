@@ -11,7 +11,6 @@ export interface SharedUnlockOperationTransport {
   onOperation(listener: (message: SharedUnlockOperationMessage) => void): () => void;
 }
 interface Source {
-  readonly publicKey: string;
   cancel(): void;
   send(input: { recipientPublicKey: string; recipientProofPublicKey: string; verifyRecipient(): Promise<void>;
     send(packet: { operation: Operation; envelope: SharedUnlockEnvelope }): void }): Promise<Acknowledgement>;
@@ -20,7 +19,7 @@ interface Receiver<T> {
   readonly publicKey: string;
   readonly proofPublicKey: string;
   cancel(): void;
-  receive(input: { operation: Operation; verifiedSourcePublicKey: string; envelope(signal: AbortSignal): Promise<unknown>;
+  receive(input: { operation: Operation; kemCiphertext: string; envelope(signal: AbortSignal): Promise<unknown>;
     acknowledge(result: Acknowledgement): void }): Promise<T>;
 }
 function deferred<T>() {
@@ -87,7 +86,7 @@ export async function sendSharedUnlockBrowserTransfer(transport: SharedUnlockOpe
     life.check();
     await life.wait(transport.verifyCurrent()); life.check();
     phase = "offer";
-    transport.sendOperation({ attemptId, payload: { kind: "source-offer", publicKey: activeSource.publicKey } });
+    transport.sendOperation({ attemptId, payload: { kind: "source-offer" } });
     const recipient = await life.wait(offered.promise); life.check();
     await activeSource.send({ recipientPublicKey: recipient.publicKey, recipientProofPublicKey: recipient.proofPublicKey,
       verifyRecipient: async () => { await life.wait(transport.verifyCurrent()); life.check(); },
@@ -112,7 +111,7 @@ export async function receiveSharedUnlockBrowserTransfer<T>(transport: SharedUnl
   createReceiver: (signal: AbortSignal) => Promise<Receiver<T>>): Promise<T> {
   let receiver: Receiver<T> | null = null;
   let phase: "offer" | "preparing" | "handoff" | "installing" = "offer";
-  const offered = deferred<string>();
+  const offered = deferred<void>();
   const handoff = deferred<{ operation: Operation; envelope: SharedUnlockEnvelope }>();
   const life = lifetime(transport, () => {
     receiver?.cancel(); offered.reject(new Error("Shared unlock transfer cancelled")); handoff.reject(new Error("Shared unlock transfer cancelled"));
@@ -127,7 +126,7 @@ export async function receiveSharedUnlockBrowserTransfer<T>(transport: SharedUnl
       try {
         life.check();
         if (phase === "offer" && payload.kind === "source-offer") {
-          phase = "preparing"; offered.resolve(payload.publicKey); return;
+          phase = "preparing"; offered.resolve(); return;
         }
         if (phase === "handoff" && payload.kind === "handoff") {
           phase = "installing"; handoff.resolve(payload); return;
@@ -136,7 +135,7 @@ export async function receiveSharedUnlockBrowserTransfer<T>(transport: SharedUnl
       } catch { life.cancel(); }
     });
     life.check();
-    const publicKey = await life.wait(offered.promise); life.check();
+    await life.wait(offered.promise); life.check();
     const activeReceiver = await life.wait(createReceiver(life.signal).then(value => { if (life.signal.aborted) value.cancel(); return value; }));
     receiver = activeReceiver;
     life.check(); await life.wait(transport.verifyCurrent()); life.check();
@@ -145,7 +144,7 @@ export async function receiveSharedUnlockBrowserTransfer<T>(transport: SharedUnl
     const packet = await life.wait(handoff.promise); life.check();
     // Do not race local installation against transport cancellation: the actual
     // transaction owns rollback and the precise successful completion boundary.
-    return await activeReceiver.receive({ operation: packet.operation, verifiedSourcePublicKey: publicKey,
+    return await activeReceiver.receive({ operation: packet.operation, kemCiphertext: packet.envelope.kemCiphertext,
       envelope: async () => { life.check(); return packet.envelope; },
       acknowledge: result => {
         transport.assertCurrent();

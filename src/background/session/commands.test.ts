@@ -1,3 +1,4 @@
+import { isReleased } from '../../test/key-handles';
 import { describe, expect, it, vi } from "vitest";
 
 import { AuthClient } from "./auth-client";
@@ -52,6 +53,12 @@ describe("dispatchSessionCommand", () => {
       ).toEqual({ ok: true, status: "unlocked" });
 
       expect(await dispatchSessionCommand(mgr, { type: "session/logout" })).toEqual({
+        ok: true,
+        status: "signed-out",
+      });
+
+      await dispatchSessionCommand(mgr, { type: "session/login", email: account.email, password: account.password });
+      expect(await dispatchSessionCommand(mgr, { type: "session/removeAccount" })).toEqual({
         ok: true,
         status: "signed-out",
       });
@@ -167,7 +174,7 @@ describe("manual closing command boundary", () => {
     let terminated = false; manager.hooks.onTerminating(() => { terminated = true; });
     const keys = manager.getKeys()!; let completed = false;
     const result = dispatchSessionCommand(manager, { type: "session/lock" }).then(value => { completed = true; return value; });
-    expect(manager.getKeys()).toBeNull(); expect(keys.masterKey.every(byte => byte === 0)).toBe(true);
+    expect(manager.getKeys()).toBeNull(); expect(isReleased(keys.masterKey)).toBe(true);
     expect(terminated).toBe(true);
     await vi.waitFor(() => expect(record).toHaveBeenCalledOnce()); expect(completed).toBe(false);
     finish(); expect(await result).toMatchObject({ ok: true, status: "locked" }); await manager.logout();
@@ -178,7 +185,7 @@ describe("manual closing command boundary", () => {
     const keys = manager.getKeys()!;
     expect(await dispatchSessionCommand(manager, { type: "session/logout" })).toMatchObject({ ok: false, code: "network" });
     expect(record).toHaveBeenCalledWith(account.accountId, "logout");
-    expect(keys.masterKey.every(byte => byte === 0)).toBe(true);
+    expect(isReleased(keys.masterKey)).toBe(true);
     expect(await manager.getStatus()).toBe("signed-out"); expect(await manager.getAccessToken()).toBeNull();
   });
 });

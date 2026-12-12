@@ -14,16 +14,22 @@
  */
 
 import {
-  assertIdentityKdfProfile,
-  decryptWithKey,
-  deriveIdentityV1,
+  deriveIdentityV2Keys,
   fromBase64Url,
-  IDENTITY_KDF_PROFILE,
-  NotImplementedError,
+  openAccountPrivateKeyHandle,
   wipe,
+  type SecretKeyHandle,
 } from "@palladin/crypto";
+import { releaseKey } from "../../shared/crypto/core";
 
-import type { AccountMaterial, SessionKeys } from "./types";
+import {
+  browserAccountSecretDevice,
+  assertSecretKeyProfile,
+  loadDeviceAccountSecret,
+  MAXIMUM_SECURITY_VERSION,
+  type AccountSecretDevice,
+} from "./identity-profile";
+import type { AccountMaterial, DerivedSessionKeys } from "./types";
 import { SessionError } from "./types";
 
 export interface UnlockSource {
@@ -34,44 +40,47 @@ export interface UnlockSource {
    * {@link SessionError} the caller can localise. Returned buffers are owned by
    * the caller.
    */
-  deriveKeys(material: AccountMaterial, onManualProof?: (authCredential: Uint8Array) => void): Promise<SessionKeys>;
+  deriveKeys(material: AccountMaterial, onManualProof?: (authCredential: Uint8Array) => void): Promise<DerivedSessionKeys>;
 }
 
 /**
  * The default source: the login password re-derives the master key through the
- * canonical Identity KDF and unwraps the private key. A failed
- * MAC on the unwrap means the wrong password — surfaced as `incorrect-password`.
+ * Secret Key Identity KDF, with this browser's Secret Key, and unwraps the
+ * private key. A failed MAC on the unwrap means the
+ * wrong password — surfaced as `incorrect-password`.
  */
 export class MasterPasswordUnlock implements UnlockSource {
   readonly id = "master-password";
 
-  constructor(private readonly password: string) {}
+  constructor(
+    private readonly password: string,
+    private readonly accountSecrets: AccountSecretDevice = browserAccountSecretDevice,
+  ) {}
 
-  async deriveKeys(material: AccountMaterial, onManualProof?: (authCredential: Uint8Array) => void): Promise<SessionKeys> {
-    try {
-      assertIdentityKdfProfile({
-        profileId: material.kdf.profileId,
-        securityVersion: material.kdf.securityVersion,
-        kdfSalt: material.kdf.kdfSalt,
-        memoryKiB: IDENTITY_KDF_PROFILE.memoryKiB,
-        iterations: IDENTITY_KDF_PROFILE.iterations,
-        parallelism: IDENTITY_KDF_PROFILE.parallelism,
-      });
-    } catch {
-      throw new SessionError("unsupported-security", "Unsupported Identity KDF profile");
-    }
-    if (material.kdf.minimumSecurityVersion > IDENTITY_KDF_PROFILE.securityVersion) {
+  async deriveKeys(material: AccountMaterial, onManualProof?: (authCredential: Uint8Array) => void): Promise<DerivedSessionKeys> {
+    assertSecretKeyProfile(material.kdf);
+    if (material.kdf.minimumSecurityVersion > MAXIMUM_SECURITY_VERSION) {
       throw new SessionError("unsupported-security", "A newer security version is required");
     }
+    const accountSecret = await loadDeviceAccountSecret(this.accountSecrets, material.accountId);
+    if (!accountSecret) throw new SessionError("secret-key-required", "This browser has no Secret Key");
 
     const salt = fromBase64Url(material.kdf.kdfSalt, 16);
-    const identity = await deriveIdentityV1(this.password, material.accountId, salt);
+    let identity: Awaited<ReturnType<typeof deriveIdentityV2Keys>>;
+    try {
+      identity = await deriveIdentityV2Keys(this.password, accountSecret, material.accountId, salt);
+    } catch (error) {
+      wipe(salt);
+      throw error;
+    } finally {
+      wipe(accountSecret);
+    }
     let encryptedPrivateKey: Uint8Array | null = null;
     try {
-      let privateKey: Uint8Array;
+      let privateKey: SecretKeyHandle;
       try {
         encryptedPrivateKey = fromBase64Url(material.encryptedPrivateKey, 4_096);
-        privateKey = await decryptWithKey(encryptedPrivateKey, identity.masterKey);
+        privateKey = openAccountPrivateKeyHandle(encryptedPrivateKey, identity.masterKey);
       } catch {
         // Translate only private-key unwrap failures, never lifecycle cancellation.
         throw new SessionError("incorrect-password", "Master password is incorrect");
@@ -79,12 +88,12 @@ export class MasterPasswordUnlock implements UnlockSource {
       try {
         onManualProof?.(identity.authCredential);
       } catch (error) {
-        wipe(privateKey);
+        releaseKey(privateKey);
         throw error;
       }
       return { masterKey: identity.masterKey, privateKey };
     } catch (error) {
-      wipe(identity.masterKey);
+      releaseKey(identity.masterKey);
       throw error;
     } finally {
       wipe(salt);
@@ -99,10 +108,17 @@ export class MasterPasswordUnlock implements UnlockSource {
  * multi-profile). Typed and wired into the same contract now so the manager code
  * does not change when it lands; every operation throws until then.
  */
+export class NotImplementedError extends Error {
+  constructor(feature: string, operation: string) {
+    super(`${feature}.${operation} is not implemented`);
+    this.name = "NotImplementedError";
+  }
+}
+
 export class RuntimeUnlock implements UnlockSource {
   readonly id = "runtime";
 
-  deriveKeys(_material: AccountMaterial): Promise<SessionKeys> {
+  deriveKeys(_material: AccountMaterial): Promise<DerivedSessionKeys> {
     return Promise.reject(new NotImplementedError("RuntimeUnlock", "deriveKeys"));
   }
 }

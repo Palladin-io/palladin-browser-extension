@@ -1,4 +1,4 @@
-import { SIGN_IN_FIELD_TYPE, SIGN_IN_FIELD_TYPE_V2, signInMethodIdSchema, signInMethodValueSchema, type currentVaultPlaintext } from '@palladin/crypto';
+import { SIGN_IN_FIELD_TYPE, SIGN_IN_FIELD_TYPE_V2, isSignInMethodId, isSignInMethodValue, parseSignInMethodValue, type currentVaultPlaintext } from '@palladin/crypto';
 import type { SignInProvider } from './providers';
 
 type MemberSecretV1 = currentVaultPlaintext.MemberSecretV1;
@@ -32,7 +32,7 @@ export function normalizeSignInAccount(value: string | null): string | null {
 }
 
 export function isSignInBinding(value: unknown): value is SignInBinding {
-  return signInMethodValueSchema.safeParse(value).success;
+  return isSignInMethodValue(value);
 }
 
 export function readSignInBinding(secret: MemberSecretV1): SignInBindingState {
@@ -54,9 +54,9 @@ export function readSignInMethods(secret: MemberSecretV1): SignInMethod[] {
   if (secret.entryType !== 'credential') return [];
   return secret.content.customFields.flatMap(field => {
     if (field.type !== SIGN_IN_FIELD_TYPE && field.type !== SIGN_IN_FIELD_TYPE_V2) return [];
-    const parsed = signInMethodValueSchema.safeParse(field.value);
-    if (!parsed.success || !signInMethodIdSchema.safeParse(field.id).success) return [];
-    return [{ id: field.id, binding: parsed.data,
+    const binding = parseSignInMethodValue(field.value);
+    if (binding === null || !isSignInMethodId(field.id)) return [];
+    return [{ id: field.id, binding,
       agentVisible: secret.agentFieldAccess[field.id] === 'discovery' }];
   });
 }
@@ -71,14 +71,15 @@ export function mutateSignInMethod(
   if (fieldId !== null && !previous) throw new Error('Unknown sign-in method');
   if (fieldId === null && binding === null) throw new Error('A new method requires a value');
   const id = fieldId ?? `custom:${createId()}`;
-  if (!signInMethodIdSchema.safeParse(id).success || (fieldId === null && secret.content.customFields.some(field => field.id === id))) throw new Error('Invalid sign-in method ID');
+  if (!isSignInMethodId(id) || (fieldId === null && secret.content.customFields.some(field => field.id === id))) throw new Error('Invalid sign-in method ID');
   const agentFieldAccess = { ...secret.agentFieldAccess };
   let customFields = [...secret.content.customFields];
   if (binding === null) {
     customFields = customFields.filter(field => field.id !== id);
     delete agentFieldAccess[id];
   } else {
-    const value = signInMethodValueSchema.parse({ ...binding, account: normalizeSignInAccount(binding.account) });
+    const value = parseSignInMethodValue({ ...binding, account: normalizeSignInAccount(binding.account) });
+    if (value === null) throw new Error('Invalid sign-in method value');
     const field: CustomField = { id, label: previous
       ? secret.content.customFields.find(field => field.id === id)!.label
       : label.normalize('NFC').trim().slice(0, 128) || 'Sign-in method', type: SIGN_IN_FIELD_TYPE_V2, value };
@@ -112,6 +113,6 @@ export function isSignInMethodInputs(value: unknown): value is SignInMethodInput
   return Array.isArray(value) && value.length <= 20 && new Set(value.map(item => item?.id)).size === value.length
     && value.every(item => item !== null && typeof item === 'object' && !Array.isArray(item)
       && Object.keys(item).every(key => ['id', 'provider', 'account', 'entry', 'agentVisible'].includes(key))
-      && signInMethodIdSchema.safeParse(item.id).success && typeof item.agentVisible === 'boolean'
+      && isSignInMethodId(item.id) && typeof item.agentVisible === 'boolean'
       && item.entry === null && isSignInBinding({ provider: item.provider, account: item.account, entry: item.entry }));
 }

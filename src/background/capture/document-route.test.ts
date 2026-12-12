@@ -23,14 +23,14 @@ it.each(['marker', 'origin', 'pending-navigation', 'incognito', 'disconnect'])('
     f.probes.set(0, { documentId: topId, url: 'https://other.test/' }); if (reason === 'pending-navigation')
     f.tab.pendingUrl = f.tab.url!; if (reason === 'incognito')
     f.tab.incognito = true; if (reason === 'disconnect')
-    p.onDisconnect.emit(); expect(await f.routes.request(s, { channel: 'palladin.totp-capture', type: 'verify-page', expected: { secret: 'AAAAAAAA', algorithm: 'SHA1', digits: 6, period: 30, issuer: null, account: null } }, () => true)).toBeNull(); expect(p.postMessage.mock.calls.flat().some(v => v.type === 'request')).toBe(false); });
+    p.onDisconnect.emit(); expect(await f.routes.request(s, { channel: 'palladin.totp-capture', type: 'verify-page' }, () => true)).toBeNull(); expect(p.postMessage.mock.calls.flat().some(v => v.type === 'request')).toBe(false); });
 it('rejects unsupported browser versions, wrong sender and orphan child', async () => { for (const version of ['139.0', '153.0']) {
     const f = fixture();
     f.deps.getBrowserInfo.mockResolvedValue({ name: 'Firefox', version });
     const p = await f.register();
     expect(await f.routes.resolveSource(topId, p.sender)).toBeNull();
 } const f = fixture(); const child = await f.register(2); expect(await f.routes.resolveSource(childId, child.sender)).toBeNull(); });
-it('rejects navigation while a current-document probe is pending and rejects a stale session', async () => { const f = fixture(); const p = await f.register(); const s = (await f.routes.resolveSource(topId, p.sender))!; expect(await f.routes.request(s, { channel: 'palladin.totp-capture', type: 'verify-page', expected: { secret: 'AAAAAAAA', algorithm: 'SHA1', digits: 6, period: 30, issuer: null, account: null } }, () => false)).toBeNull(); let finish!: (v: {
+it('rejects navigation while a current-document probe is pending and rejects a stale session', async () => { const f = fixture(); const p = await f.register(); const s = (await f.routes.resolveSource(topId, p.sender))!; expect(await f.routes.request(s, { channel: 'palladin.totp-capture', type: 'verify-page' }, () => false)).toBeNull(); let finish!: (v: {
     documentId: string;
     url: string;
 } | undefined) => void; f.deps.probe.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })); const result = f.routes.current(s); f.routes.retire(7); finish({ documentId: topId, url: f.tab.url! }); expect(await result).toBe(false); });
@@ -58,7 +58,7 @@ it('rechecks authorization after awaited probe and never sends the TOTP seed aft
     const source = (await f.routes.resolveSource(topId, p.sender))!;
     let unlocked = true;
     f.deps.probe.mockImplementationOnce(async () => { unlocked = false; return { documentId: topId, url: f.tab.url! }; });
-    expect(await f.routes.request(source, { channel: 'palladin.totp-capture', type: 'verify-page', expected: { secret: 'AAAA', algorithm: 'SHA1', digits: 6, period: 30, issuer: null, account: null } }, () => unlocked)).toBeNull();
+    expect(await f.routes.request(source, { channel: 'palladin.totp-capture', type: 'verify-page' }, () => unlocked)).toBeNull();
     expect(p.postMessage.mock.calls.map(([value]) => value)).toEqual([{ type: 'ready' }]);
 });
 it('rejects forged sender identity, document marker and child route after top replacement', async () => {

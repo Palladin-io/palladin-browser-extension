@@ -7,6 +7,9 @@ import "./popup.css";
 import "./redesign.css";
 import "../shared/ui/brand-header.css";
 import "../shared/ui/action-row.css";
+import { initCryptoCore } from "../shared/crypto/core";
+
+await initCryptoCore();
 
 const container = document.getElementById("root");
 if (!container) throw new Error("popup root element missing");

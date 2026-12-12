@@ -154,6 +154,9 @@ export function App({
       {settingsOpen ? (
         <SettingsScreen
           onServerChanged={session.retryInit}
+          {...(session.phase === "unlocked" || session.phase === "locked"
+            ? { onRemoveAccount: async () => { await session.removeAccount(); setSettingsOpen(false); } }
+            : {})}
         />
       ) : renderPhase()}
     </main>
@@ -177,7 +180,7 @@ export function App({
           </div>
         );
       case "signed-out":
-        return <SignInScreen onSignIn={session.signIn} onCreateAccount={onCreateAccount} />;
+        return <SignInScreen onSignIn={session.signIn} onCreateAccount={onCreateAccount} secretKey={sessionClient} />;
       case "totp":
         return <TotpScreen onSubmitTotp={session.submitTotp} onBack={session.cancelTotp} />;
       case "locked":
@@ -192,7 +195,7 @@ export function App({
         return (
           <PublicAssetImages client={serverClient}>
             <UnlockedScreen
-              settings={<SettingsScreen split onServerChanged={session.retryInit} />}
+              settings={<SettingsScreen split onServerChanged={session.retryInit} onRemoveAccount={session.removeAccount} />}
               viewRevision={vaultViewRevision}
               shareRevision={shareViewRevision}
               onLock={session.lock}
