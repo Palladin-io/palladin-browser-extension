@@ -3,4 +3,6 @@ html:has(.popup[data-phase='unlocked']) { --popup-width: 780px; --popup-height: 
 html:has(.popup[data-phase='locked']) { --popup-height: calc(231px + var(--unlock-feedback-height, 0px)); }
 html:has(.popup[data-phase='locked'] .form > button) { --popup-height: calc(287px + var(--unlock-feedback-height, 0px)); }
 html:has(.popup[data-phase='settings']) { --popup-height: 580px; }
+/* The Secret Key transfer (QR, code, status, actions) needs the full popup height Chrome allows. */
+html:has(.secret-key-transfer) { --popup-height: 600px; }
 html, body { width: var(--popup-width); height: var(--popup-height); margin: 0; overflow: hidden; }
