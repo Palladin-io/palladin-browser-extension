@@ -44,6 +44,22 @@ describe("active-tab session liveness bootstrap", () => {
     expect(executeScript).not.toHaveBeenCalled();
   });
 
+  // Chrome injects the function source alone: module imports do not exist in the tab.
+  it("registers its listeners when run from its serialized source without module scope", () => {
+    const onMessage = vi.fn();
+    const onDisconnect = vi.fn();
+    vi.stubGlobal("chrome", { runtime: { id: "extension-id", connect: vi.fn(() => ({
+      onMessage: { addListener: onMessage }, onDisconnect: { addListener: onDisconnect }, postMessage: vi.fn(), disconnect: vi.fn(),
+    })) } });
+    vi.stubGlobal("addEventListener", vi.fn());
+    const injected = new Function(`return (${installActiveTabSessionLiveness.toString()})`)() as typeof installActiveTabSessionLiveness;
+
+    injected("__testPalladinLiveness", "palladin.session/liveness", "palladin.session-liveness", 20_000);
+
+    expect(onMessage).toHaveBeenCalledOnce();
+    expect(onDisconnect).toHaveBeenCalledOnce();
+  });
+
   it("stops permanently when an injected tab belongs to a reloaded extension context", () => {
     vi.useFakeTimers();
     let disconnect: (() => void) | null = null;
