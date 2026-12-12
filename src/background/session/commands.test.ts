@@ -56,6 +56,12 @@ describe("dispatchSessionCommand", () => {
         ok: true,
         status: "signed-out",
       });
+
+      await dispatchSessionCommand(mgr, { type: "session/login", email: account.email, password: account.password });
+      expect(await dispatchSessionCommand(mgr, { type: "session/removeAccount" })).toEqual({
+        ok: true,
+        status: "signed-out",
+      });
     },
     15_000,
   );

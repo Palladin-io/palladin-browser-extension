@@ -41,6 +41,7 @@ export type SessionCommand =
   | { readonly type: "session/unlock"; readonly password: string }
   | { readonly type: "session/lock" }
   | { readonly type: "session/logout" }
+  | { readonly type: "session/removeAccount" }
   | { readonly type: "session/getAutoLock" }
   | { readonly type: "session/setAutoLock"; readonly policy: AutoLockPolicy };
 
@@ -109,6 +110,9 @@ export async function dispatchSessionCommand(
         return { ok: true, status: "locked" };
       case "session/logout":
         await manager.logout("manual");
+        return { ok: true, status: "signed-out" };
+      case "session/removeAccount":
+        await manager.removeAccountFromBrowser();
         return { ok: true, status: "signed-out" };
       case "session/getAutoLock":
         return { ok: true, policy: await manager.getAutoLockPolicy() };

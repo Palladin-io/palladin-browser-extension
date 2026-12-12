@@ -34,6 +34,7 @@ export interface SessionClient {
   unlock(password: string): Promise<SessionStatus>;
   lock(): Promise<void>;
   logout(): Promise<void>;
+  removeAccount(): Promise<void>;
 }
 
 export type SendCommand = (command: SessionCommand) => Promise<SessionCommandResult | undefined>;
@@ -111,6 +112,9 @@ export function createSessionClient(send: SendCommand = chromeSend): SessionClie
     },
     async logout() {
       await dispatch(send, { type: "session/logout" });
+    },
+    async removeAccount() {
+      await dispatch(send, { type: "session/removeAccount" });
     },
   };
 }

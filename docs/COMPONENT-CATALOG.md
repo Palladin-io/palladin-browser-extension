@@ -30,7 +30,7 @@ The root `design/workbench/COMPONENTS.md` routes the offline mockup workflow.
 | Entry detail / fields | `components/EntryDetail.tsx`, `workspace/EntryFields.tsx`, `workspace/EntryTotpField.tsx` | Original identity/data/navigation cards; do not fork a read-only form. |
 | Scoped navigation | `components/EntryScopeHeader.tsx` | `ScopeHeader` (icon, name, Back) and its Entry form `EntryScopeHeader`; Inbox narrowed to one Agent from Logs uses `ScopeHeader` with the Agent icon. |
 | Relative dates | `components/RelativeTime.tsx` | Localized relative value and exact timestamp title. |
-| Settings group | `components/SettingsSection.tsx`, `screens/SettingsScreen.tsx` | Reuse section and existing settings rows. |
+| Settings group | `components/SettingsSection.tsx`, `screens/SettingsScreen.tsx` | Reuse section and existing settings rows. `screens/AccountSettings.tsx` (signed-in only) holds "Remove account from this browser" with an inline Cancel / Remove confirmation. |
 | Loading | `components/ListSkeleton.tsx`, `components/LoadingSkeleton.tsx`, `components/Spinner.tsx` | Choose the existing state for the affected surface. |
 | Error | `workspace/WorkspaceError.tsx` | Existing workspace error treatment. |
 | Inbox / grant approval | `workspace/GrantsPanel.tsx` | Reuse policy form, duration/operation/field controls and decision actions; they are not separate exported design controls. |

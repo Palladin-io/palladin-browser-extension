@@ -195,7 +195,9 @@ idle/absolute limits. Invalidated extension contexts do not reconnect.
    exception is the Secret Key: AES-256-GCM ciphertext under a
    non-extractable WebCrypto key in the extension-origin IndexedDB
    (`identity-kdf/v3` browser device wrapper). It opens nothing without the
-   master password and is deleted on sign-out. Shared unlock from the web panel
+   master password. Sign-out keeps it, so signing in again on this browser needs
+   only the password; only Settings > Account > "Remove account from this
+   browser" (`session/removeAccount`) deletes it and signs out. Shared unlock from the web panel
    transports the master key and does not use it.
 4. Bind preparation to the active tab and browser-issued top-frame document ID,
    then validate the isolated page-load ID, exact HTTPS origin, registered

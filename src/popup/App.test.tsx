@@ -21,6 +21,7 @@ function makeClient(overrides: Partial<SessionClient> = {}): Fake {
     unlock: vi.fn(async () => "unlocked" as const),
     lock: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
+    removeAccount: vi.fn(async () => {}),
     startSecretKeyTransfer: vi.fn(async () => ({ qrPayload: "", sas: "", expiresAt: 0 })),
     pollSecretKeyTransfer: vi.fn(async () => "pending" as const),
     submitSecretKey: vi.fn(async () => {}),
@@ -85,6 +86,32 @@ describe("popup state machine", () => {
     await user.click(screen.getByRole('tab', { name: 'Vault' }));
     expect(screen.getByRole('main')).toHaveAttribute('data-phase', 'unlocked');
   });
+  it("removes the account from this browser only after confirmation, then lands on Sign in", async () => {
+    const client = makeClient({ getStatus: vi.fn(async () => "unlocked" as const) });
+    render(<App client={client} serverConfigClient={makeServerConfigClient()} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Account' }));
+    await user.click(screen.getByRole('button', { name: 'Remove account from this browser' }));
+    expect(client.removeAccount).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(client.removeAccount).toHaveBeenCalledOnce();
+    expect(client.logout).not.toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("offers account removal on the locked screen settings but not when signed out", async () => {
+    const locked = makeClient({ getStatus: vi.fn(async () => "locked" as const) });
+    const { unmount } = render(<App client={locked} serverConfigClient={makeServerConfigClient()} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
+    unmount();
+    render(<App client={makeClient()} serverConfigClient={makeServerConfigClient()} />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(screen.queryByRole('button', { name: 'Account' })).not.toBeInTheDocument();
+  });
+
   it("lands on Sign in when signed-out", async () => {
     render(<App client={makeClient()} />);
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();

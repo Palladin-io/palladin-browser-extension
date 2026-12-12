@@ -7,15 +7,19 @@ import { ServerSettings } from "./ServerSettings";
 import { CaptureSettings } from "./CaptureSettings";
 import { OneClickSettings } from "./OneClickSettings";
 import { SharedUnlockSettings } from './SharedUnlockSettings';
+import { AccountSettings } from "./AccountSettings";
 
 export interface SettingsScreenProps {
   split?: boolean;
   onServerChanged(): void;
+  /** Present only while an account is signed in on this browser. */
+  onRemoveAccount?(): Promise<void>;
 }
 
 export function SettingsScreen({
   split = false,
   onServerChanged,
+  onRemoveAccount,
 }: SettingsScreenProps): React.JSX.Element {
   const { t } = useI18n();
   const version = chrome.runtime.getManifest().version;
@@ -28,6 +32,7 @@ export function SettingsScreen({
     ['capture', 'captureSettings.title'],
     ['one-click', 'oneClickSettings.title'],
     ['shared-unlock', 'sharedUnlockSettings.title'],
+    ...(onRemoveAccount ? [['account', 'settings.account.title'] as const] : []),
   ] as const;
   if (split) return (
     <div className="settings-split">
@@ -40,7 +45,8 @@ export function SettingsScreen({
         {openSection === 'appearance' ? <AppearanceSettings embedded /> :
           openSection === 'server' ? <ServerSettings onChanged={onServerChanged} embedded /> :
           openSection === 'capture' ? <CaptureSettings /> :
-          openSection === 'one-click' ? <OneClickSettings /> : <SharedUnlockSettings />}
+          openSection === 'one-click' ? <OneClickSettings /> :
+          openSection === 'account' && onRemoveAccount ? <AccountSettings onRemoveAccount={onRemoveAccount} /> : <SharedUnlockSettings />}
       </section>
     </div>
   );
@@ -72,6 +78,12 @@ export function SettingsScreen({
         <OneClickSettings />
       </SettingsSection>
       <SharedUnlockSettings />
+      {onRemoveAccount ? (
+        <SettingsSection id="account-settings" title={t("settings.account.title")}
+          open={openSection === "account"} onToggle={() => toggle("account")}>
+          <AccountSettings onRemoveAccount={onRemoveAccount} />
+        </SettingsSection>
+      ) : null}
       {versionLabel}
     </div>
   );

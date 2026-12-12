@@ -199,43 +199,61 @@ describe("Identity v2 sign-in with the Secret Key", () => {
     expect(mgr.getKeys()).toBeNull();
   });
 
-  it("forgets the Secret Key on sign-out", async () => {
+  it("keeps the Secret Key on sign-out, so signing in again needs only the password", async () => {
     const device = new FakeAccountSecretDevice();
     await device.store(account.accountId, secret);
     const { mgr } = harness(account, device);
     await mgr.login(account.email, account.password);
 
     await mgr.logout("manual");
+    expect(device.secrets.get(account.accountId)).toEqual(secret);
 
-    expect(device.secrets.size).toBe(0);
+    await expect(mgr.login(account.email, account.password)).resolves.toMatchObject({ status: "unlocked" });
+    await mgr.logout();
+    expect(device.secrets.get(account.accountId)).toEqual(secret);
   });
 
-  it("forgets a Secret Key whose write was still pending when sign-out ran", async () => {
-    let storeStarted!: () => void;
-    let releaseStore!: () => void;
-    const started = new Promise<void>((resolve) => { storeStarted = resolve; });
-    const released = new Promise<void>((resolve) => { releaseStore = resolve; });
-    class SlowDevice extends FakeAccountSecretDevice {
-      override async store(accountId: string, accountSecret: Uint8Array): Promise<void> {
-        storeStarted();
-        await released;
-        await super.store(accountId, accountSecret);
-      }
-    }
-    const device = new SlowDevice();
+  it("removing the account from this browser forgets the Secret Key and signs out", async () => {
+    const device = new FakeAccountSecretDevice();
+    await device.store(account.accountId, secret);
     const { mgr } = harness(account, device);
     await mgr.login(account.email, account.password);
-    mgr.secretKey.submitSecretKey(formatSecretKey(account.accountId, secret));
 
-    const login = mgr.login(account.email, account.password);
-    await started;
-    await mgr.logout("manual");
-    releaseStore();
+    await mgr.removeAccountFromBrowser();
 
-    await expect(login).rejects.toBeDefined();
     expect(device.secrets.size).toBe(0);
+    expect(mgr.getKeys()).toBeNull();
     expect(await mgr.getStatus()).toBe("signed-out");
   });
+
+  for (const [ending, kept] of [["sign-out", true], ["account removal", false]] as const) {
+    it(`${kept ? "keeps" : "forgets"} a proven Secret Key whose write was still pending when ${ending} ran`, async () => {
+      let storeStarted!: () => void;
+      let releaseStore!: () => void;
+      const started = new Promise<void>((resolve) => { storeStarted = resolve; });
+      const released = new Promise<void>((resolve) => { releaseStore = resolve; });
+      class SlowDevice extends FakeAccountSecretDevice {
+        override async store(accountId: string, accountSecret: Uint8Array): Promise<void> {
+          storeStarted();
+          await released;
+          await super.store(accountId, accountSecret);
+        }
+      }
+      const device = new SlowDevice();
+      const { mgr } = harness(account, device);
+      await mgr.login(account.email, account.password);
+      mgr.secretKey.submitSecretKey(formatSecretKey(account.accountId, secret));
+
+      const login = mgr.login(account.email, account.password);
+      await started;
+      await (kept ? mgr.logout("manual") : mgr.removeAccountFromBrowser());
+      releaseStore();
+
+      await expect(login).rejects.toBeDefined();
+      expect(device.secrets.has(account.accountId)).toBe(kept);
+      expect(await mgr.getStatus()).toBe("signed-out");
+    });
+  }
 
   it("wipes a Secret Key whose load was still pending when sign-out ran", async () => {
     let loadStarted!: () => void;

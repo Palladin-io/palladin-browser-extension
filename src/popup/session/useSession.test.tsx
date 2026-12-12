@@ -12,7 +12,7 @@ function deferred<T>() {
 const client = (overrides: Partial<SessionClient> = {}): SessionClient => ({
   getStatus: async () => 'locked', getCapabilities: async () => ({ runtimeUnlock: false }),
   login: async () => ({ status: 'unlocked' }), completeTotp: async () => 'unlocked', cancelTotp: async () => {},
-  unlock: async () => 'unlocked', lock: async () => {}, logout: async () => {},
+  unlock: async () => 'unlocked', lock: async () => {}, logout: async () => {}, removeAccount: async () => {},
   startSecretKeyTransfer: async () => ({ qrPayload: '', sas: '', expiresAt: 0 }), pollSecretKeyTransfer: async () => 'pending' as const, submitSecretKey: async () => {}, cancelSecretKey: async () => {}, ...overrides,
 });
 

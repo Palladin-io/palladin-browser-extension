@@ -45,7 +45,10 @@ export interface UseSession {
   cancelTotp(): void;
   unlock(password: string): Promise<void>;
   lock(): Promise<void>;
+  /** Signs out; this browser keeps the Secret Key. */
   signOut(): Promise<void>;
+  /** Signs out and deletes this browser's Secret Key. */
+  removeAccount(): Promise<void>;
   /** Discard the surface projection and read authoritative worker status again. */
   retryInit(): void;
   /** Apply a value-free worker lifecycle event to every open extension surface. */
@@ -145,13 +148,15 @@ export function useSession(client: SessionClient): UseSession {
     setPhase("locked");
   }, [client]);
 
-  const signOut = useCallback(async () => {
+  const endSession = useCallback(async (close: () => Promise<void>) => {
     const ownRevision = ++revision.current;
-    await client.logout();
+    await close();
     if (revision.current !== ownRevision) return;
     pendingTotp.current = null;
     setPhase("signed-out");
-  }, [client]);
+  }, []);
+  const signOut = useCallback(() => endSession(() => client.logout()), [client, endSession]);
+  const removeAccount = useCallback(() => endSession(() => client.removeAccount()), [client, endSession]);
 
   const retryInit = useCallback(() => {
     revision.current += 1;
@@ -175,6 +180,7 @@ export function useSession(client: SessionClient): UseSession {
     unlock,
     lock,
     signOut,
+    removeAccount,
     retryInit,
     synchronize,
   };

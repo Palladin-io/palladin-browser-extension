@@ -192,7 +192,7 @@ export class SessionManager {
   private sharedUnlockLimits: SessionUnlockLimits | null = null;
   private sharedUnlockLocalDeadline = Infinity;
   private sessionClearGeneration = 0;
-  private signOutGeneration = 0;
+  private accountRemovalGeneration = 0;
 
   constructor(deps: SessionManagerDeps) {
     this.store = deps.store;
@@ -911,7 +911,7 @@ export class SessionManager {
     this.trackInFlightKeyMaterial(masterKey);
     this.trackInFlightKeyMaterial(authCredential);
     let encryptedPrivateKey: Uint8Array | null = null;
-    const signOutGeneration = this.signOutGeneration;
+    const accountRemovalGeneration = this.accountRemovalGeneration;
     let storedAccountSecretFor: string | null = null;
     try {
       this.assertLifecycleGeneration(generation);
@@ -1009,9 +1009,9 @@ export class SessionManager {
       if (!handedToSession && persistedEnvelope) {
         await this.clearSealedSessionForGeneration(persistedEnvelope, generation);
       }
-      // A sign-out that ran before this login published its session could not
-      // name the account, so it is this login's job to forget the Secret Key.
-      if (!handedToSession && storedAccountSecretFor && signOutGeneration !== this.signOutGeneration) {
+      // An account removal that ran before this login published its session could
+      // not name the account, so it is this login's job to forget the Secret Key.
+      if (!handedToSession && storedAccountSecretFor && accountRemovalGeneration !== this.accountRemovalGeneration) {
         await this.accountSecrets.delete(storedAccountSecretFor).catch(() => undefined);
       }
     }
@@ -1278,10 +1278,22 @@ export class SessionManager {
     }
   }
 
-  /** Lock, revoke the refresh token server-side, and clear ALL session state. */
-  async logout(reason?: "manual"): Promise<void> {
+  /**
+   * Lock, revoke the refresh token server-side, and clear ALL session state.
+   * Keeps this browser's Secret Key, so signing in here again needs only the password.
+   */
+  logout(reason?: "manual"): Promise<void> {
+    return this.signOut(reason, false);
+  }
+
+  /** Signs out and deletes this browser's Secret Key. */
+  removeAccountFromBrowser(): Promise<void> {
+    this.accountRemovalGeneration += 1;
+    return this.signOut("manual", true);
+  }
+
+  private async signOut(reason: "manual" | undefined, forgetAccountSecret: boolean): Promise<void> {
     this.sessionClearGeneration += 1;
-    this.signOutGeneration += 1;
     this.beginLifecycleTermination();
     const generation = this.lifecycleGeneration;
     try {
@@ -1307,8 +1319,7 @@ export class SessionManager {
         this.tokens = null;
         this.boundMemberKeyVersion = null;
         this.secretKey.cancel();
-        // identity-kdf v3 device assistance: sign-out forgets this browser's Secret Key.
-        if (durableUserId) await this.accountSecrets.delete(durableUserId).catch(() => undefined);
+        if (durableUserId && forgetAccountSecret) await this.accountSecrets.delete(durableUserId).catch(() => undefined);
         if (durableUserId) this.hooks.emitLocked({ userId: durableUserId });
       }
     } finally {
