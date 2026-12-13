@@ -47,6 +47,26 @@ describe("SessionStore", () => {
     expect(area.keys()).toEqual([]);
   });
 
+  it('keeps an approved HTTP envelope until a woken worker has loaded its connection policy', async () => {
+    const area = new FakeStorageArea();
+    const apiUrl = 'http://vault.example.test:8080/api';
+    const sealed = await sealBrowserSessionEnvelope(new Uint8Array([1]), masterKeyHandle(new Uint8Array(32)),
+      { ...context, apiUrl }, { allowHttpApiUrls: [apiUrl] });
+    await area.set({ [SEALED_KEY]: sealed });
+    let approved: string[] = [];
+    let loadPolicy: () => void = () => undefined;
+    const policyLoaded = new Promise<void>(resolve => { loadPolicy = () => { approved = [apiUrl]; resolve(); }; });
+    const store = new SessionStore(area, undefined, () => ({ allowHttpApiUrls: approved }), () => policyLoaded);
+
+    const read = store.getSealedSession();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(area.keys()).toEqual([SEALED_KEY]);
+    loadPolicy();
+
+    expect(await read).toEqual(sealed);
+    expect(area.keys()).toEqual([SEALED_KEY]);
+  });
+
   it("round-trips only a validated sealed session envelope", async () => {
     const area = new FakeStorageArea();
     const store = new SessionStore(area);
