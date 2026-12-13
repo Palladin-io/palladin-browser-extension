@@ -8,13 +8,15 @@ import '../shared/ui/brand-header.css';
 import './frame.css';
 import { initCryptoCore } from '../shared/crypto/core';
 
-await initCryptoCore();
-
 const container = document.getElementById('root');
 if (!container) throw new Error('Capture frame root missing');
 const root = createRoot(container);
+// The boot message arrives on the iframe load event, which does not wait for a top-level await.
+const core = initCryptoCore();
 const stop = bindCaptureFrame(window,
   () => chrome.runtime.connect({ name: 'palladin.inline-capture-review.frame.v1' }),
-  connection => root.render(<PopupPreferencesProvider><CaptureFrameApp connection={connection} /></PopupPreferencesProvider>),
+  connection => void core.then(
+    () => root.render(<PopupPreferencesProvider><CaptureFrameApp connection={connection} /></PopupPreferencesProvider>),
+    connection.failed),
   () => root.render(null));
 window.addEventListener('pagehide', stop, { once: true });

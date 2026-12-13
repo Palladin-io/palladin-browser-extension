@@ -157,7 +157,7 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
         }) })
       }
       if (url.pathname === '/api/vaults') return send({ total: vaults.length, vaults: vaults.map(({ detail }) => {
-        const { organizationId: _org, metadataRevision: _rev, vaultAgentMessageKeySuiteId: _suite,
+        const { organizationId: _org, vaultAgentMessageKeySuiteId: _suite,
           vaultAgentMessagePublicKey: _msg, vaultManifestSigningPublicKey: _sign, ...summary } = detail
         return summary
       }) })
