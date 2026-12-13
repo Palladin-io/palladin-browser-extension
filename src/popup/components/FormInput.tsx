@@ -26,6 +26,7 @@ export function FormInput({ label, error, id, type, ...props }: FormInputProps):
     <input
       id={inputId}
       type={password && revealed ? "text" : type}
+      {...(password ? { spellCheck: false, autoCorrect: "off", autoCapitalize: "off" } : {})}
       className={`field-input${hasError ? " field-input--error" : ""}`}
       aria-invalid={hasError || undefined}
       {...props}

@@ -226,6 +226,22 @@ describe("Identity v2 sign-in with the Secret Key", () => {
     expect(await mgr.getStatus()).toBe("signed-out");
   });
 
+  it("reports a failed Secret Key deletion instead of a completed account removal", async () => {
+    class FailingDelete extends FakeAccountSecretDevice {
+      override async delete(): Promise<void> {
+        throw new Error("storage unavailable");
+      }
+    }
+    const device = new FailingDelete();
+    await device.store(account.accountId, secret);
+    const { mgr } = harness(account, device);
+    await mgr.login(account.email, account.password);
+
+    await expect(mgr.removeAccountFromBrowser()).rejects.toThrow("storage unavailable");
+    expect(mgr.getKeys()).toBeNull();
+    expect(await mgr.getStatus()).toBe("signed-out");
+  });
+
   for (const [ending, kept] of [["sign-out", true], ["account removal", false]] as const) {
     it(`${kept ? "keeps" : "forgets"} a proven Secret Key whose write was still pending when ${ending} ran`, async () => {
       let storeStarted!: () => void;

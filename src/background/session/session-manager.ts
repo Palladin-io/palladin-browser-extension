@@ -1293,6 +1293,8 @@ export class SessionManager {
   }
 
   private async signOut(reason: "manual" | undefined, forgetAccountSecret: boolean): Promise<void> {
+    // The session is still wiped, but an explicit removal must not report success while the key remains.
+    let accountSecretRemovalError: unknown = null;
     this.sessionClearGeneration += 1;
     this.beginLifecycleTermination();
     const generation = this.lifecycleGeneration;
@@ -1319,12 +1321,19 @@ export class SessionManager {
         this.tokens = null;
         this.boundMemberKeyVersion = null;
         this.secretKey.cancel();
-        if (durableUserId && forgetAccountSecret) await this.accountSecrets.delete(durableUserId).catch(() => undefined);
+        if (durableUserId && forgetAccountSecret) {
+          try {
+            await this.accountSecrets.delete(durableUserId);
+          } catch (error) {
+            accountSecretRemovalError = error;
+          }
+        }
         if (durableUserId) this.hooks.emitLocked({ userId: durableUserId });
       }
     } finally {
       this.endLifecycleTermination();
     }
+    if (accountSecretRemovalError) throw accountSecretRemovalError;
   }
 
   private async deliverClosing(tokens: SessionTokens, generation: number): Promise<void> {

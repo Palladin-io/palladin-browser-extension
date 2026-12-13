@@ -12,6 +12,10 @@ it("lets the user reveal and hide the master password", async () => {
 
   await user.click(screen.getByRole("button", { name: "Show Master password" }));
   expect(input).toHaveAttribute("type", "text");
+  // A revealed master password must not reach cloud spell-check services.
+  expect(input).toHaveAttribute("spellcheck", "false");
+  expect(input).toHaveAttribute("autocorrect", "off");
+  expect(input).toHaveAttribute("autocapitalize", "off");
 
   await user.click(screen.getByRole("button", { name: "Hide Master password" }));
   expect(input).toHaveAttribute("type", "password");
