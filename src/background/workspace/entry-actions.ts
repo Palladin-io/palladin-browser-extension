@@ -1,3 +1,4 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
 import { z } from 'zod';
 import { VaultClientError } from '../vault/transport';
 import { encryptedReasonEnvelopeSchema } from '../vault/protocol2/entry-envelope-schema';
@@ -17,7 +18,6 @@ import {
   prepareEntryShare,
   toBase64Url,
   wipe,
-  openVaultProjection,
   openCurrentMemberSecret,
 } from '@palladin/crypto';
 import type {
@@ -37,6 +37,7 @@ import type { Protocol2VaultDataService, Protocol2SessionAccessor } from '../vau
 import { WorkspaceError, type WorkspaceOperation } from './service';
 import { normalizeSignInAccount, readSignInMethods, type SignInBinding } from '../../shared/signin/binding';
 import { SIGN_IN_FIELD_LABELS } from '../signin/coordinator';
+import { openMemberVaultProjection } from '../../shared/crypto/member-key';
 import type { EntrySignInView } from '../../shared/workspace/commands';
 
 function signInView(secret: currentVaultPlaintext.MemberSecretV1): EntrySignInView {
@@ -293,10 +294,10 @@ export class EntryActions {
     if (!grant.encryptedReason) return { grant, reason: null };
     const envelope = encryptedReasonEnvelopeSchema.safeParse(grant.encryptedReason);
     if (!envelope.success || !grant.agentId || !grant.agentSigningPublicKey || !grant.agentSigningKeyVersion || !grant.agentSigningKeyFingerprint) throw new WorkspaceError('reason-contract');
-    const privateKey = this.deps.session.getPrivateKey();
+    const memberKey = this.deps.session.getMemberKey();
     const userId = await this.deps.session.getUserId();
     operation.assertCurrent();
-    if (!privateKey || !userId) throw new WorkspaceError('locked');
+    if (!memberKey || !userId) throw new WorkspaceError('locked');
     let pendingVault = vaults.get(vaultId);
     if (!pendingVault) {
       pendingVault = this.withAuth(operation, token => this.deps.client.getVault(token, vaultId, operation.signal));
@@ -305,7 +306,7 @@ export class EntryActions {
     const vault = await pendingVault;
     operation.assertCurrent();
     if (vault.id !== vaultId) throw new WorkspaceError('invalid');
-    const opened = await this.deps.keyEpochFloor.observe(userId, vault, () => openVaultProjection(vault, privateKey, userId))
+    const opened = await this.deps.keyEpochFloor.observe(userId, vault, () => openMemberVaultProjection(vault, memberKey, userId))
       .catch(() => { throw new WorkspaceError('reason-key'); });
     try {
       operation.assertCurrent();
@@ -319,11 +320,12 @@ export class EntryActions {
         vaultId,
         grantId,
         agentId: grant.agentId,
+        vaultAgentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
         ...(grant.entryId ?? grant.scriptEntryId ? { entryId: (grant.entryId ?? grant.scriptEntryId)! } : {}),
       }).catch(() => { throw new WorkspaceError('reason-proof'); });
       operation.assertCurrent();
       return { grant, reason };
-    } finally { wipe(opened.vaultKey); }
+    } finally { opened.vaultKey.free(); }
   }
 
   private async grant(
@@ -400,6 +402,7 @@ export class EntryActions {
             entryId,
             grantId: command.grantId,
             agentId: grant.agentId!,
+            vaultAgentMessageKeySuiteId: vault.vaultAgentMessageKeySuiteId,
           },
         );
         operation.assertCurrent();
@@ -437,10 +440,11 @@ export class EntryActions {
         )) as {
           agentId: string;
           publicKey: string | null;
+          keySuiteId: string | null;
           recipientKeyVersion: number;
           accessEpoch: number;
         };
-        if (agent.agentId !== grant.agentId || !agent.publicKey)
+        if (agent.agentId !== grant.agentId || !agent.publicKey || !agent.keySuiteId)
           throw new WorkspaceError('invalid');
         assertEpoch();
         let material: object;
@@ -455,6 +459,7 @@ export class EntryActions {
               secret,
               agentId: grant.agentId!,
               agentPublicKey: agent.publicKey,
+              agentKeySuiteId: agent.keySuiteId,
               recipientKeyVersion: agent.recipientKeyVersion,
               agentAccessEpoch: agent.accessEpoch,
               grantId: grant.id,
@@ -489,6 +494,7 @@ export class EntryActions {
               grantId: grant.id,
               agentId: grant.agentId!,
               agentPublicKey: agent.publicKey,
+              agentKeySuiteId: agent.keySuiteId,
               entryRevision: detail.currentRevision,
               grantEnvelopeRevision: '1',
               grantKeyVersion: 1,
@@ -573,14 +579,14 @@ export class EntryActions {
       vault: Awaited<ReturnType<Protocol2VaultClient['getVault']>>;
       detail: Awaited<ReturnType<Protocol2VaultClient['getEntry']>>;
       secret: currentVaultPlaintext.MemberSecretV1;
-      vaultKey: Uint8Array;
+      vaultKey: SecretKeyHandle;
       assertEpoch: () => void;
     }) => Promise<T>,
   ) {
-    const privateKey = this.deps.session.getPrivateKey();
+    const memberKey = this.deps.session.getMemberKey();
     const userId = await this.deps.session.getUserId();
     operation.assertCurrent();
-    if (!privateKey || !userId) throw new WorkspaceError('locked');
+    if (!memberKey || !userId) throw new WorkspaceError('locked');
     const [vault, detail] = await this.withAuth(operation, token => Promise.all([
       this.deps.client.getVault(token, scope.vaultId, operation.signal),
       this.deps.client.getEntry(
@@ -599,7 +605,7 @@ export class EntryActions {
       detail.organizationId !== vault.organizationId
     )
       throw new WorkspaceError('invalid');
-    const open = () => openVaultProjection(vault, privateKey, userId);
+    const open = () => openMemberVaultProjection(vault, memberKey, userId);
     // Grant material is sealed under this key, so a write must not accept a rolled-back epoch.
     const opened = access === 'write'
       ? await this.deps.keyEpochFloor.openForWrite(userId, vault, open)
@@ -621,7 +627,7 @@ export class EntryActions {
       return await use({ vault, detail, secret, vaultKey: opened.vaultKey,
         assertEpoch: () => this.deps.keyEpochFloor.assertCurrent(userId, vault) });
     } finally {
-      wipe(opened.vaultKey);
+      opened.vaultKey.free();
     }
   }
 }

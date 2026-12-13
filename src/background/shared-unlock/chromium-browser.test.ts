@@ -54,7 +54,7 @@ describe("Chromium shared unlock runtime channel", () => {
     let resolve!: (value: typeof current) => void;
     f.api.webNavigation.getFrame.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
     const frame = { ...hello, type: "operation", channelId: route.channelId, documentBinding: route.documentBinding,
-      attemptId: "A".repeat(43), payload: { kind: "source-offer", publicKey: "A".repeat(43) } };
+      attemptId: "A".repeat(43), payload: { kind: "source-offer" } };
     p.onMessage.emit(frame); p.onMessage.emit({ ...frame, payload: { kind: "cancel" } });
     expect(received).not.toHaveBeenCalled(); expect(p.disconnect).not.toHaveBeenCalled();
     resolve(current); await settle();
@@ -67,7 +67,7 @@ describe("Chromium shared unlock runtime channel", () => {
     const ready = vi.fn((route: ChromiumSharedUnlockRoute) => { route.onOperation(received); });
     const f = fixture(undefined, ready), p = f.port(); p.onMessage.emit(hello); await settle();
     const route = f.controller.routes()[0];
-    const payload = { kind: "source-offer" as const, publicKey: "E".repeat(43) };
+    const payload = { kind: "source-offer" as const };
     const frame = { ...hello, type: "operation", channelId: route.channelId, documentBinding: route.documentBinding, attemptId: "A".repeat(43), payload };
     p.onMessage.emit(frame); expect(received).not.toHaveBeenCalled(); await settle();
     expect(received).toHaveBeenCalledExactlyOnceWith({ attemptId: frame.attemptId, payload });

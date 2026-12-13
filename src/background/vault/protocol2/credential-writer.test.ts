@@ -1,6 +1,8 @@
+import { memberKeyHandle } from '../../../test/key-handles';
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MemberSecretV1 } from '@palladin/crypto'
-import { createCapturedCredentialSecret } from '@palladin/crypto'
+import { createCapturedCredentialSecret, KEY_WRAPPER_SUITE } from '@palladin/crypto'
+import type { MemberKey } from '@shared/crypto/member-key'
 import { Protocol2CredentialWriter } from './credential-writer'
 import type { CredentialWriterDeps } from './credential-writer'
 import type { CredentialWriteTarget } from '../../capture/credential-coordinator'
@@ -9,11 +11,15 @@ import { VaultKeyEpochFloor } from './key-epoch-floor'
 import { VaultClientError } from '../transport'
 
 const cryptoMocks = vi.hoisted(() => ({
-  openVaultProjection: vi.fn(), openCurrentMemberSecret: vi.fn(), openVaultDerivedEnvelope: vi.fn(),
+  openMemberVaultProjection: vi.fn(), openCurrentMemberSecret: vi.fn(), openVaultDerivedKey: vi.fn(),
   sealCanonicalCredentialEntry: vi.fn(), buildCanonicalGrantEnvelope: vi.fn(),
   buildCanonicalScriptExecutionManifest: vi.fn(), sealCanonicalScriptExecutionPackage: vi.fn(), wipe: vi.fn(),
+  openVaultSigningKey: vi.fn(), vaultSigningPublication: vi.fn(),
 }))
 vi.mock('@palladin/crypto', async (original) => ({ ...await original<typeof import('@palladin/crypto')>(), ...cryptoMocks }))
+vi.mock('@shared/crypto/member-key', () => ({
+  openMemberVaultProjection: (...args: unknown[]) => (cryptoMocks.openMemberVaultProjection as (...a: unknown[]) => unknown)(...args),
+}))
 
 const VAULT = '11111111-1111-4111-8111-111111111111'
 const ENTRY = '22222222-2222-4222-8222-222222222222'
@@ -34,14 +40,14 @@ const detail = { organizationId: ORG, vaultId: VAULT, id: ENTRY, state: 'active'
 const grant: EntryGrantContext = {
   id: '66666666-6666-4666-8666-666666666666', vaultId: VAULT, type: 'granular',
   agentId: '77777777-7777-4777-8777-777777777777', agentAccessEpoch: 2,
-  agentPublicKey: 'AQ==', recipientAgentKeyVersion: 3, methods: 'exec, inject', entryId: ENTRY,
+  agentPublicKey: 'AQ==', agentKeySuiteId: KEY_WRAPPER_SUITE.active, recipientAgentKeyVersion: 3, methods: 'exec, inject', entryId: ENTRY,
   entryScopes: [{ entryId: ENTRY, fieldIds: ['credential.password', 'credential.notes'], grantEnvelopeRevision: '8', grantKeyVersion: 2 }],
   scriptScopes: [], scriptPackageRevision: null, expiresAt: '2030-01-01T00:00:00Z', queryLimit: 20, queryCount: 3,
 }
 
 describe('captured Credential canonical writer', () => {
   let writer: Protocol2CredentialWriter
-  let privateKey: Uint8Array | null
+  let memberKey: MemberKey | null
   let keyEpochFloor: VaultKeyEpochFloor
   const client = {
     listVaults: vi.fn(), getVault: vi.fn(), getEntry: vi.fn(), getActiveGrants: vi.fn(),
@@ -49,6 +55,8 @@ describe('captured Credential canonical writer', () => {
   }
   const data = { refresh: vi.fn(), refreshAfterWrite: vi.fn(), getMetadata: vi.fn() }
   const canWrite = vi.fn()
+  let vaultKeyHandle: { free: ReturnType<typeof vi.fn> }
+  let discoveryKeyHandle: { free: ReturnType<typeof vi.fn> }
   const authorized = vi.fn()
 
   it('requires a target choice for ambiguous exact-host accounts instead of defaulting to creation', async () => {
@@ -64,15 +72,15 @@ describe('captured Credential canonical writer', () => {
     cryptoMocks.openCurrentMemberSecret.mockResolvedValue({ ...secret, content: { ...secret.content, totp } });
     await writer.save(credential, url, target, authorized, { entryType: 'credential', label: 'Edited', username: 'alice',
       password: 'edited-password', url: 'https://accounts.example.com/settings', notes: 'Private note',
-      customFields: [{ id: 'custom:test', label: 'Extra', type: 'concealed', value: 'private-value' }] });
+      customFields: [{ id: 'custom:11111111-1111-4111-8111-111111111111', label: 'Extra', type: 'concealed', value: 'private-value' }] });
     expect(cryptoMocks.sealCanonicalCredentialEntry.mock.calls[0]?.[1]).toMatchObject({ memberLabel: 'Edited', content: {
       password: 'edited-password', url: 'https://accounts.example.com/settings', notes: 'Private note', totp,
-      customFields: [{ id: 'custom:test', value: 'private-value' }] } });
+      customFields: [{ id: 'custom:11111111-1111-4111-8111-111111111111', value: 'private-value' }] } });
   });
 
   beforeEach(() => {
     vi.resetAllMocks()
-    privateKey = new Uint8Array(32).fill(3)
+    memberKey = { memberKeyVersion: 1, privateKey: memberKeyHandle() }
     client.resolveWebsiteIcon.mockResolvedValue(null)
     client.listVaults.mockResolvedValue([{ id: VAULT }])
     client.getVault.mockResolvedValue({ id: VAULT, organizationId: ORG, isDefault: true,
@@ -84,8 +92,11 @@ describe('captured Credential canonical writer', () => {
     client.createEntry.mockResolvedValue({ id: ENTRY, currentRevision: '1' })
     client.updateEntry.mockResolvedValue({ currentRevision: '5' })
     data.refresh.mockResolvedValue([{ vaultId: VAULT, id: ENTRY, type: 1, urlDomain: 'accounts.example.com', username: 'alice' }])
-    cryptoMocks.openVaultProjection.mockResolvedValue({ vaultKey: new Uint8Array(32).fill(1), metadata: { name: 'Personal' } })
-    cryptoMocks.openVaultDerivedEnvelope.mockResolvedValue(new Uint8Array(32).fill(2))
+    vaultKeyHandle = { free: vi.fn() }
+    cryptoMocks.openMemberVaultProjection.mockResolvedValue({ vaultKey: vaultKeyHandle, metadata: { name: 'Personal' } })
+    discoveryKeyHandle = { free: vi.fn() }
+    cryptoMocks.openVaultDerivedKey.mockReturnValue(discoveryKeyHandle)
+    cryptoMocks.openVaultSigningKey.mockReturnValue({ free: vi.fn() })
     cryptoMocks.openCurrentMemberSecret.mockResolvedValue(secret)
     cryptoMocks.sealCanonicalCredentialEntry.mockResolvedValue({ entryKey: {}, memberSecret: {}, memberIndex: {}, agentDiscovery: {} })
     cryptoMocks.buildCanonicalGrantEnvelope.mockResolvedValue({ ciphertext: 'grant-envelope' })
@@ -95,7 +106,7 @@ describe('captured Credential canonical writer', () => {
     authorized.mockResolvedValue(true)
     keyEpochFloor = new VaultKeyEpochFloor()
     writer = new Protocol2CredentialWriter({
-      client, data, canWrite, keyEpochFloor, session: { getUserId: async () => USER, getPrivateKey: () => privateKey,
+      client, data, canWrite, keyEpochFloor, session: { getUserId: async () => USER, getMemberKey: () => memberKey,
         getAccessToken: async () => 'token', refreshAccessToken: async () => 'refreshed' },
     } as unknown as CredentialWriterDeps)
   })
@@ -229,7 +240,7 @@ describe('captured Credential canonical writer', () => {
     expect(client.resolveWebsiteIcon).toHaveBeenCalledWith('token', host)
   })
   it('does not commit if the session locks during icon preparation', async () => {
-    client.resolveWebsiteIcon.mockImplementation(async () => { privateKey = null; return null })
+    client.resolveWebsiteIcon.mockImplementation(async () => { memberKey = null; return null })
     await expect(writer.save(credential, url,
       { action: 'create', vaultId: VAULT, label: 'Personal', vaultLabel: 'Personal' }, authorized))
       .rejects.toThrow('Capture authorization changed')
@@ -288,10 +299,11 @@ describe('captured Credential canonical writer', () => {
     }))
     expect(client.updateEntry.mock.calls[0]![1].scriptGrantPackages).toEqual([{ ciphertext: 'script-package' }])
   })
-  it.each(['missing-recipient', 'field-scope', 'methods', 'vault-scope', 'builder-error'])(
+  it.each(['missing-recipient', 'missing-recipient-suite', 'field-scope', 'methods', 'vault-scope', 'builder-error'])(
     'fails before any mutation for invalid grant material: %s', async (scenario) => {
       let nextGrant = grant
       if (scenario === 'missing-recipient') nextGrant = { ...grant, agentPublicKey: null }
+      if (scenario === 'missing-recipient-suite') nextGrant = { ...grant, agentKeySuiteId: null }
       if (scenario === 'field-scope') nextGrant = { ...grant, entryScopes: [{ ...grant.entryScopes[0]!, fieldIds: ['credential.urlDomain'] }] }
       if (scenario === 'methods') nextGrant = { ...grant, methods: 'unregistered' }
       if (scenario === 'vault-scope') nextGrant = { ...grant, vaultId: 'other' }
@@ -299,7 +311,8 @@ describe('captured Credential canonical writer', () => {
       client.getActiveGrants.mockResolvedValue([nextGrant])
       await expect(writer.save(credential, url, target, authorized)).rejects.toThrow()
       expect(client.updateEntry).not.toHaveBeenCalled()
-      expect(cryptoMocks.wipe).toHaveBeenCalledTimes(2)
+      expect(vaultKeyHandle.free).toHaveBeenCalledTimes(1)
+      expect(discoveryKeyHandle.free).toHaveBeenCalledTimes(1)
     },
   )
   it.each(['revision', 'account', 'host', 'locked'])(
@@ -335,7 +348,8 @@ describe('captured Credential canonical writer', () => {
       await new Promise<void>((resolve) => { setImmediate(resolve) })
       expect(result).toEqual(action === 'create' ? { action: 'created', revision: '1', vaultId: VAULT, entryId: ENTRY }
         : { action: 'updated', revision: '5', vaultId: VAULT, entryId: ENTRY })
-      expect(cryptoMocks.wipe).toHaveBeenCalledTimes(2)
+      expect(vaultKeyHandle.free).toHaveBeenCalledTimes(1)
+      expect(discoveryKeyHandle.free).toHaveBeenCalledTimes(1)
       expect(action === 'create' ? client.createEntry : client.updateEntry).toHaveBeenCalledTimes(1)
     } finally {
       finishRefresh()
@@ -484,7 +498,7 @@ describe('captured Credential canonical writer', () => {
       client.getVault.mockResolvedValueOnce(projection(1))
 
       await expect(writer.save(credential, url, selected, authorized)).rejects.toMatchObject({ code: 'decrypt-failed' })
-      expect(cryptoMocks.openVaultProjection).toHaveBeenCalledTimes(1)
+      expect(cryptoMocks.openMemberVaultProjection).toHaveBeenCalledTimes(1)
       expect(sealedEpochs()).toEqual([2])
       expect(action === 'create' ? client.createEntry : client.updateEntry).toHaveBeenCalledTimes(1)
     })
@@ -508,7 +522,7 @@ describe('captured Credential canonical writer', () => {
       client.getVault.mockResolvedValueOnce(projection(2))
       await writer.save(registration, url, create, authorized)
       client.getVault.mockResolvedValueOnce(projection(4))
-      cryptoMocks.openVaultProjection.mockRejectedValueOnce(new Error('wrapper'))
+      cryptoMocks.openMemberVaultProjection.mockRejectedValueOnce(new Error('wrapper'))
       await expect(writer.save(registration, url, create, authorized)).rejects.toThrow('wrapper')
       client.getVault.mockResolvedValueOnce(projection(3))
 
@@ -544,7 +558,7 @@ describe('captured Credential canonical writer', () => {
       await expect(writer.saveSignIn(url, { action: 'create', vaultId: VAULT },
         { provider: 'google', account: null, entry: null }, 'Sign-in method', authorized))
         .rejects.toMatchObject({ code: 'decrypt-failed' })
-      expect(cryptoMocks.openVaultProjection).toHaveBeenCalledTimes(1)
+      expect(cryptoMocks.openMemberVaultProjection).toHaveBeenCalledTimes(1)
       expect(sealedEpochs()).toEqual([2])
       expect(client.createEntry).toHaveBeenCalledTimes(1)
     })
@@ -559,8 +573,8 @@ describe('captured Credential canonical writer', () => {
     })
     it('does not seed the next session from an open that finished after lock', async () => {
       let finishOpen!: () => void
-      cryptoMocks.openVaultProjection.mockImplementationOnce(() => new Promise((resolve) => {
-        finishOpen = () => resolve({ vaultKey: new Uint8Array(32).fill(1), metadata: { name: 'Personal' } })
+      cryptoMocks.openMemberVaultProjection.mockImplementationOnce(() => new Promise((resolve) => {
+        finishOpen = () => resolve({ vaultKey: { free: vi.fn() }, metadata: { name: 'Personal' } })
       }))
       client.getVault.mockResolvedValueOnce(projection(2))
       const pending = writer.save(registration, url, create, authorized)
@@ -597,7 +611,7 @@ describe('captured Credential canonical writer', () => {
       submit.mockRejectedValueOnce(new VaultClientError('unauthorized', 'expired'))
       client.getVault.mockResolvedValueOnce(projection(1))
       writer = new Protocol2CredentialWriter({ client, data, canWrite, keyEpochFloor,
-        session: { getUserId: async () => USER, getPrivateKey: () => privateKey, getAccessToken: async () => 'token',
+        session: { getUserId: async () => USER, getMemberKey: () => memberKey, getAccessToken: async () => 'token',
           refreshAccessToken: async () => { await keyEpochFloor.observe(USER, projection(2), async () => undefined); return 'refreshed' } },
       } as unknown as CredentialWriterDeps)
 
@@ -611,7 +625,7 @@ describe('captured Credential canonical writer', () => {
       client.getVault.mockResolvedValueOnce({ ...projection(1), id: other })
       await writer.save(registration, url, { ...create, vaultId: other }, authorized)
       writer = new Protocol2CredentialWriter({ client, data, canWrite, keyEpochFloor,
-        session: { getUserId: async () => '99999999-9999-4999-8999-999999999999', getPrivateKey: () => privateKey,
+        session: { getUserId: async () => '99999999-9999-4999-8999-999999999999', getMemberKey: () => memberKey,
           getAccessToken: async () => 'token', refreshAccessToken: async () => 'refreshed' },
       } as unknown as CredentialWriterDeps)
       client.getVault.mockResolvedValueOnce(projection(1))

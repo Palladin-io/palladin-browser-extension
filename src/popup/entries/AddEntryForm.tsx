@@ -190,7 +190,7 @@ export function AddEntryForm({ client, initialEntry, onSave, onSaved, onBack, ca
 
       {entryType === "creditCard" ? <>
         {compactCapture ? null : <EntryField label={t("card.cardholder")} value={draft.cardholderName} onChange={(value) => update("cardholderName", value)} required autoComplete={captureFormId ? "off" : "cc-name"} />}
-        <EntryField revealable={!!captureFormId} label={t("card.number")} value={draft.cardNumber} onChange={(value) => update("cardNumber", value)} required autoComplete={initialEntry ? "off" : "cc-number"} type={initialEntry ? "password" : "text"} inputMode="numeric" pattern="[0-9 -]{8,32}" maxLength={32} />
+        <EntryField revealable={!!captureFormId} label={t("card.number")} value={draft.cardNumber} onChange={(value) => update("cardNumber", value)} required autoComplete={initialEntry ? "off" : "cc-number"} type={initialEntry ? "password" : "text"} inputMode="numeric" pattern="[0-9 \-]{8,32}" maxLength={32} />
         {!captureFormId ? <EntryField revealable={!!captureFormId} label={t("card.cvv")} value={draft.cvv} onChange={(value) => update("cvv", value)} autoComplete="off" type="password" inputMode="numeric" pattern="[0-9]{3,4}" maxLength={4} /> : null}
         {compactCapture ? null : <div className="entry-form-expiry">
           <EntryField label={t("card.expiryMonth")} value={draft.expiryMonth} onChange={(value) => update("expiryMonth", value)} required autoComplete={captureFormId ? "off" : "cc-exp-month"} inputMode="numeric" pattern="(0[1-9]|1[0-2])" placeholder={t("card.expiryMonthPlaceholder")} />

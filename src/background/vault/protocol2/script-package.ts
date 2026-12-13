@@ -1,23 +1,26 @@
+import type { SecretKeyHandle } from '@palladin/crypto'
 import {
   buildCanonicalScriptExecutionManifest,
   currentVaultPlaintext,
   fromBase64,
-  openVaultDerivedEnvelope,
   sealCanonicalScriptExecutionPackage,
+  vaultSigningPublication,
   wipe,
   type ScriptExecutionPackageReferenceInput,
 } from '@palladin/crypto';
 import type { EncryptedVaultSummary } from './contracts';
+import { openVaultManifestSigningKey } from './vault-keys';
 
 export async function buildVaultScriptPackage(input: {
   vault: EncryptedVaultSummary;
-  vaultKey: Uint8Array;
+  vaultKey: SecretKeyHandle;
   scriptEntryId: string;
   scriptRevision: string;
   secret: currentVaultPlaintext.MemberSecretV1;
   agentId: string;
   agentAccessEpoch: number;
   agentPublicKey: string;
+  agentKeySuiteId: string;
   recipientKeyVersion: number;
   grantId: string;
   packageRevision: string;
@@ -42,10 +45,10 @@ export async function buildVaultScriptPackage(input: {
   )
     throw new Error('Unavailable script signing material');
   const entries: ScriptExecutionPackageReferenceInput[] = [];
-  const recipient = fromBase64(input.agentPublicKey);
-  let signingKey: Uint8Array | undefined;
+  const recipient = { keySuiteId: input.agentKeySuiteId, publicKey: fromBase64(input.agentPublicKey) };
+  let signingKey: SecretKeyHandle | undefined;
   try {
-    signingKey = await openVaultDerivedEnvelope(signing, input.vaultKey);
+    signingKey = openVaultManifestSigningKey(vault, signing, input.vaultKey);
     const referenceRevisions: Record<string, string> = {};
     for (const entryId of new Set(
       secret.content.refs.map((ref) => ref.entryId),
@@ -75,14 +78,16 @@ export async function buildVaultScriptPackage(input: {
       grantId: input.grantId,
       packageRevision: input.packageRevision,
       recipientAgentKeyVersion: input.recipientKeyVersion,
-      recipientAgentPublicKey: recipient,
+      recipientAgentKey: recipient,
       vaultSigningKeyVersion: vault.currentKeyEpoch.manifestSigningKeyVersion,
       vaultSigningPrivateKey: signingKey,
+      // A hybrid key signs the successor format, which binds the Vault's authenticated publication.
+      vaultSigningPublication: vaultSigningPublication(vault.vaultManifestSigningPublicKey),
       entries,
     });
   } finally {
-    wipe(recipient);
-    if (signingKey) wipe(signingKey);
+    wipe(recipient.publicKey);
+    signingKey?.free();
     for (const entry of entries) wipe(entry.encodedMemberSecret);
   }
 }

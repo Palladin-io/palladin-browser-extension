@@ -1,3 +1,4 @@
+import { memberKeyHandle } from '../../test/key-handles';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { vaultCommandDeps } from './runtime';
 import { sessionManager } from '../session/runtime';
@@ -22,8 +23,8 @@ describe('popup generator fill runtime boundary', () => {
       return { ok: true };
     });
     vi.stubGlobal('chrome', { tabs: { query: vi.fn(async () => [{ id: activeTab }]), sendMessage } });
-    const keys = { privateKey: new Uint8Array(32) };
-    vi.spyOn(sessionManager, 'getKeys').mockReturnValue(keys as ReturnType<typeof sessionManager.getKeys>);
+    const keys = { privateKey: memberKeyHandle() };
+    vi.spyOn(sessionManager, 'getKeys').mockReturnValue(keys as unknown as ReturnType<typeof sessionManager.getKeys>);
     try {
       const result = await vaultCommandDeps.sendFill({ id: 7, url, documentId, browserDocumentId }, null,
         [{ kind: 'generated', value: 'synthetic-strong-password' }], false);

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { signInMethodIdSchema } from '@palladin/crypto';
+import { isSignInMethodId } from '@palladin/crypto';
 import { SIGN_IN_PROVIDERS, type SignInProvider } from '../signin/providers';
 import type {
   AgentIdentity,
@@ -59,7 +59,7 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('workspace/sign-in'),
-      fieldId: signInMethodIdSchema.nullable(),
+      fieldId: z.string().refine(isSignInMethodId).nullable(),
       agentVisible: z.boolean(),
       ...scope,
       binding: z

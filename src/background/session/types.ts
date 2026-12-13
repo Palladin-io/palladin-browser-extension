@@ -1,3 +1,5 @@
+import type { SecretKeyHandle } from '@palladin/crypto';
+
 /**
  * Shared session vocabulary. The keys themselves are `Uint8Array` while they
  * live in worker memory; the persisted forms (base64) are internal to
@@ -40,18 +42,25 @@ export interface AccountMaterial {
   readonly encryptedPrivateKey: string;
 }
 
-/** In-memory key material. Callers must never persist or log these buffers. */
+/** In-memory key material: crypto core handles that never expose key bytes to JavaScript. */
 export interface SessionKeys {
-  /** 32-byte Argon2id-derived master key. */
-  readonly masterKey: Uint8Array;
-  /** 32-byte X25519 private key recovered by unwrapping {@link AccountMaterial.encryptedPrivateKey}. */
-  readonly privateKey: Uint8Array;
+  /** Argon2id-derived master key. */
+  readonly masterKey: SecretKeyHandle;
+  /** Member private key recovered by unwrapping {@link AccountMaterial.encryptedPrivateKey}. */
+  readonly privateKey: SecretKeyHandle;
+  /** Directory version of {@link privateKey} from authenticated account state. */
+  readonly memberKeyVersion: number;
 }
+
+/** What an unlock source can recover from cached material alone. */
+export type DerivedSessionKeys = Omit<SessionKeys, "memberKeyVersion">;
 
 /** Result of starting a login: either fully done, or a pending TOTP second factor. */
 export type LoginResult =
   | { readonly status: "unlocked" }
-  | { readonly status: "totp-required"; readonly challengeToken: string };
+  | { readonly status: "totp-required"; readonly challengeToken: string }
+  /** Identity v2 account on a browser without its Secret Key; nothing was derived or sent. */
+  | { readonly status: "secret-key-required" };
 
 /** Typed failures so callers (popup) can localise without string-matching. */
 export type SessionErrorCode =
@@ -59,8 +68,12 @@ export type SessionErrorCode =
   | "incorrect-password"
   | "no-account-material"
   | "unsupported-security"
+  | "upgrade-required"
   | "not-authenticated"
   | "rate-limited"
+  | "secret-key-required"
+  | "secret-key-invalid"
+  | "secret-key-transfer-failed"
   | "network";
 
 export class SessionError extends Error {

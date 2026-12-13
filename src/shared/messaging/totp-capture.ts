@@ -1,4 +1,3 @@
-import type { CapturedTotpIdentityFields } from '@shared/totp-capture';
 export const TOTP_CAPTURE_CHANNEL = 'palladin.totp-capture' as const;
 export interface TotpEntryRef { id: string; vaultId: string }
 type Base = { channel: typeof TOTP_CAPTURE_CHANNEL };
@@ -29,12 +28,11 @@ export function isTotpPopupCommand(x: unknown): x is TotpPopupCommand {
     && bounded(x.create.label, 512) && typeof x.create.username === 'string' && x.create.username.length <= 512);
 }
 
-export function isTotpVerificationRequest(value: unknown): value is Base & { type: 'verify-page'; expected: CapturedTotpIdentityFields } {
-  if (!record(value) || !only(value, ['channel', 'type', 'expected']) || value.channel !== TOTP_CAPTURE_CHANNEL || value.type !== 'verify-page' || !record(value.expected)) return false;
-  const expected = value.expected;
-  return only(expected, ['secret', 'algorithm', 'digits', 'period', 'issuer', 'account'])
-    && bounded(expected.secret, 256) && (expected.algorithm === 'SHA1' || expected.algorithm === 'SHA256' || expected.algorithm === 'SHA512')
-    && (expected.digits === 6 || expected.digits === 8) && Number.isInteger(expected.period) && (expected.period as number) > 0 && (expected.period as number) <= 3600
-    && (expected.issuer === null || typeof expected.issuer === 'string' && expected.issuer.length <= 2048)
-    && (expected.account === null || typeof expected.account === 'string' && expected.account.length <= 2048);
+/** The worker asks for the page's single current setup URI and compares it after its own parse. */
+export function isTotpVerificationRequest(value: unknown): value is Base & { type: 'verify-page' } {
+  return record(value) && only(value, ['channel', 'type']) && value.channel === TOTP_CAPTURE_CHANNEL && value.type === 'verify-page';
+}
+
+export function isTotpVerificationResponse(value: unknown): value is string | null {
+  return value === null || bounded(value, 2048);
 }

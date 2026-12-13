@@ -1,3 +1,4 @@
+import { deferUntilCryptoCore, initCryptoCore, runtimeMessageAfterCryptoCore } from "@shared/crypto/core";
 import { UPDATE_READY_KEY } from "@shared/config/extension-update";
 import { restoreContentScripts } from './restore-content-scripts';
 import { isCaptureDetectedMessage } from '@shared/messaging/capture';
@@ -423,7 +424,7 @@ chrome.runtime.onConnect.addListener((port) => {
     );
   }
 
-  port.onMessage.addListener((raw) => {
+  port.onMessage.addListener(deferUntilCryptoCore((raw: unknown) => {
     // This private, value-free ping exists only to prevent Chrome's normal
     // ~30-second MV3 idle shutdown while keys are intentionally unlocked. It
     // never calls touchActivity and never crosses into the page-facing bridge.
@@ -452,20 +453,20 @@ chrome.runtime.onConnect.addListener((port) => {
     if (raw.type === 'share-save/response') return;
     const reply = routePortMessage(raw);
     if (reply) port.postMessage(reply);
-  });
+  }));
 });
 
 // Content scripts may report only a shape-only, top-frame new-password
 // candidate. This listener has a separate sender gate from the popup channel.
 // Discovery exposes no session state; authorization still occurs on the native document-bound Port.
-chrome.runtime.onMessage.addListener((raw, sender, respond) => {
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, respond) => {
   const draft=inlineCaptureReview.readDraft(raw,sender);
   if(!draft)return false;
   void draft.then(respond).catch(()=>respond({draft:null}));
   return true;
-});
+}));
 
-chrome.runtime.onMessage.addListener((raw, sender, respond) => {
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, respond) => {
   if (!raw || typeof raw !== 'object' || Object.keys(raw).length !== 1 || raw.type !== 'shared-unlock/discover') return false;
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || sender.tab?.incognito !== false || !sender.url) { respond(false); return false; }
   void initializeServerConfig().then(() => {
@@ -473,9 +474,9 @@ chrome.runtime.onMessage.addListener((raw, sender, respond) => {
     respond(sender.origin === origin && serverConfig.sharedUnlockEnvironments.some(item => item.webOrigin === origin));
   }).catch(() => respond(false));
   return true;
-});
+}));
 
-chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, sendResponse) => {
   if (isGeneratorPreviewCommand(raw)) {
     void withServerOperation(() => handleGeneratorPreview(raw, sender)).then(sendResponse,
       () => sendResponse({ status: 'blocked', reason: 'stale-prompt', saveAvailable: false }));
@@ -489,13 +490,13 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
   if (!isCaptureDetectedMessage(raw)) return false;
   void handleCaptureContentRuntimeMessage(raw, sender, chrome.runtime.id).then(sendResponse, () => sendResponse({accepted:false}));
   return true;
-});
+}));
 
 chrome.tabs.onRemoved.addListener((tabId) => { captureCoordinator.clearTab(tabId); inlineAutofillRecency.clearTab(tabId); credentialCaptureCoordinator.clearTab(tabId); if (totpCaptureCoordinator.clearTab(tabId)) publishTotpInvalidation(); clearTotpObservation(tabId); });
 chrome.tabs.onRemoved.addListener((tabId) => federatedSignIn.tabRemoved(tabId));
 chrome.tabs.onRemoved.addListener((tabId) => oneClickRuns.clearTab(tabId));
 
-chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, sendResponse) => {
   if (!isFederatedSignInCommand(raw)) return false;
   void (async () => {
   const source = await federatedSignInSource(raw, sender);
@@ -526,7 +527,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     finally { lease.release(); }
   })();
   return true;
-});
+}));
 
 chrome.tabs.onRemoved.addListener((tabId) => { publishSecretCaptureInvalidation(secretCaptureCoordinator.removedTab(tabId)); secretCaptureFrames.clearTab(tabId); });
 chrome.tabs.onUpdated.addListener((tabId, change) => {
@@ -536,7 +537,7 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (totpCaptureCoordinator.clearTab(tabId)) publishTotpInvalidation(); clearTotpObservation(tabId);
   publishSecretCaptureInvalidation(secretCaptureCoordinator.clearTab(tabId));
 });
-chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, sendResponse) => {
   if (!isTotpContentCommand(raw)) return false;
   if (raw.type === 'open') {
     void (async () => {
@@ -561,8 +562,8 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     if (result.status === 'accepted') void chrome.runtime.sendMessage({ type: 'totp-capture/available' }).catch(() => undefined);
   }).catch(() => sendResponse({ status: 'error' }));
   return true;
-});
-chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+}));
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, sendResponse) => {
   if (!isSecretCaptureContentCommand(raw)) return false;
   if (raw.type === 'open') {
     void (async () => {
@@ -592,7 +593,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     }
   }).catch(() => sendResponse({ status: 'error' }));
   return true;
-});
+}));
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (shareSave.clearTab(tabId)) publishShareSaveChanged();
 });
@@ -603,7 +604,7 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.url) credentialCaptureCoordinator.navigation(tabId, change.url);
 });
 
-chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, sendResponse) => {
   if (!isCredentialCaptureCommand(raw)) return false;
   void (async () => {
   const source = await credentialCaptureSource(raw, sender);
@@ -633,7 +634,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     finally { lease.release(); }
   })();
   return true;
-});
+}));
 
 // Top-frame isolated content scripts request value-free matching suggestions,
 // then may fill one explicitly selected Entry. The browser-authenticated sender
@@ -644,7 +645,7 @@ const reportFormCompatibility = createFormCompatibilityReporter({
   extensionVersion: chrome.runtime.getManifest().version,
 });
 
-chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, sendResponse) => {
   if (!isOneClickCommand(raw)) return false;
   // Top frame only, with the browser-authenticated document and URL.
   const source = sender.frameId === 0 && sender.tab?.incognito !== true
@@ -659,9 +660,9 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     finally { lease.release(); }
   })();
   return true;
-});
+}));
 
-chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, sendResponse) => {
   if (!isInlineAutofillCommand(raw)) return false;
   if (raw.type === "inline/submit-unavailable") {
     // Only the browser-authenticated inline frame URL supplies the host.
@@ -721,12 +722,12 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     }
   })();
   return true;
-});
+}));
 
 // Popup ↔ worker command channel. Session commands (login / unlock / lock /
 // logout / settings) are tried first; anything they don't recognise is offered
 // to capture and then the vault command surface.
-chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, sendResponse) => {
   if (!isTrustedExtensionPage(sender, chrome.runtime.id, chrome.runtime.getURL(""))) return false;
   if (isNativeLoginCaptureCommand(raw, isManualEntrySaveInput)) {
     void withServerOperation(async () => await dispatchNativeLoginCapture(raw, sender, chrome.runtime.id, chrome.runtime.getURL('')) ?? { status: 'unavailable' as const }).then(result => {
@@ -889,7 +890,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
   })();
   // Returning true keeps the message channel open for the async response.
   return true;
-});
+}));
 
 async function removeUnusedServerPermission(
   candidateApiUrl: string,
@@ -905,6 +906,8 @@ async function removeUnusedServerPermission(
   await chrome.permissions.remove({ origins: [candidateOrigin] }).catch(() => false);
 }
 
+void initCryptoCore().catch(() => logger.warn("crypto-core-unavailable"));
+
 void chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 
 // Chrome applies a downloaded update when the worker is idle; the popup may apply it now.
@@ -917,7 +920,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   void openOnboardingAfterInstall(details).catch(() => undefined);
 });
 
-chrome.alarms.onAlarm.addListener((alarm) => {
+chrome.alarms.onAlarm.addListener(deferUntilCryptoCore((alarm) => {
   handleNativeAgentAlarm(alarm.name);
   // Idle auto-lock: the manager wipes keys when this fires.
   sessionAutoLock.dispatch(alarm.name);
@@ -936,4 +939,4 @@ chrome.alarms.onAlarm.addListener((alarm) => {
       "vault refresh on alarm failed",
     );
   });
-});
+}));

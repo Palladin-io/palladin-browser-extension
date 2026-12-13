@@ -46,6 +46,7 @@ export function validateBuiltManifest(
     `${target}: unexpected optional host permissions`,
   );
   validateContentLoaders(manifest, outputDirectory, target);
+  validateCryptoCoreBoundary(manifest, outputDirectory, target);
 
   validateSharedUnlockRouting(manifest, target, sharedUnlockEnvironments);
   if (target === "chromium") validateChromium(manifest, outputDirectory, channel);
@@ -68,6 +69,19 @@ function validateContentLoaders(manifest, outputDirectory, target) {
       .slice(0, 12);
     invariant(digest === match?.[1], `${target}: content loader hash does not match its bytes`);
   }
+}
+
+/**
+ * Content scripts carry no crypto core: their chunks are web-accessible, so a core chunk or
+ * the `.wasm` module there would be fetchable by every page.
+ */
+export function validateCryptoCoreBoundary(manifest, outputDirectory, target, read = (path) => readFileSync(resolve(outputDirectory, path), "utf8")) {
+  const resources = (manifest.web_accessible_resources ?? []).flatMap((entry) => entry.resources ?? []);
+  invariant(!resources.some((path) => path.endsWith(".wasm")), `${target}: the crypto core is web-accessible`);
+  const scripts = [...resources, ...(manifest.content_scripts ?? []).flatMap((entry) => entry.js ?? [])]
+    .filter((path) => path.endsWith(".js"));
+  invariant(!scripts.some((path) => read(path).includes("palladin_crypto_wasm_bg")),
+    `${target}: a content script chunk loads the crypto core`);
 }
 
 function validateChromium(manifest, outputDirectory, channel) {

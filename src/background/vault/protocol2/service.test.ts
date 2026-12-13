@@ -1,3 +1,5 @@
+import { memberKeyHandle } from '../../../test/key-handles';
+import { SecretKeyHandle } from '@palladin/crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ActiveCachedEntry, ActiveCacheState, MemberSyncCache } from './cache'
@@ -18,15 +20,16 @@ import { VaultClientError } from '../transport'
 import { Protocol2VaultDataService, type Protocol2SessionAccessor } from './service'
 import { sharedCopySecret } from '../shared-copy'
 
+const vaultKeyHandle = vi.hoisted(() => ({ free: vi.fn() }))
 const cryptoMocks = vi.hoisted(() => ({
   openMemberIndex: vi.fn(),
   openMemberSecret: vi.fn(),
   openCurrentMemberSecret: vi.fn(),
-  openVaultProjection: vi.fn(async () => ({
+  openMemberVaultProjection: vi.fn(async () => ({
     metadata: { name: 'Personal' },
-    vaultKey: new Uint8Array(32).fill(1),
+    vaultKey: vaultKeyHandle,
   })),
-  openVaultDerivedEnvelope: vi.fn(async () => new Uint8Array(32).fill(2)),
+  openVaultDerivedKey: vi.fn(() => ({ free: vi.fn() })),
   sealCanonicalEntry: vi.fn(),
   sealCurrentCanonicalEntry: vi.fn(),
   wipe: vi.fn(),
@@ -35,6 +38,9 @@ const cryptoMocks = vi.hoisted(() => ({
 vi.mock('@palladin/crypto', async (importOriginal) => ({
   ...await importOriginal<typeof import('@palladin/crypto')>(),
   ...cryptoMocks,
+}))
+vi.mock('@shared/crypto/member-key', () => ({
+  openMemberVaultProjection: (...args: unknown[]) => (cryptoMocks.openMemberVaultProjection as (...a: unknown[]) => unknown)(...args),
 }))
 
 const USER_ID = '11111111-1111-4111-8111-111111111111'
@@ -207,12 +213,12 @@ function harness(
     removeProfile: vi.fn(async () => undefined),
     clearAll: vi.fn(async () => undefined),
   }
-  const privateKey = new Uint8Array(32).fill(3)
+  const memberKey = { memberKeyVersion: 1, privateKey: memberKeyHandle() }
   const session: Protocol2SessionAccessor = {
     getAccessToken: async () => 'token',
     refreshAccessToken: async () => null,
     getUserId: async () => USER_ID,
-    getPrivateKey: () => privateKey,
+    getMemberKey: () => memberKey,
   }
   const service = new Protocol2VaultDataService({
     client: client as unknown as Protocol2VaultClient,
@@ -443,13 +449,13 @@ describe('Protocol2VaultDataService canonical password capture', () => {
     await service.getMetadata()
 
     expect(client.getVault).not.toHaveBeenCalled()
-    expect(cryptoMocks.openVaultProjection).toHaveBeenCalledWith(
+    expect(cryptoMocks.openMemberVaultProjection).toHaveBeenCalledWith(
       expect.objectContaining({
         id: VAULT_ID,
         organizationId: USER_ID,
         metadataRevision: '1',
       }),
-      expect.any(Uint8Array),
+      expect.objectContaining({ privateKey: expect.any(SecretKeyHandle) }),
       USER_ID,
     )
   })
@@ -866,7 +872,7 @@ describe('Protocol2VaultDataService canonical password capture', () => {
   it('does not save a generated credential after locking during icon preparation', async () => {
     const { service, client, session } = harness()
     await service.refresh()
-    client.resolveWebsiteIcon.mockImplementation(async () => { session.getPrivateKey = () => null; return null })
+    client.resolveWebsiteIcon.mockImplementation(async () => { session.getMemberKey = () => null; return null })
     await expect(service.saveGeneratedPassword({ kind: 'registration', site: 'example.com',
       url: 'https://accounts.example.com/register', password: 'generated-password' }))
       .rejects.toMatchObject({ code: 'locked' })
@@ -1023,7 +1029,7 @@ describe('Protocol2VaultDataService canonical password capture', () => {
       icon: 'public-asset:11111111-1111-4111-8111-111111111111' })
     const rejected = expect(saving).rejects.toThrow('Session changed')
     await vi.waitFor(() => expect(client.getCatalogIcon).toHaveBeenCalled())
-    session.getPrivateKey = () => new Uint8Array(32).fill(9)
+    session.getMemberKey = () => ({ memberKeyVersion: 1, privateKey: memberKeyHandle(1) })
     resolve({ kind: 'publicAsset', assetId: USER_ID, revision: 1, url: 'https://example.test/icon.png' })
     await rejected
     expect(client.issueEntryCreationChallenge).not.toHaveBeenCalled()
@@ -1206,7 +1212,7 @@ describe('Vault key epoch floor on canonical writes', () => {
 describe('Vault key epoch floor raised during a canonical write', () => {
   const raised = { ...vault, memberKeyGeneration: 2, currentKeyEpoch: { ...vault.currentKeyEpoch, vaultKeyVersion: 2 } }
   const cases = [
-    ['create', 'before sealing', 'openVaultDerivedEnvelope'],
+    ['create', 'before sealing', 'openMemberVaultProjection'],
     ['create', 'before submitting', 'sealCanonicalEntry'],
     ['update', 'before sealing', 'openMemberSecret'],
     ['update', 'before submitting', 'sealCanonicalEntry'],
@@ -1273,12 +1279,12 @@ describe('Entry deletion', () => {
     expect(cryptoMocks.sealCurrentCanonicalEntry).toHaveBeenCalledWith(expect.objectContaining({
       organizationId: USER_ID, vaultId: VAULT_ID, entryId: ENTRY_ID,
       revision: '2', entryKeyVersion: 2, memberIndexRevision: '2',
-    }), expect.objectContaining({ memberLabel: 'Example' }), expect.any(Uint8Array), expect.any(Uint8Array), 5)
+    }), expect.objectContaining({ memberLabel: 'Example' }), vaultKeyHandle, expect.objectContaining({ free: expect.any(Function) }), 5)
   })
 
   it('does not send a mutation while locked', async () => {
     const { service, client, session } = harness()
-    session.getPrivateKey = () => null
+    session.getMemberKey = () => null
     await expect(service.deleteEntry(VAULT_ID, ENTRY_ID)).rejects.toMatchObject({ code: 'locked' })
     expect(client.deleteEntry).not.toHaveBeenCalled()
   })
@@ -1314,7 +1320,7 @@ describe('Entry deletion', () => {
     cryptoMocks.openCurrentMemberSecret.mockRejectedValueOnce(new Error('scope mismatch'))
     await expect(service.deleteEntry(VAULT_ID, ENTRY_ID)).rejects.toThrow('scope mismatch')
     expect(client.deleteEntry).not.toHaveBeenCalled()
-    expect(cryptoMocks.wipe).toHaveBeenCalled()
+    expect(vaultKeyHandle.free).toHaveBeenCalled()
   })
 
   it('keeps a committed deletion successful and blocks stale reads until a failed purge recovers', async () => {
@@ -1386,7 +1392,7 @@ describe('captured mutation async session races', () => {
     const { service, client, session } = harness(); await service.refresh();
     let final = false;
     const user = session.getUserId;
-    session.getUserId = async () => { const result = await user(); if (final) session.getPrivateKey = () => null; return result; };
+    session.getUserId = async () => { const result = await user(); if (final) session.getMemberKey = () => null; return result; };
     await expect(service.saveEntry({ entryType: 'key', label: 'Capture', value: 'synthetic-value' }, VAULT_ID, async () => { final = true; })).rejects.toThrow();
     expect(client.createEntry).not.toHaveBeenCalled();
   });

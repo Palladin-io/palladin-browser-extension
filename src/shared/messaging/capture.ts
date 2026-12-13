@@ -1,4 +1,10 @@
-import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH, PASSPHRASE_MIN_WORDS, PASSPHRASE_MAX_WORDS, type PasswordOptions, type PassphraseOptions } from '@palladin/crypto';
+import type { PasswordOptions, PassphraseOptions } from '@palladin/crypto';
+
+// Content scripts carry no crypto core, so the generator bounds are copied here; a test
+// keeps them equal to the package's.
+export const GENERATOR_BOUNDS = { passwordMinLength: 8, passwordMaxLength: 64, passphraseMinWords: 4, passphraseMaxWords: 10 } as const;
+const { passwordMinLength: PASSWORD_MIN_LENGTH, passwordMaxLength: PASSWORD_MAX_LENGTH,
+  passphraseMinWords: PASSPHRASE_MIN_WORDS, passphraseMaxWords: PASSPHRASE_MAX_WORDS } = GENERATOR_BOUNDS;
 
 /**
  * Typed capture vocabulary for new-password forms.

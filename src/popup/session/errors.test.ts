@@ -24,6 +24,11 @@ describe("messageForError", () => {
       .toBe("Too many attempts. Try again later.");
   });
 
+  it("tells a password-only account to be created again", () => {
+    expect(messageForError(new PopupSessionError("upgrade-required"), "sign-in")).toBe("This account must be created again.");
+    expect(messageForError(new PopupSessionError("upgrade-required"), "unlock")).toBe("This account must be created again.");
+  });
+
   it("never leaks a raw non-session error", () => {
     expect(messageForError(new Error("secret=hunter2"), "sign-in")).not.toMatch(/hunter2/);
   });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TotpCaptureCoordinator } from './totp-coordinator';
+import { TotpCaptureCoordinator, totpPageMatches } from './totp-coordinator';
+import { parseCapturedTotp } from '@shared/totp-capture';
 const uri = 'otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP&issuer=Example';
 const source = { tabId: 1, frameId: 0, browserDocumentId: 'browser', topDocumentId: 'browser', documentId: 'document', url: 'https://example.com/setup' };
 const target = { action: 'update' as const, vaultId: 'vault', entryId: 'entry', revision: '4', label: 'Alice', vaultLabel: 'Personal', hasTotp: true };
@@ -239,4 +240,14 @@ it.each(['live', 'navigated', 'locked'])('persists TOTP mute only for an authori
     expect(await c.observe(uri, source, () => true, true)).toMatchObject({status:'accepted'});
   } else expect(mute).not.toHaveBeenCalled();
   c.clear();
+});
+
+it('matches the page-reported setup only after the worker parses it with the core', () => {
+  const expected = parseCapturedTotp(uri)!;
+  expect(totpPageMatches(uri, expected)).toBe(true);
+  expect(totpPageMatches('otpauth://totp/Example%3Aalice?issuer=Example&digits=6&secret=JBSWY3DPEHPK3PXP', expected)).toBe(true);
+  expect(totpPageMatches(uri.replace('JBSWY3DPEHPK3PXP', 'KRSXG5DSNFXGOIDB'), expected)).toBe(false);
+  expect(totpPageMatches('otpauth://totp/x?secret=!', expected)).toBe(false);
+  expect(totpPageMatches(null, expected)).toBe(false);
+  expect(totpPageMatches(true, expected)).toBe(false);
 });

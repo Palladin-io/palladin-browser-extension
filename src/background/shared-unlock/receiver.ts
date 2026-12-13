@@ -1,5 +1,7 @@
-import { wipe, type SharedUnlockContext } from "@palladin/crypto";
+import type { SharedUnlockContext } from "@palladin/crypto";
+import { releaseKey } from "../../shared/crypto/core";
 import { createSharedUnlockReceiverCrypto } from "../../shared/crypto/shared-unlock-receiver";
+import { assertSecretKeyProfile } from "../session/identity-profile";
 import type { SessionManager } from "../session/session-manager";
 import type { SharedUnlockInstaller } from "../session/shared-unlock-install";
 import type { SessionKeys } from "../session/types";
@@ -76,7 +78,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
     abort.abort();
     installer?.cancel();
     receiver?.dispose();
-    if (keys) { wipe(keys.masterKey); wipe(keys.privateKey); }
+    if (keys) { releaseKey(keys.masterKey); releaseKey(keys.privateKey); }
     void revoke();
   };
   const timeout = setTimeout(cancel, 30_000);
@@ -110,7 +112,8 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
     cancel,
     async receive(input: {
       operation: SharedUnlockOperation;
-      verifiedSourcePublicKey: string;
+      /** Source KEM ciphertext from the handoff on the same verified browser route. */
+      kemCiphertext: string;
       envelope(signal: AbortSignal): Promise<unknown>;
       acknowledge(result: SharedUnlockAcknowledgement): void;
     }): Promise<SharedUnlockReceived> {
@@ -120,7 +123,10 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         assertCurrent();
         const offered = { ...input.operation, context: { ...input.operation.context } };
         assertBinding(offered.context);
-        const signature = await cryptoReceiver.consumeProof(offered, input.verifiedSourcePublicKey);
+        // A password-only account fails before the one-time operation is consumed.
+        assertSecretKeyProfile({ profileId: offered.keyContext.kdfProfileId,
+          securityVersion: offered.keyContext.securityVersion, kdfSalt: offered.keyContext.kdfSalt });
+        const signature = await cryptoReceiver.consumeProof(offered, input.kemCiphertext);
         assertCurrent();
         const consumed = await wait(api.consume(apiUrl, offered.context.operationId, signature, abort.signal));
         assertBinding(consumed.context);
@@ -130,7 +136,9 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         assertCurrent();
         keys = await cryptoReceiver.open(envelope);
         assertCurrent();
-        const commit = await wait(api.commit(apiUrl, consumed.context.operationId, cryptoReceiver.commitProof(), abort.signal, response => {
+        const commitSignature = await wait(cryptoReceiver.commitProof());
+        assertCurrent();
+        const commit = await wait(api.commit(apiUrl, consumed.context.operationId, commitSignature, abort.signal, response => {
           issued = response;
           if (closed) void revoke().then(() => { if (issued === response) issued = null; });
         }));
@@ -185,7 +193,7 @@ export async function beginSharedUnlockReceiver(route: SharedUnlockReceiverRoute
         catch { /* Best effort, no retry/deferred ACK or group action. */ }
         return result;
       } finally {
-        if (keys) { wipe(keys.masterKey); wipe(keys.privateKey); keys = null; }
+        if (keys) { releaseKey(keys.masterKey); releaseKey(keys.privateKey); keys = null; }
         cryptoReceiver.dispose();
         release();
         if (!installer?.completed) { cancel(); await revoke(); }

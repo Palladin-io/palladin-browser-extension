@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startSharedUnlockBrowserCoordinator, type SharedUnlockCoordinatorClient, type SharedUnlockCoordinatorRoute } from "./browser-coordinator";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import type { SharedUnlockOperation } from "./api-types";
-import type { SharedUnlockEnvelope } from "@palladin/crypto";
-import fixtures from "./fixtures/session-api-v1.json";
+import { IDENTITY_ACCOUNT_SECRET_PROFILE, type SharedUnlockEnvelope } from "@palladin/crypto";
+import fixtures from "./fixtures/session-api-v2.json";
 import { SharedUnlockAuthorizationRetiredError } from "./expiry-store";
 import { SharedUnlockPreferenceState } from "./preference-state";
 
@@ -15,7 +15,10 @@ afterEach(() => {
   else Reflect.deleteProperty(AbortSignal, 'any');
 });
 
-const operation = fixtures.responses.find(r => r.type === "operation")!.body as SharedUnlockOperation;
+const fixtureOperation = fixtures.responses.find(r => r.type === "operation")!.body as SharedUnlockOperation;
+// The shared protocol fixture still names a password-only account; only Secret Key accounts unlock.
+const operation: SharedUnlockOperation = { ...fixtureOperation, keyContext: { ...fixtureOperation.keyContext,
+  securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, publicKey: "M".repeat(1621) + "Q" } };
 const accountId = operation.context.accountId, organizationId = operation.context.organizationId, linkId = operation.context.linkId;
 const settle = async () => { for (let i = 0; i < 160; i++) await Promise.resolve(); };
 let counter = 0;
@@ -43,13 +46,13 @@ function endpoint(role: "web" | "extension", source: boolean) {
     selectLink: vi.fn(async (_accountId, proposed) => proposed ?? linkId),
     prepareSource: vi.fn(async () => ({ linkEpoch: operation.context.linkEpoch, preferenceRevision: operation.context.preferenceRevision })),
     checkReceiver: vi.fn(async () => {}),
-    source: vi.fn(async (binding, _signal, check) => ({ publicKey: operation.sourcePublicKey, cancel: vi.fn(), send: async (input: Parameters<Awaited<ReturnType<SharedUnlockCoordinatorClient["source"]>>["send"]>[0]) => {
+    source: vi.fn(async (binding, _signal, check) => ({ cancel: vi.fn(), send: async (input: Parameters<Awaited<ReturnType<SharedUnlockCoordinatorClient["source"]>>["send"]>[0]) => {
       await input.verifyRecipient(); check();
       const context = { ...operation.context, ...binding, direction: role === "web" ? "web-to-extension" as const : "extension-to-web" as const };
-      const packet = { operation: { ...operation, context, sourcePublicKey: operation.sourcePublicKey,
+      const packet = { operation: { ...operation, context,
         recipientPublicKey: input.recipientPublicKey, recipientProofPublicKey: input.recipientProofPublicKey },
-      envelope: { protocol: "palladin.shared-unlock.v1", suite: "X25519-HKDF-SHA256-XCHACHA20POLY1305", context,
-        sourcePublicKey: operation.sourcePublicKey, recipientPublicKey: input.recipientPublicKey, nonce: "A".repeat(32), ciphertext: "A".repeat(64) } as SharedUnlockEnvelope };
+      envelope: { protocol: "palladin.shared-unlock.v2", suite: "XWING-HKDF-SHA256-XCHACHA20POLY1305", context,
+        recipientPublicKey: input.recipientPublicKey, kemCiphertext: operation.kemCiphertext, nonce: "A".repeat(32), ciphertext: "A".repeat(64) } as SharedUnlockEnvelope };
       input.send(packet);
       return { operationId: context.operationId, webGeneration: context.webGeneration, extensionGeneration: context.extensionGeneration };
     } })),

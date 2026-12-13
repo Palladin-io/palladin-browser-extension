@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateSharedUnlockRouting, validateStoreIdentity } from "./validate-built-manifest.mjs";
+import { validateCryptoCoreBoundary, validateSharedUnlockRouting, validateStoreIdentity } from "./validate-built-manifest.mjs";
 
 describe("built store identity gate", () => {
   const beta = { name: "__MSG_extensionBetaName__", description: "__MSG_extensionBetaDescription__", key: "beta-public-key" };
@@ -72,5 +72,25 @@ describe("built shared unlock routing gate", () => {
   });
   it("requires navigation authority with the external route", () => {
     expect(() => validateSharedUnlockRouting({ ...manifest, permissions: [] }, "chromium", environments)).toThrow();
+  });
+});
+
+describe("built crypto core boundary", () => {
+  const files: Record<string, string> = {
+    "assets/content.js": "import('./shared.js')",
+    "assets/shared.js": "export const ok = 1",
+    "assets/core.js": "new URL('palladin_crypto_wasm_bg-abc.wasm', import.meta.url)",
+  };
+  const read = (path: string) => files[path]!;
+  const built = (resources: string[]) => ({
+    content_scripts: [{ js: ["assets/content.js"] }],
+    web_accessible_resources: [{ resources }],
+  });
+  it("accepts content chunks without the core", () => {
+    expect(() => validateCryptoCoreBoundary(built(["assets/shared.js"]), "", "chromium", read)).not.toThrow();
+  });
+  it("rejects a web-accessible core module or a content chunk that loads it", () => {
+    expect(() => validateCryptoCoreBoundary(built(["assets/palladin_crypto_wasm_bg-abc.wasm"]), "", "chromium", read)).toThrow(/web-accessible/);
+    expect(() => validateCryptoCoreBoundary(built(["assets/core.js"]), "", "chromium", read)).toThrow(/content script chunk/);
   });
 });

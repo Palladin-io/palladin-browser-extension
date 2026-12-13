@@ -1,3 +1,4 @@
+import { deferUntilCryptoCore } from '../../shared/crypto/core';
 import { isTabUrlResponse } from '@shared/messaging';
 import { CAPTURE_DOCUMENT_PORT, isCaptureDocumentReply, type CaptureDocumentRequest, type CaptureDocumentReply } from '@shared/messaging/capture-document';
 import { isLegacyDocumentId } from '@shared/messaging/firefox-legacy-fill';
@@ -68,7 +69,7 @@ export class CaptureDocumentRoutes {
                 this.registrations.delete(registration);
                 if (this.currentFrames.get(key) === registration)
                     this.currentFrames.delete(key);
-                port.onMessage.removeListener(message);
+                port.onMessage.removeListener(received);
                 port.onDisconnect.removeListener(registration.close);
                 registration.pending?.finish(null);
                 registration.pending = null;
@@ -126,7 +127,8 @@ export class CaptureDocumentRoutes {
             })().catch(registration.close);
         };
         this.registrations.add(registration);
-        port.onMessage.addListener(message);
+        const received = deferUntilCryptoCore(message);
+        port.onMessage.addListener(received);
         port.onDisconnect.addListener(registration.close);
     }
     retire(tabId: number): void { for (const item of [...this.registrations])

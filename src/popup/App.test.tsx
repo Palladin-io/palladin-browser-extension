@@ -21,6 +21,11 @@ function makeClient(overrides: Partial<SessionClient> = {}): Fake {
     unlock: vi.fn(async () => "unlocked" as const),
     lock: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
+    removeAccount: vi.fn(async () => {}),
+    startSecretKeyTransfer: vi.fn(async () => ({ qrPayload: "", sas: "", expiresAt: 0 })),
+    pollSecretKeyTransfer: vi.fn(async () => "pending" as const),
+    submitSecretKey: vi.fn(async () => {}),
+    cancelSecretKey: vi.fn(async () => {}),
     ...overrides,
   };
   return base as Fake;
@@ -81,6 +86,32 @@ describe("popup state machine", () => {
     await user.click(screen.getByRole('tab', { name: 'Vault' }));
     expect(screen.getByRole('main')).toHaveAttribute('data-phase', 'unlocked');
   });
+  it("removes the account from this browser only after confirmation, then lands on Sign in", async () => {
+    const client = makeClient({ getStatus: vi.fn(async () => "unlocked" as const) });
+    render(<App client={client} serverConfigClient={makeServerConfigClient()} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Account' }));
+    await user.click(screen.getByRole('button', { name: 'Remove account from this browser' }));
+    expect(client.removeAccount).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(client.removeAccount).toHaveBeenCalledOnce();
+    expect(client.logout).not.toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("offers account removal on the locked screen settings but not when signed out", async () => {
+    const locked = makeClient({ getStatus: vi.fn(async () => "locked" as const) });
+    const { unmount } = render(<App client={locked} serverConfigClient={makeServerConfigClient()} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
+    unmount();
+    render(<App client={makeClient()} serverConfigClient={makeServerConfigClient()} />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(screen.queryByRole('button', { name: 'Account' })).not.toBeInTheDocument();
+  });
+
   it("lands on Sign in when signed-out", async () => {
     render(<App client={makeClient()} />);
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
@@ -159,6 +190,79 @@ describe("popup state machine", () => {
     await waitFor(() =>
       expect(client.login).toHaveBeenCalledWith("spaced@palladin.io", "  pad  "),
     );
+  });
+
+  it("asks for the Secret Key, shows the pairing QR and SAS, then finishes the same sign-in", async () => {
+    const login = vi.fn()
+      .mockResolvedValueOnce({ status: "secret-key-required" as const })
+      .mockResolvedValueOnce({ status: "unlocked" as const });
+    const client = makeClient({
+      login,
+      startSecretKeyTransfer: vi.fn(async () => ({
+        qrPayload: "palladin-pair:v2:r:AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        sas: "942en-qbszg",
+        expiresAt: Date.now() + 300_000,
+      })),
+      pollSecretKeyTransfer: vi.fn(async () => "ready" as const),
+    });
+    render(<App client={client} />);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Email"), "user@palladin.io");
+    await user.type(screen.getByLabelText("Master password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("heading", { name: "Approve this browser" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "One-time code to approve this browser" })).toBeInTheDocument();
+    expect(screen.getByTestId("secret-key-sas")).toHaveTextContent("942en-qbszg");
+    expect(await screen.findByRole("heading", { name: "Your vault" }, { timeout: 4_000 })).toBeInTheDocument();
+    expect(login).toHaveBeenNthCalledWith(2, "user@palladin.io", "correct horse");
+  });
+
+  it("rejects a mistyped Secret Key inline and drops the password when leaving the step", async () => {
+    const client = makeClient({
+      login: vi.fn(async () => ({ status: "secret-key-required" as const })),
+      startSecretKeyTransfer: vi.fn(async () => { throw new PopupSessionError("network"); }),
+      submitSecretKey: vi.fn(async () => { throw new PopupSessionError("secret-key-invalid"); }),
+    });
+    render(<App client={client} />);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Email"), "user@palladin.io");
+    await user.type(screen.getByLabelText("Master password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await user.click(await screen.findByRole("button", { name: "Enter Secret Key from Emergency Kit" }));
+    await user.type(screen.getByLabelText("Secret Key"), "PSK2-WRONG");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/doesn't match your account/);
+    expect(client.login).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(client.cancelSecretKey).toHaveBeenCalled();
+    expect(screen.getByLabelText("Master password")).toHaveValue("");
+  });
+
+  it("does not offer leaving the transfer step while the paired sign-in completes", async () => {
+    let finishLogin!: () => void;
+    const login = vi.fn()
+      .mockResolvedValueOnce({ status: "secret-key-required" as const })
+      .mockImplementationOnce(() => new Promise(resolve => { finishLogin = () => resolve({ status: "unlocked" as const }); }));
+    const client = makeClient({
+      login,
+      startSecretKeyTransfer: vi.fn(async () => ({ qrPayload: "palladin-pair:v1:synthetic", sas: "123 456", expiresAt: Date.now() + 300_000 })),
+      pollSecretKeyTransfer: vi.fn(async () => "ready" as const),
+    });
+    render(<App client={client} />);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Email"), "user@palladin.io");
+    await user.type(screen.getByLabelText("Master password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(2), { timeout: 5_000 });
+
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Enter Secret Key from Emergency Kit" })).toBeDisabled();
+    finishLogin();
   });
 
   it("shows an inline error and stays on Sign in for a wrong password", async () => {

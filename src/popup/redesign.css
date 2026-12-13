@@ -1602,9 +1602,11 @@ html[data-extension-surface='side-panel'] .popup-header {
 
 .capture-totp-badge { margin-left:auto; color:var(--cv-t3); }
 
-.capture-review-fields .entry-reveal-field{position:relative;display:block}
-.capture-review-fields .entry-reveal-field .field-input{padding-right:42px}
-.capture-review-fields .entry-reveal-field .toolbar-icon{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:30px}
+.entry-reveal-field{position:relative;display:block}
+.entry-reveal-field .field-input{padding-right:42px}
+.entry-reveal-field .toolbar-icon{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:30px}
+.entry-reveal-field .toolbar-icon{border:0;background:transparent}
+.entry-reveal-field .toolbar-icon:hover{background:var(--cv-selection)}
 
 .capture-review-identity .capture-provider{width:36px;height:32px;justify-content:center;border:1px solid var(--cv-border);border-radius:6px;background:var(--cv-surface)}
 .capture-review-identity .capture-provider img{width:22px;height:22px;object-fit:contain}

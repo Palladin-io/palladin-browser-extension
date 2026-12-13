@@ -1,14 +1,15 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toBase64Url } from "@palladin/crypto";
 import { AutoLock } from "./auto-lock";
 import { AuthClient } from "./auth-client";
 import { SessionManager, type SessionManagerDeps } from "./session-manager";
 import { SessionStore } from "./session-store";
-import { buildTestAccount, FakeAlarms, FakeStorageArea, mockBackend, type TestAccount, type MockBackendOptions } from "./test-support";
+import { buildTestAccount, FakeAlarms, keepAccountSecretOnDevice, FakeStorageArea, mockBackend, type TestAccount, type MockBackendOptions } from "./test-support";
 import type { ManualUnlockContext, PrepareManualUnlock } from "./manual-unlock";
 
 let account: TestAccount;
 beforeAll(async () => { account = await buildTestAccount(); });
+beforeEach(() => keepAccountSecretOnDevice(account));
 function harness(prepare: PrepareManualUnlock, options: MockBackendOptions = {}, pendingTotpTimers?: SessionManagerDeps["pendingTotpTimers"]) {
   const storage = new FakeStorageArea(); const store = new SessionStore(storage);
   const backend = mockBackend(account, options);

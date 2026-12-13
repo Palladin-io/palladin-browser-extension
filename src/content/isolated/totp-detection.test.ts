@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { detectTotpUris, parseCapturedTotp } from './totp-detection';
+import { detectTotpUris } from './totp-detection';
+import { isCapturedTotpUriCandidate } from '@shared/totp-uri';
 
 const uri = 'otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP&issuer=Example';
 afterEach(() => document.body.replaceChildren());
 describe('TOTP capture detection', () => {
-  it('accepts a valid TOTP URI and rejects HOTP, rolling codes and oversized input', () => {
-    expect(parseCapturedTotp(uri)?.secret).toBe('JBSWY3DPEHPK3PXP');
-    expect(parseCapturedTotp(uri.replace('totp/', 'hotp/'))).toBeNull();
-    expect(parseCapturedTotp('123456')).toBeNull();
-    expect(parseCapturedTotp(uri + 'x'.repeat(4096))).toBeNull();
-    expect(parseCapturedTotp('otpauth://totp/x?secret=!')).toBeNull();
+  it('accepts a structurally valid TOTP URI and rejects HOTP, rolling codes, missing secrets and oversized input', () => {
+    expect(isCapturedTotpUriCandidate(uri)).toBe(true);
+    expect(isCapturedTotpUriCandidate(uri.replace('totp/', 'hotp/'))).toBe(false);
+    expect(isCapturedTotpUriCandidate('123456')).toBe(false);
+    expect(isCapturedTotpUriCandidate(uri + 'x'.repeat(4096))).toBe(false);
+    expect(isCapturedTotpUriCandidate('otpauth://totp/x?issuer=Example')).toBe(false);
+    expect(isCapturedTotpUriCandidate('otpauth://totp/x?secret=A&digits=7')).toBe(false);
   });
   it('detects a rendered setup output but not illustrative code snippets', () => {
     document.body.innerHTML = `<output>${uri}</output><pre><code>${uri}</code></pre>`;

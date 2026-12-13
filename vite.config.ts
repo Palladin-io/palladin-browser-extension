@@ -37,6 +37,8 @@ export default defineConfig(({ mode }) => {
         "@shared": fileURLToPath(new URL("./src/shared", import.meta.url)),
       },
     },
+    // Pre-bundling would drop the core's `new URL('./palladin_crypto_wasm_bg.wasm', import.meta.url)`.
+    optimizeDeps: { exclude: ["@palladin/crypto"] },
     plugins: [
       react(),
       ...(target === "firefox" ? [firefoxCanonicalManifestResource()] : []),

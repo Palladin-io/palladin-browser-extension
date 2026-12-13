@@ -162,7 +162,7 @@ secretCapture = window.location.protocol === 'https:' ? startSecretCapture(docum
 totpCapture = window.top === window && window.location.protocol === 'https:' ? startTotpCapture(document, documentId) : null;
 if (extensionBuildTarget === 'firefox' && window.location.protocol === 'https:') {
   startCaptureDocument(window, documentId, () => chrome.runtime.connect({ name: CAPTURE_DOCUMENT_PORT }),
-    request => isTotpVerificationRequest(request) ? !!totpCapture && totpCapture.matches(request.expected) : passwordCapture.controller.fill(request),
+    request => isTotpVerificationRequest(request) ? totpCapture?.currentUri() ?? null : passwordCapture.controller.fill(request),
     () => { void credentialCapture?.refresh(); void secretCapture?.refresh(); void totpCapture?.refresh(); federatedSignIn?.refreshPrompt(); });
 }
 const agentInjectDom = createAgentInjectDomAccess(
@@ -214,7 +214,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return undefined;
   }
   if (isTotpVerificationRequest(message)) {
-    sendResponse(_sender.id === chrome.runtime.id && _sender.tab === undefined && !!totpCapture && totpCapture.matches(message.expected));
+    sendResponse(_sender.id === chrome.runtime.id && _sender.tab === undefined ? totpCapture?.currentUri() ?? null : null);
     return undefined;
   }
   if (message && typeof message === 'object' && message.channel === TOTP_CAPTURE_CHANNEL && message.type === 'scan-page') {

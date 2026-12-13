@@ -1,3 +1,4 @@
+import { initCryptoCore } from '../../shared/crypto/core';
 import { isAgentCaptureOutcome, type AgentCaptureMessage, type AgentCaptureOutcome } from '@shared/messaging/agent-capture';
 import { gateAgentFillDeps } from "./gated-deps";
 export { gateAgentFillDeps } from "./gated-deps";
@@ -10,6 +11,8 @@ import { AGENT_LIVE_INSPECT_CHANNEL, AGENT_LIVE_PROBE_CHANNEL, parseLiveLoginPro
 import { parseAgentInjectForm, type AgentInjectForm } from '@shared/messaging';
 import {
   INJECT_PROVIDER_PROTOCOL,
+  INJECT_PROVIDER_SESSION_PROTOCOL,
+  InjectChannelError,
   createInjectClientSession,
   type InjectClientSession,
   type InjectSecureChannel,
@@ -52,12 +55,6 @@ const HANDSHAKE_TIMEOUT_MS = 10_000;
 const MAX_SECURE_FRAME_LENGTH = 2 * 1024 * 1024;
 const TAB_PROBE_TIMEOUT_MS = 2_000;
 type OperationReady = { readonly protocol: typeof INJECT_PROVIDER_PROTOCOL; readonly type: 'operation.ready'; readonly version: 1 };
-
-export interface InjectSessionOffer {
-  readonly protocol: typeof INJECT_PROVIDER_PROTOCOL;
-  readonly type: "session.offer";
-  readonly hostSigningPublicKey: string;
-}
 
 class SessionReplayGuard implements TransactionReplayGuard {
   private queue: Promise<boolean> = Promise.resolve(true);
@@ -212,7 +209,8 @@ async function openNativeAgentProvider(expectedLifecycle: number): Promise<void>
       outbound = next.catch(() => disconnectSecurePort(port));
       return next;
     };
-    let queue = Promise.resolve();
+    // Host frames are processed only after the core has loaded.
+    let queue: Promise<void> = initCryptoCore();
     let terminalSent = false;
     let receivedFrames = 0;
     port.onMessage.addListener((raw) => {
@@ -230,7 +228,13 @@ async function openNativeAgentProvider(expectedLifecycle: number): Promise<void>
           selectMode,
           deliver,
         ))
-        .catch(() => disconnectSecurePort(port));
+        .catch((error: unknown) => {
+          if (error instanceof InjectChannelError && error.code === "unsupported-protocol") {
+            // An older Palladin agent still speaks the retired v1 session; it must be updated.
+            logger.warn("native-host-protocol-unsupported");
+          }
+          disconnectSecurePort(port);
+        });
     });
     port.onDisconnect.addListener(() => {
       void chrome.runtime.lastError;
@@ -298,12 +302,10 @@ async function handleSecureNativeMessage(
     && lifecycleVersion === expectedLifecycle;
   if (!isActive()) return;
   if (clientSession === null && secureChannel === null) {
-    const offer = parseSessionOffer(raw);
-    if (offer === null) throw new Error("Invalid secure session offer frame");
+    // The SDK validates the exact offer shape and key length and rejects v1.
     const session = await createInjectClientSession({
-      protocol: INJECT_PROVIDER_PROTOCOL,
       extensionOrigin: chrome.runtime.getURL(""),
-      pinnedHostSigningPublicKey: offer.hostSigningPublicKey,
+      offer: raw,
     });
     if (!isActive() || clientSession !== null || secureChannel !== null) {
       session.dispose();
@@ -315,10 +317,10 @@ async function handleSecureNativeMessage(
     return;
   }
   if (secureChannel === null) {
-    const ready = parseSessionReady(raw);
     const session = clientSession;
-    if (ready === null || session === null) throw new Error("Invalid secure session ready frame");
-    const channel = await session.acceptReady(ready);
+    if (session === null) throw new Error("Invalid secure session ready frame");
+    // acceptReady validates the exact session.ready shape before any cryptography.
+    const channel = await session.acceptReady(raw as InjectSessionReady);
     if (!isActive() || clientSession !== session) {
       channel.dispose();
       return;
@@ -422,30 +424,6 @@ function clearHandshakeTimeout(): void {
   handshakeTimeout = null;
 }
 
-export function parseSessionOffer(value: unknown): InjectSessionOffer | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const frame = value as Record<string, unknown>;
-  if (Object.keys(frame).length !== 3
-    || frame.protocol !== INJECT_PROVIDER_PROTOCOL
-    || frame.type !== "session.offer"
-    || !isCanonicalBase64Url32(frame.hostSigningPublicKey)) return null;
-  return frame as unknown as InjectSessionOffer;
-}
-
-export function parseSessionReady(value: unknown): InjectSessionReady | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const frame = value as Record<string, unknown>;
-  const keys = ["protocol", "type", "extensionNonce", "hostNonce", "hostEphemeralPublicKey", "hostSigningPublicKey", "signature", "sessionId"];
-  if (Object.keys(frame).length !== keys.length || !keys.every((key) => key in frame)) return null;
-  if (frame.protocol !== INJECT_PROVIDER_PROTOCOL || frame.type !== "session.ready") return null;
-  if (![frame.extensionNonce, frame.hostNonce, frame.hostEphemeralPublicKey, frame.hostSigningPublicKey]
-    .every(isCanonicalBase64Url32)) return null;
-  if (typeof frame.signature !== "string"
-    || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(frame.signature)) return null;
-  if (!isCanonicalBase64Url32(frame.sessionId)) return null;
-  return frame as unknown as InjectSessionReady;
-}
-
 function isCanonicalBase64Url32(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
 }
@@ -454,7 +432,7 @@ export function parseSecureFrame(value: unknown): InjectSecureFrame | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const frame = value as Record<string, unknown>;
   if (Object.keys(frame).length !== 5
-    || frame.protocol !== INJECT_PROVIDER_PROTOCOL
+    || frame.protocol !== INJECT_PROVIDER_SESSION_PROTOCOL
     || frame.type !== "secure"
     || !isCanonicalBase64Url32(frame.sessionId)
     || typeof frame.sequence !== "string"

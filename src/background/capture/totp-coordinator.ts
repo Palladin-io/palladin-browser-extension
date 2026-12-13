@@ -3,7 +3,7 @@ import type { CredentialCapturePreferences } from './credential-coordinator';
 import { captureDocumentKey, captureTopDocumentKey } from './document-identity';
 import type { CaptureNoticeIdentity } from '@shared/messaging/capture-notice';
 import type { TotpEntryRef } from '@shared/messaging/totp-capture';
-import { capturedTotpIdentity, parseCapturedTotp } from '@shared/totp-capture';
+import { capturedTotpIdentity, parseCapturedTotp, type CapturedTotpIdentityFields } from '@shared/totp-capture';
 import type { CapturedTotp, TotpWriteTarget, Protocol2CredentialWriter } from '../vault/protocol2/credential-writer';
 import type { SecretCaptureSource } from './secret-coordinator';
 
@@ -26,6 +26,13 @@ interface Pending {
   id: string; source: SecretCaptureSource; session: Session; totp: CapturedTotp; expires: number;
   targets: Map<string, TotpWriteTarget>; loaded: boolean; loading: Promise<boolean> | null; saving: boolean; dismissed: boolean;
 }
+/** The page's reported setup URI matches only after the worker's own core parse. */
+export function totpPageMatches(uri: unknown, expected: CapturedTotpIdentityFields): boolean {
+  if (typeof uri !== 'string') return false;
+  const current = parseCapturedTotp(uri);
+  return current !== null && capturedTotpIdentity(current) === capturedTotpIdentity(expected);
+}
+
 export class TotpCaptureCoordinator {
   private readonly pending = new Map<number, Pending>();
   private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();

@@ -159,6 +159,20 @@ describe("AddEntryForm", () => {
     })));
   });
 
+  // Browsers compile `pattern` with the `v` flag; an invalid one is ignored and logs a console error.
+  it("uses card field patterns that compile as browser v-flag expressions", async () => {
+    render(<AddEntryForm client={client()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Entry type"));
+    await user.click(screen.getByRole("option", { name: "Payment card" }));
+    const patterns = [...document.querySelectorAll<HTMLInputElement>("input[pattern]")].map(input => input.pattern);
+    expect(patterns.length).toBeGreaterThan(0);
+    for (const pattern of patterns) expect(() => new RegExp(`^(?:${pattern})$`, "v")).not.toThrow();
+    const cardNumber = new RegExp(`^(?:${(screen.getByLabelText("Card number") as HTMLInputElement).pattern})$`, "v");
+    expect(cardNumber.test("4111 1111-1111 1111")).toBe(true);
+    expect(cardNumber.test("4111_1111_1111_1111")).toBe(false);
+  });
+
   it("creates key, script, and card payloads through the same canonical command", async () => {
     const saveEntry = vi.fn(async () => ({ status: "saved" }) as const);
     render(<AddEntryForm client={client(saveEntry)} />);

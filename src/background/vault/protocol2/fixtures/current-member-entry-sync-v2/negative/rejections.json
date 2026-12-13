@@ -35,18 +35,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -137,18 +133,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -261,18 +253,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -385,18 +373,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -509,18 +493,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -633,18 +613,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 5,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -757,18 +733,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "4",
               "wrappedKeyVersion": 4,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -881,18 +853,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 3,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -1005,18 +973,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "nJsB5mW-O3dRj7lYs_4K1RBgzdBAREgUjMah-rsUpV4",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "nJsB5mW-O3dRj7lYs_4K1RBgzdBAREgUjMah-rsUpV4"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -1129,18 +1093,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 3,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -1253,18 +1213,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "nJsB5mW-O3dRj7lYs_4K1RBgzdBAREgUjMah-rsUpV4",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "nJsB5mW-O3dRj7lYs_4K1RBgzdBAREgUjMah-rsUpV4"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -1377,18 +1333,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "AkgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -1501,18 +1453,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "3HKvNROLtO8WyNRZ9sJLrC9QxOeneIG8NicHwOJLgnU8zuWpVUqIQB_V_NnArMoYHSYJ5yEFzmKTXg2wgEtaX55LYMkp804r3hSrpk2bylOsZZTyn0a-Ou0AEshyWQSuz5XmpCmvVZ_NPgbdQoxF9OzgwtD3Ootf"
           }
@@ -1625,18 +1573,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -1749,18 +1693,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -1873,18 +1813,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -1998,18 +1934,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -2122,18 +2054,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -2250,18 +2178,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -2374,18 +2298,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -2498,18 +2418,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -2622,18 +2538,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -2796,18 +2708,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }
@@ -3030,18 +2938,14 @@
               "scope": {
                 "organizationId": "11111111-1111-4111-8111-111111111111",
                 "vaultId": "22222222-2222-4222-8222-222222222222",
-                "entryId": null,
-                "grantOrRequestId": null,
-                "agentId": null,
                 "memberId": "44444444-4444-4444-8444-444444444444"
               },
               "resourceRevision": "3",
               "wrappedKeyVersion": 3,
               "memberKeyGeneration": 4,
-              "recipientKeyKind": "memberX25519",
+              "recipientKeyKind": "memberEncryption",
               "recipientKeyVersion": 2,
-              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM",
-              "parentDescriptorHash": null
+              "recipientFingerprint": "kMtix1fwHouJJYm3dfCyTe28XAG7lT3aYS18rqPZKBM"
             },
             "encodedSealedKeyPackage": "8kgeXHbo4IgcFbsvIQcP6mWKYX2jwpTDzOllSh21ckXyLs06yxnlvZWexWkBUd3R1k5kv6D0VvXffzXD-zr2MScQXyXeuEkMkS0uokRA2WvlB-SO38FwFGuIk_QLZ8y_mR2Ay8LsdgyevvQvO4MoQiNGRghg8eYE"
           }

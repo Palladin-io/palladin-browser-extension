@@ -25,6 +25,8 @@ export type SessionPhase =
   | "unlocked"
   | "unavailable";
 
+export type SignInOutcome = "done" | "secret-key-required";
+
 interface PendingTotp {
   readonly challengeToken: string;
 }
@@ -32,15 +34,21 @@ interface PendingTotp {
 export interface UseSession {
   phase: SessionPhase;
   capabilities: SessionCapabilities | null;
-  /** Begin login. Resolves once the worker has either unlocked or asked for TOTP. */
-  signIn(email: string, password: string): Promise<void>;
+  /**
+   * Begin login. Resolves once the worker has unlocked, asked for TOTP, or
+   * needs this browser's Secret Key first (the phase does not change then).
+   */
+  signIn(email: string, password: string): Promise<SignInOutcome>;
   /** Finish the second factor for the pending challenge. */
   submitTotp(code: string): Promise<void>;
   /** Abandon the pending TOTP challenge and drop the retained password. */
   cancelTotp(): void;
   unlock(password: string): Promise<void>;
   lock(): Promise<void>;
+  /** Signs out; this browser keeps the Secret Key. */
   signOut(): Promise<void>;
+  /** Signs out and deletes this browser's Secret Key. */
+  removeAccount(): Promise<void>;
   /** Discard the surface projection and read authoritative worker status again. */
   retryInit(): void;
   /** Apply a value-free worker lifecycle event to every open extension surface. */
@@ -87,13 +95,15 @@ export function useSession(client: SessionClient): UseSession {
     async (email: string, password: string) => {
       const ownRevision = ++revision.current;
       const result = await client.login(email, password);
-      if (revision.current !== ownRevision) return;
+      if (revision.current !== ownRevision) return "done";
+      if (result.status === "secret-key-required") return "secret-key-required";
       if (result.status === "totp-required") {
         pendingTotp.current = { challengeToken: result.challengeToken };
         setPhase("totp");
-        return;
+        return "done";
       }
       setPhase("unlocked");
+      return "done";
     },
     [client],
   );
@@ -138,13 +148,15 @@ export function useSession(client: SessionClient): UseSession {
     setPhase("locked");
   }, [client]);
 
-  const signOut = useCallback(async () => {
+  const endSession = useCallback(async (close: () => Promise<void>) => {
     const ownRevision = ++revision.current;
-    await client.logout();
+    await close();
     if (revision.current !== ownRevision) return;
     pendingTotp.current = null;
     setPhase("signed-out");
-  }, [client]);
+  }, []);
+  const signOut = useCallback(() => endSession(() => client.logout()), [client, endSession]);
+  const removeAccount = useCallback(() => endSession(() => client.removeAccount()), [client, endSession]);
 
   const retryInit = useCallback(() => {
     revision.current += 1;
@@ -168,6 +180,7 @@ export function useSession(client: SessionClient): UseSession {
     unlock,
     lock,
     signOut,
+    removeAccount,
     retryInit,
     synchronize,
   };
