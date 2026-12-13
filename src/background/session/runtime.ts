@@ -12,7 +12,8 @@ import { persistManualSharedUnlockDeadline } from "../shared-unlock/manual-check
  */
 
 import { SharedUnlockExpiryStore } from "../shared-unlock/expiry-store";
-import { serverConfig } from "../config/server-runtime";
+import { initializeServerConfig, serverConfig } from "../config/server-runtime";
+import { initCryptoCore } from "@shared/crypto/core";
 import { AuthClient } from "./auth-client";
 import { AutoLock, type AlarmScheduler } from "./auto-lock";
 import { SessionManager } from "./session-manager";
@@ -82,7 +83,7 @@ manager = new SessionManager({
   store: new SessionStore(durableStorageArea, legacySessionStorageArea, () => {
     const active = serverConfig.activeConnection;
     return { allowHttpApiUrls: active?.allowHttp ? [active.apiUrl] : [] };
-  }),
+  }, () => Promise.all([initCryptoCore(), initializeServerConfig()])),
   authClient: new AuthClient(async (...args) => {
     serverConfig.assertNetworkAllowed();
     return fetch(...args);

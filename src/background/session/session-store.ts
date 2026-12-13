@@ -13,6 +13,7 @@ import {
   type BrowserSessionEnvelope,
   type BrowserSessionEnvelopeTransportPolicy,
 } from "@palladin/crypto";
+import { initCryptoCore } from "@shared/crypto/core";
 
 import type { AutoLockPolicy } from "./auto-lock";
 
@@ -50,6 +51,7 @@ export class SessionStore {
     private readonly durableArea: StorageArea,
     private readonly legacySessionArea?: StorageArea,
     private readonly httpPolicy: () => BrowserSessionEnvelopeTransportPolicy = () => ({}),
+    private readonly validationReady: () => Promise<unknown> = initCryptoCore,
   ) {}
 
   get transportPolicy(): BrowserSessionEnvelopeTransportPolicy { return this.httpPolicy(); }
@@ -62,6 +64,9 @@ export class SessionStore {
   async getSealedSession(): Promise<BrowserSessionEnvelope | null> {
     const candidate = await this.read<unknown>(KEY.sealedSession);
     if (candidate === null) return null;
+    // A woken worker can read the session before the crypto core and the server
+    // policy have loaded; an unready validator must not delete a valid envelope.
+    await this.validationReady();
     try {
       return parseBrowserSessionEnvelope(candidate, this.transportPolicy);
     } catch {
