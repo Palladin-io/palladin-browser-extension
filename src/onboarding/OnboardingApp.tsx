@@ -18,6 +18,7 @@ import {
   type ThemePreference,
 } from "../popup/preferences";
 import { createSessionClient, type SessionClient } from "../popup/session/client";
+import { createPanelConnectClient, type PanelConnectClient } from "./panel-connect";
 
 type OnboardingStep = 0 | 1 | 2;
 
@@ -51,6 +52,7 @@ export interface OnboardingAppProps {
   sessionClient?: Pick<SessionClient, "getStatus">;
   onboardingClient?: Pick<PasswordManagerOnboardingClient, "openExtensionManager">;
   browserActions?: BrowserActions;
+  panelConnectClient?: PanelConnectClient;
 }
 
 const STEPS: ReadonlyArray<{
@@ -66,6 +68,7 @@ export function OnboardingApp({
   sessionClient,
   onboardingClient,
   browserActions,
+  panelConnectClient,
 }: OnboardingAppProps): React.JSX.Element {
   const { t } = useI18n();
   const preferences = usePopupPreferences();
@@ -75,11 +78,13 @@ export function OnboardingApp({
     [onboardingClient, target],
   );
   const browser = useMemo(() => browserActions ?? createBrowserActions(), [browserActions]);
+  const panelConnect = useMemo(() => panelConnectClient ?? createPanelConnectClient(), [panelConnectClient]);
   const [step, setStep] = useState<OnboardingStep>(0);
   const [furthestStep, setFurthestStep] = useState<OnboardingStep>(0);
   const [sessionStatus, setSessionStatus] = useState<SessionStatus | "unavailable">("unavailable");
   const [actionError, setActionError] = useState("");
   const [finished, setFinished] = useState(false);
+  const [connectState, setConnectState] = useState<PanelConnectState>("idle");
 
   const refreshSession = useCallback(async (): Promise<void> => {
     try {
@@ -138,31 +143,31 @@ export function OnboardingApp({
     return (
       <main className="onboarding onboarding--complete">
         <TopBar compact preferences={preferences} />
-        <section className="completion" aria-labelledby="completion-title">
+        <section className="completion" data-connect={connectState} aria-labelledby="completion-title">
           <div className="completion-emblem" aria-hidden="true">
+            <span className="connect-orbit connect-orbit--outer" />
+            <span className="connect-orbit connect-orbit--inner" />
             <img className="completion-logo" src={brandLogoUrl} alt="" />
           </div>
           <h1 id="completion-title" aria-label="Palladin.io">
             Palladin<span className="completion-title__domain">.io</span>
           </h1>
-          <div className="completion-actions">
-            {sessionStatus === "signed-out" ? (
-              <>
-                <button className="button button--subtle" type="button" onClick={() => void openExtension()}>
-                  {t("onboarding.page.complete.signIn")}
-                </button>
-                <button className="button button--accent" type="button" onClick={() => void openPanel("/")}>
-                  {t("onboarding.page.complete.connectPanel")}
-                  <Glyph name="arrow" />
-                </button>
-              </>
-            ) : (
+          {sessionStatus === "signed-out" || connectState !== "idle" ? (
+            <PanelConnect
+              t={t}
+              client={panelConnect}
+              onStateChange={setConnectState}
+              onOpenExtension={openExtension}
+              onOpenPanel={() => openPanel("/")}
+            />
+          ) : (
+            <div className="completion-actions">
               <button className="button button--accent" type="button" onClick={() => void openExtension()}>
                 {t("onboarding.page.complete.open")}
                 <Glyph name="arrow" />
               </button>
-            )}
-          </div>
+            </div>
+          )}
           {actionError ? <p className="inline-feedback inline-feedback--error" role="alert">{actionError}</p> : null}
         </section>
         <OnboardingFooter t={t} />
@@ -294,6 +299,96 @@ function OnboardingFooter({ t }: { t: Translate }): React.JSX.Element {
         </span>
       </div>
     </footer>
+  );
+}
+
+type PanelConnectState = "idle" | "connecting" | "connected" | "unavailable" | "failed";
+
+function PanelConnect({
+  t,
+  client,
+  onStateChange,
+  onOpenExtension,
+  onOpenPanel,
+}: {
+  t: Translate;
+  client: PanelConnectClient;
+  onStateChange(state: PanelConnectState): void;
+  onOpenExtension(): Promise<void>;
+  onOpenPanel(): Promise<void>;
+}): React.JSX.Element {
+  const [state, setState] = useState<PanelConnectState>("connecting");
+  const [email, setEmail] = useState("");
+
+  const connect = useCallback(async (): Promise<void> => {
+    setState("connecting");
+    try {
+      const result = await client.connect();
+      if (result.status === "connected") {
+        setEmail(result.email);
+        setState("connected");
+      } else {
+        setState("unavailable");
+      }
+    } catch {
+      setState("failed");
+    }
+  }, [client]);
+
+  useEffect(() => { void connect(); }, [connect]);
+  useEffect(() => onStateChange(state), [state, onStateChange]);
+  useEffect(() => {
+    if (state !== "unavailable") return;
+    return client.onPanelAvailable(() => void connect());
+  }, [client, connect, state]);
+
+  async function disconnect(): Promise<void> {
+    await client.disconnect();
+    setState("unavailable");
+  }
+
+  if (state === "connecting") {
+    return <p className="completion-status" role="status">{t("onboarding.page.connect.connecting")}</p>;
+  }
+  if (state === "connected") {
+    return (
+      <>
+        <p className="completion-status" role="status">
+          {t("onboarding.page.connect.connectedAs")} <strong>{email}</strong>
+        </p>
+        <div className="completion-actions">
+          <button className="button button--subtle" type="button" onClick={() => void disconnect()}>
+            {t("onboarding.page.connect.notMine")}
+          </button>
+          <button className="button button--accent" type="button" onClick={() => void onOpenExtension()}>
+            {t("onboarding.page.complete.open")}
+            <Glyph name="arrow" />
+          </button>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="completion-actions">
+        <button className="button button--subtle" type="button" onClick={() => void onOpenExtension()}>
+          {t("onboarding.page.connect.signIn")}
+        </button>
+        {state === "failed" ? (
+          <button className="button button--accent" type="button" onClick={() => void connect()}>
+            {t("onboarding.page.connect.retry")}
+          </button>
+        ) : (
+          <button className="button button--accent" type="button" onClick={() => void onOpenPanel()}>
+            {t("onboarding.page.connect.openPanel")}
+            <Glyph name="arrow" />
+          </button>
+        )}
+      </div>
+      {state === "failed" ? (
+        <p className="inline-feedback inline-feedback--error" role="alert">{t("onboarding.page.connect.failed")}</p>
+      ) : null}
+    </>
   );
 }
 
