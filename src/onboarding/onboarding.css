@@ -1344,6 +1344,14 @@ svg {
   line-height: 1.6;
 }
 
+.completion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 32px;
+}
+
 .completion > .inline-feedback {
   max-width: 360px;
   margin: 10px 0 0;

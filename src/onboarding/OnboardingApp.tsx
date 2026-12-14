@@ -145,11 +145,24 @@ export function OnboardingApp({
           <h1 id="completion-title" aria-label="Palladin.io">
             Palladin<span className="completion-title__domain">.io</span>
           </h1>
-          <p>{t("onboarding.page.complete.subtitle")}</p>
-          <button className="button button--accent" type="button" onClick={() => void openExtension()}>
-            {t("onboarding.page.complete.open")}
-            <Glyph name="arrow" />
-          </button>
+          <div className="completion-actions">
+            {sessionStatus === "signed-out" ? (
+              <>
+                <button className="button button--subtle" type="button" onClick={() => void openExtension()}>
+                  {t("onboarding.page.complete.signIn")}
+                </button>
+                <button className="button button--accent" type="button" onClick={() => void openPanel("/")}>
+                  {t("onboarding.page.complete.connectPanel")}
+                  <Glyph name="arrow" />
+                </button>
+              </>
+            ) : (
+              <button className="button button--accent" type="button" onClick={() => void openExtension()}>
+                {t("onboarding.page.complete.open")}
+                <Glyph name="arrow" />
+              </button>
+            )}
+          </div>
           {actionError ? <p className="inline-feedback inline-feedback--error" role="alert">{actionError}</p> : null}
         </section>
         <OnboardingFooter t={t} />
