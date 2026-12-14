@@ -145,8 +145,6 @@ export function OnboardingApp({
         <TopBar compact preferences={preferences} />
         <section className="completion" data-connect={connectState} aria-labelledby="completion-title">
           <div className="completion-emblem" aria-hidden="true">
-            <span className="connect-orbit connect-orbit--outer" />
-            <span className="connect-orbit connect-orbit--inner" />
             <img className="completion-logo" src={brandLogoUrl} alt="" />
           </div>
           <h1 id="completion-title" aria-label="Palladin.io">

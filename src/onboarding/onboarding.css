@@ -1364,81 +1364,18 @@ svg {
   margin-top: 32px;
 }
 
-.connect-orbit {
-  position: absolute;
-  border: 1px solid rgb(var(--cv-primary-rgb) / 0.22);
-  border-radius: 50%;
-  opacity: 0;
-  transition: opacity 280ms ease, border-color 280ms ease;
-}
-
-.completion:not([data-connect="idle"]) .completion-emblem {
-  margin: 34px 0 58px;
-}
-
-.connect-orbit--outer {
-  inset: -34px;
-}
-
-.connect-orbit--inner {
-  inset: -14px;
-  border-color: rgb(var(--cv-primary-rgb) / 0.32);
-}
-
-.connect-orbit::before {
-  position: absolute;
-  top: -4px;
-  left: calc(50% - 3.5px);
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--cv-primary);
-  box-shadow: 0 0 0 6px rgb(var(--cv-primary-rgb) / 0.1);
-  content: "";
-}
-
-.completion[data-connect="connecting"] .connect-orbit,
-.completion[data-connect="connected"] .connect-orbit {
-  opacity: 1;
-}
-
-.completion[data-connect="connecting"] .connect-orbit--outer {
-  animation: connect-orbit 6s linear infinite;
-}
-
-.completion[data-connect="connecting"] .connect-orbit--inner {
-  animation: connect-orbit 4s linear infinite reverse;
-}
-
 .completion[data-connect="connecting"] .completion-logo {
-  animation: connect-breathe 2.4s ease-in-out infinite;
+  animation: connect-pulse 2s ease-in-out infinite;
 }
 
-.completion[data-connect="connected"] .connect-orbit {
-  border-color: rgb(var(--cv-success-rgb) / 0.3);
+.completion[data-connect="connected"] .completion-logo {
+  filter: drop-shadow(0 0 18px rgb(var(--cv-success-rgb) / 0.35));
+  transition: filter 280ms ease;
 }
 
-.completion[data-connect="connected"] .connect-orbit--outer {
-  transform: rotate(-40deg);
-}
-
-.completion[data-connect="connected"] .connect-orbit--inner {
-  transform: rotate(140deg);
-}
-
-.completion[data-connect="connected"] .connect-orbit::before {
-  background: var(--cv-success);
-  box-shadow: 0 0 0 6px rgb(var(--cv-success-rgb) / 0.1);
-}
-
-@keyframes connect-orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes connect-breathe {
+@keyframes connect-pulse {
   50% {
+    opacity: 0.72;
     transform: scale(0.94);
   }
 }
