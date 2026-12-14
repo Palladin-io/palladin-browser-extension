@@ -1372,12 +1372,16 @@ svg {
   transition: opacity 280ms ease, border-color 280ms ease;
 }
 
+.completion:not([data-connect="idle"]) .completion-emblem {
+  margin: 34px 0 58px;
+}
+
 .connect-orbit--outer {
-  inset: -46px;
+  inset: -34px;
 }
 
 .connect-orbit--inner {
-  inset: -22px;
+  inset: -14px;
   border-color: rgb(var(--cv-primary-rgb) / 0.32);
 }
 
@@ -1412,6 +1416,14 @@ svg {
 
 .completion[data-connect="connected"] .connect-orbit {
   border-color: rgb(var(--cv-success-rgb) / 0.3);
+}
+
+.completion[data-connect="connected"] .connect-orbit--outer {
+  transform: rotate(-40deg);
+}
+
+.completion[data-connect="connected"] .connect-orbit--inner {
+  transform: rotate(140deg);
 }
 
 .completion[data-connect="connected"] .connect-orbit::before {
