@@ -5,7 +5,7 @@ export type OneClickStage = typeof ONE_CLICK_STAGES[number];
 interface Base { readonly channel: typeof ONE_CLICK_CHANNEL; readonly documentId: string }
 export type OneClickCommand =
   | Base & { readonly type: 'start'; readonly vaultId: string; readonly entryId: string }
-  | Base & { readonly type: 'resume' | 'dismiss' | 'prompt-missing' }
+  | Base & { readonly type: 'resume' | 'dismiss' | 'prompt-missing' | 'session-notice' }
   | Base & { readonly type: 'step'; readonly runId: string; readonly stage: OneClickStage }
   | Base & { readonly type: 'stop'; readonly runId: string };
 
@@ -27,7 +27,7 @@ export function isOneClickCommand(value: unknown): value is OneClickCommand {
   const keys = (...extra: string[]) => Object.keys(value).every(key => ['channel', 'type', 'documentId', ...extra].includes(key));
   switch (value.type) {
     case 'start': return keys('vaultId', 'entryId') && id(value.vaultId) && id(value.entryId);
-    case 'resume': case 'dismiss': case 'prompt-missing': return keys();
+    case 'resume': case 'dismiss': case 'prompt-missing': case 'session-notice': return keys();
     case 'step': return keys('runId', 'stage') && id(value.runId) && ONE_CLICK_STAGES.some(stage => stage === value.stage);
     case 'stop': return keys('runId') && id(value.runId);
     default: return false;

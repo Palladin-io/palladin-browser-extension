@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { ONE_CLICK_CHANNEL, isOneClickCommand, type OneClickCommand } from '@shared/messaging/one-click';
 import type { ActiveTab } from '../vault/commands';
 import { ENTRY_TYPE_CREDENTIAL, type EntryMetadata } from '../vault/entry-metadata';
-import { OneClickRuns } from './one-click';
+import { OneClickRuns, SESSION_NOTICE_INTERVAL_MS } from './one-click';
 
 const DOC = 'a'.repeat(32);
 const entry = { id: 'e1', vaultId: 'v1', type: ENTRY_TYPE_CREDENTIAL, name: 'AWS', username: 'ada', urlDomain: 'console.aws.amazon.com' } as EntryMetadata;
 function setup(metadata: EntryMetadata[] = [entry]) {
   const reported: string[] = [];
-  let now = 0, status: 'unlocked' | 'locked' = 'unlocked', next = 0;
-  const runs = new OneClickRuns({ now: () => now, newId: () => `run-${++next}`, getStatus: async () => status, getMetadata: async () => metadata, reportMissingPrompt: url => { reported.push(url); } });
+  let now = 0, status: 'unlocked' | 'locked' = 'unlocked', next = 0, noticeAt: number | null = null;
+  const runs = new OneClickRuns({ now: () => now, newId: () => `run-${++next}`, getStatus: async () => status, getMetadata: async () => metadata, reportMissingPrompt: url => { reported.push(url); },
+    lastSessionNotice: async () => noticeAt, rememberSessionNotice: async at => { noticeAt = at; } });
   const at = (url: string, id = 1): ActiveTab => ({ id, url, documentId: DOC, browserDocumentId: `d-${url}` });
   const send = (command: Record<string, unknown>, source: ActiveTab) =>
     runs.dispatch({ channel: ONE_CLICK_CHANNEL, documentId: DOC, ...command } as OneClickCommand, source);
@@ -118,8 +119,34 @@ describe('one-click message guard', () => {
   const base = { channel: ONE_CLICK_CHANNEL, documentId: DOC };
   it('accepts only the exact vocabulary', () => {
     expect(isOneClickCommand({ ...base, type: 'resume' })).toBe(true);
+    expect(isOneClickCommand({ ...base, type: 'session-notice' })).toBe(true);
+    expect(isOneClickCommand({ ...base, type: 'session-notice', at: 0 })).toBe(false);
     for (const bad of [null, {}, { ...base, type: 'resume', url: 'https://x' }, { ...base, type: 'step', runId: 'r', stage: 'register' },
       { ...base, type: 'start', vaultId: '', entryId: 'e' }, { ...base, documentId: 'short', type: 'resume' }, { ...base, channel: 'x', type: 'resume' }])
       expect(isOneClickCommand(bad)).toBe(false);
+  });
+});
+
+describe('passive session notice', () => {
+  const notice = (t: ReturnType<typeof setup>, tab = 1) => t.send({ type: 'session-notice' }, t.at(HOME, tab));
+  it('grants one notice across tabs per interval while locked', async () => {
+    const t = setup(); t.lock();
+    expect(await notice(t)).toEqual({ status: 'granted' });
+    expect(await notice(t, 2)).toEqual({ status: 'hidden' });
+    t.advance(SESSION_NOTICE_INTERVAL_MS - 1);
+    expect(await notice(t)).toEqual({ status: 'hidden' });
+    t.advance(1);
+    expect(await notice(t, 3)).toEqual({ status: 'granted' });
+  });
+  it('grants a single notice to concurrent tabs', async () => {
+    const t = setup(); t.lock();
+    const results = await Promise.all([1, 2, 3].map(tab => notice(t, tab)));
+    expect(results.filter(result => result.status === 'granted')).toHaveLength(1);
+  });
+  it('does not spend the notice while unlocked', async () => {
+    const t = setup();
+    expect(await notice(t)).toEqual({ status: 'hidden' });
+    t.lock();
+    expect(await notice(t)).toEqual({ status: 'granted' });
   });
 });

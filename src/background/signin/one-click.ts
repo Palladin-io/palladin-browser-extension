@@ -6,6 +6,8 @@ import { ENTRY_TYPE_CREDENTIAL, type EntryMetadata } from '../vault/entry-metada
 
 const LIFETIME_MS = 60_000;
 const MAX_STEPS = 8;
+/** The passive locked/signed-out notice repeats at most this often; session storage clears it on browser restart. */
+export const SESSION_NOTICE_INTERVAL_MS = 8 * 60 * 60_000;
 
 interface Run {
   readonly id: string;
@@ -26,6 +28,8 @@ export interface OneClickDeps {
   getStatus(): Promise<SessionStatus>;
   getMetadata(): Promise<EntryMetadata[]>;
   reportMissingPrompt(url: string): void;
+  lastSessionNotice(): Promise<number | null>;
+  rememberSessionNotice(at: number): Promise<void>;
 }
 
 /**
@@ -36,6 +40,7 @@ export class OneClickRuns {
   private readonly byTab = new Map<number, Run>();
   private readonly hiddenHosts = new Map<number, string>();
   private session = 0;
+  private noticeClaim: Promise<boolean> = Promise.resolve(false);
   constructor(private readonly deps: OneClickDeps) {}
 
   clearTab(tabId: number): void { this.byTab.delete(tabId); this.hiddenHosts.delete(tabId); }
@@ -51,6 +56,11 @@ export class OneClickRuns {
       this.byTab.delete(source.id);
       if (host !== null) this.hiddenHosts.set(source.id, host);
       return { status: 'hidden' };
+    }
+    if (command.type === 'session-notice') {
+      const claim = this.noticeClaim.then(() => this.claimSessionNotice(), () => this.claimSessionNotice());
+      this.noticeClaim = claim;
+      return { status: await claim ? 'granted' : 'hidden' };
     }
     if (command.type === 'prompt-missing') {
       if (await this.missingPromptHasEntry(source)) this.deps.reportMissingPrompt(source.url);
@@ -94,6 +104,16 @@ export class OneClickRuns {
     if (command.stage === 'login') { run.used.add('identifier'); run.used.add('password'); }
     if (command.stage !== 'entry') { run.valueReleased = true; run.used.add('entry'); }
     return { status: 'granted' };
+  }
+
+  /** Serialized across tabs so one browser session sees a single notice per interval. */
+  private async claimSessionNotice(): Promise<boolean> {
+    if (await this.deps.getStatus() === 'unlocked') return false;
+    const now = this.deps.now();
+    const last = await this.deps.lastSessionNotice();
+    if (last !== null && last <= now && now - last < SESSION_NOTICE_INTERVAL_MS) return false;
+    await this.deps.rememberSessionNotice(now);
+    return true;
   }
 
   /** The worker, not the page, decides that a saved entry exists for this host. */

@@ -187,9 +187,12 @@ Then:
     control and confirm the password is not written to that or another form.
 
 When Palladin is locked or signed out, confirm only the centered sign-in toast
-appears (nothing opens at the field). Use its **Unlock** or **Sign in**, or the
-same action after clicking the field shield, and confirm the browser-owned side
-panel opens on the unlock/sign-in surface.
+appears (nothing opens at the field). It appears once per browser launch and
+then at most every 8 hours across all tabs; reload or open another login page
+and confirm it stays hidden, while the field shield still offers the action. Use
+its **Unlock** or **Sign in**, or the same action after clicking the field
+shield, and confirm the browser-owned side panel opens on the unlock/sign-in
+surface.
 
 The inline menu is extension-owned closed Shadow DOM. It may show the username
 needed to distinguish accounts, but must not copy a password, TOTP seed, notes,

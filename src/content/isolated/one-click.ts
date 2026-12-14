@@ -27,7 +27,7 @@ const STEP_WAIT_MS = 15_000;
 const ENTRY_WAIT_MS = 10_000;
 
 type Body = { readonly type: 'start'; readonly vaultId: string; readonly entryId: string }
-  | { readonly type: 'resume' | 'dismiss' | 'prompt-missing' }
+  | { readonly type: 'resume' | 'dismiss' | 'prompt-missing' | 'session-notice' }
   | { readonly type: 'step'; readonly runId: string; readonly stage: OneClickStage }
   | { readonly type: 'stop'; readonly runId: string };
 type Outcome = 'continue' | 'done' | OneClickCopyKey | 'check';
@@ -124,6 +124,11 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     const sessionRequired = status === 'locked' || status === 'signed-out';
     if (step === null || (status === 'ready' && list.length === 0) || (sessionRequired && !isCredential(step))
       || status === 'unknown' || status === 'none') { toast.hide(); return; }
+    if (sessionRequired && sessionNotice !== 'granted') {
+      toast.hide();
+      if (sessionNotice === 'unknown') void claimSessionNotice();
+      return;
+    }
     shown = true;
     // The field menu stays closed for these states, so this toast is their only passive notice.
     const key = sessionRequired ? status : list.map(account => account.id).join();
@@ -133,6 +138,13 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     toast.showReady(list);
   }
   let presentedKey = '';
+  let sessionNotice: 'unknown' | 'pending' | 'granted' | 'denied' = 'unknown';
+
+  async function claimSessionNotice(): Promise<void> {
+    sessionNotice = 'pending';
+    sessionNotice = (await send({ type: 'session-notice' }))?.status === 'granted' ? 'granted' : 'denied';
+    if (sessionNotice === 'granted') present();
+  }
 
 
   async function refresh(): Promise<void> {
