@@ -124,21 +124,22 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     const sessionRequired = status === 'locked' || status === 'signed-out';
     if (step === null || (status === 'ready' && list.length === 0) || (sessionRequired && !isCredential(step))
       || status === 'unknown' || status === 'none') { toast.hide(); return; }
-    if (sessionRequired && sessionNotice !== 'granted') {
+    const key = sessionRequired ? status : list.map(account => account.id).join();
+    // One worker grant authorizes one presentation; once hidden it never returns on this page.
+    if (sessionRequired && !(sessionNotice === 'granted' || (sessionNotice === 'spent' && toast.visible && key === presentedKey))) {
       toast.hide();
       if (sessionNotice === 'unknown') void claimSessionNotice();
       return;
     }
     shown = true;
     // The field menu stays closed for these states, so this toast is their only passive notice.
-    const key = sessionRequired ? status : list.map(account => account.id).join();
     if (toast.visible && key === presentedKey) return;
     presentedKey = key;
-    if (status === 'locked' || status === 'signed-out') { toast.showSessionRequired(status); return; }
+    if (status === 'locked' || status === 'signed-out') { sessionNotice = 'spent'; toast.showSessionRequired(status); return; }
     toast.showReady(list);
   }
   let presentedKey = '';
-  let sessionNotice: 'unknown' | 'pending' | 'granted' | 'denied' = 'unknown';
+  let sessionNotice: 'unknown' | 'pending' | 'granted' | 'spent' | 'denied' = 'unknown';
 
   async function claimSessionNotice(): Promise<void> {
     sessionNotice = 'pending';
