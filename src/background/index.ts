@@ -120,12 +120,18 @@ const SYNC_PERIOD_MINUTES = 15;
 const serverOperations = new ServerOperationBarrier();
 const sessionLiveness = new SessionLivenessPublisher();
 const inlineAutofillRecency = new InMemoryInlineAutofillRecency();
+const SESSION_NOTICE_KEY = "palladin.one-click.session-notice-at.v1";
 const oneClickRuns = new OneClickRuns({
   now: () => Date.now(),
   newId: () => crypto.randomUUID(),
   getStatus: () => sessionManager.getStatus(),
   getMetadata: () => vaultData.getMetadata(),
   reportMissingPrompt: (url) => reportFormCompatibility(url, "signin-prompt-missing"),
+  lastSessionNotice: async () => {
+    const value: unknown = (await chrome.storage.session.get(SESSION_NOTICE_KEY))[SESSION_NOTICE_KEY];
+    return typeof value === "number" ? value : null;
+  },
+  rememberSessionNotice: (at) => chrome.storage.session.set({ [SESSION_NOTICE_KEY]: at }),
 });
 const shareSave = new ShareSaveCoordinator({
   now: () => Date.now(),
