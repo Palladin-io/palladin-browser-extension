@@ -27,6 +27,14 @@ acceptance. Real-provider acceptance remains open; Firefox and Safari are
 unsupported until their sender gate has a document identity. See
 [federated sign-in methods](FEDERATED-SIGNIN.md).
 
+## Automatic panel connection in review (CVT-815, CVT-817)
+
+A fresh Chromium install connects itself to the unlocked web panel after the
+onboarding tutorial and shows "Connected as <e-mail>" with "Not my account".
+Unit tests run the contract's positive and negative vectors through the worker;
+end-to-end acceptance with the backend and web panel is open, and the release
+depends on `@palladin/crypto` 0.20.0-rc.1. See [extension connect](EXTENSION-CONNECT.md).
+
 ## Shared unlock implementation in progress (CVT-583)
 
 The common Popup/Side Panel Settings surface now reads/writes the one Identity

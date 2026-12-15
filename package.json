@@ -34,6 +34,7 @@
     "test:browser:shared-unlock-platform": "node tests/browser/shared-unlock-platform-probe.mjs",
     "test:browser:shared-unlock-firefox-boundary": "python3 tests/browser/shared-unlock-firefox-boundary.py",
     "test:browser:shared-unlock-chromium-channel": "node tests/browser/shared-unlock-chromium-channel.mjs",
+    "test:browser:extension-connect": "node tests/browser/extension-connect-channel.mjs",
     "test:browser:agent-frames": "node tests/browser/agent-frames.mjs",
     "test:browser:agent-live": "node tests/browser/agent-live.mjs",
     "check:form-corpus": "node scripts/check-form-corpus.mjs",
@@ -45,7 +46,7 @@
   },
   "dependencies": {
     "@microsoft/signalr": "10.0.0",
-    "@palladin/crypto": "0.19.0-rc.1",
+    "@palladin/crypto": "0.20.0-rc.2",
     "jsqr": "1.4.0",
     "lucide-react": "1.28.0",
     "qr": "0.7.2",
@@ -56,7 +57,7 @@
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.2.0",
-    "@palladin/crypto-testing": "0.19.0-rc.1",
+    "@palladin/crypto-testing": "0.20.0-rc.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",

@@ -26,7 +26,10 @@ import {
   openBrowserSessionEnvelope,
   sealBrowserSessionEnvelope,
   toBase64Url,
+  verifyExtensionConnectRedeem,
   wipe,
+  type ExtensionConnectOpened,
+  type SharedUnlockKeyContext,
 } from "@palladin/crypto";
 
 import {
@@ -104,6 +107,26 @@ export interface SessionManagerDeps {
 
 function isMemberKeyVersion(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 0xffffffff;
+}
+
+/** Transport decoding only; the crypto core binds the session's account to the grant. */
+function redeemedTokens(response: unknown, apiUrl: string): SessionTokens {
+  const session = (response as { session?: Record<string, unknown> } | null)?.session;
+  const accessToken = session?.["accessToken"], refreshToken = session?.["refreshToken"], userId = session?.["userId"];
+  if (typeof accessToken !== "string" || typeof refreshToken !== "string" || typeof userId !== "string"
+    || !accessToken || !refreshToken || accessToken.length > MAX_ACCESS_TOKEN_CHARS || refreshToken.length > MAX_REFRESH_TOKEN_CHARS) {
+    throw new SessionError("network", "Extension connect response failed validation");
+  }
+  return { accessToken, refreshToken, userId, apiUrl };
+}
+
+/** Worker-only transaction for one extension connect `offer`. */
+export interface ExtensionConnectInstaller {
+  readonly signal: AbortSignal;
+  assertCurrent(): void;
+  cancel(): void;
+  /** Redeems, verifies and installs; takes ownership of the opened MasterKey and Secret Key. */
+  complete(opened: ExtensionConnectOpened): Promise<{ readonly accountId: string; readonly email: string }>;
 }
 
 export const PENDING_TOTP_TTL_MS = 5 * 60 * 1_000;
@@ -186,6 +209,7 @@ export class SessionManager {
   private loginInFlight = false;
   private unlocksInFlight = 0;
   private sharedUnlockAttempt = 0;
+  private extensionConnectAbort: AbortController | null = null;
   private sharedUnlockReceiverAbort: AbortController | null = null;
   private readonly sharedUnlockSourceAborts = new Set<AbortController>();
   private readonly sharedUnlockSettingsAborts = new Set<AbortController>();
@@ -722,6 +746,128 @@ export class SessionManager {
   // ─── Login ────────────────────────────────────────────────────────────────
 
   /**
+   * Extension connect v1 on a signed-out browser. Captured before the one-time
+   * key is generated, so a manual sign-in, unlock or any session change cancels it.
+   */
+  async beginExtensionConnect(apiUrl: string, assertRouteCurrent: () => void): Promise<ExtensionConnectInstaller> {
+    const generation = this.captureLifecycleGeneration();
+    this.extensionConnectAbort?.abort();
+    const abort = new AbortController();
+    this.extensionConnectAbort = abort;
+    const checkLocal = () => {
+      this.assertLifecycleGeneration(generation);
+      this.assertApiUrl(apiUrl);
+      if (abort.signal.aborted || this.loginInFlight || this.unlocksInFlight > 0 || this.pendingTotp
+        || this.secretKey.active || this.keys || this.tokens) throw new SessionLifecycleChangedError();
+    };
+    const assertCurrent = () => { checkLocal(); assertRouteCurrent(); checkLocal(); };
+    const release = () => {
+      abort.abort();
+      if (this.extensionConnectAbort === abort) this.extensionConnectAbort = null;
+    };
+    const assertSignedOut = async () => {
+      assertCurrent();
+      if (await this.getBoundEnvelope()) throw new SessionLifecycleChangedError();
+      assertCurrent();
+    };
+    try {
+      await assertSignedOut();
+    } catch (error) {
+      release();
+      throw error;
+    }
+    let consumed = false;
+    return {
+      signal: abort.signal,
+      assertCurrent,
+      cancel: release,
+      complete: async (opened) => {
+        const { context, masterKey, accountSecret } = opened;
+        let privateKey: SecretKeyHandle | null = null;
+        let tokens: SessionTokens | null = null;
+        let envelope: BrowserSessionEnvelope | null = null;
+        let storedAccountSecret = false;
+        let keys: SessionKeys | null = null;
+        let trackedPrivateKey: SecretKeyHandle | null = null;
+        this.trackInFlightKeyMaterial(masterKey);
+        this.trackInFlightKeyMaterial(accountSecret);
+        try {
+          if (consumed) throw new SessionLifecycleChangedError();
+          consumed = true;
+          await assertSignedOut();
+          // A Secret Key already kept for this account means a stored account, which is not a fresh install.
+          const kept = await loadDeviceAccountSecret(this.accountSecrets, context.accountId);
+          if (kept) {
+            wipe(kept);
+            throw new SessionLifecycleChangedError();
+          }
+          assertCurrent();
+          const response = await this.authClient.redeemExtensionConnectGrant(context.grantId, opened.grantSecret, apiUrl);
+          tokens = redeemedTokens(response, apiUrl);
+          privateKey = verifyExtensionConnectRedeem(context, response, masterKey);
+          trackedPrivateKey = privateKey;
+          this.trackInFlightKeyMaterial(privateKey);
+          const { email, keyContext } = response as { email: unknown; keyContext: SharedUnlockKeyContext };
+          if (typeof email !== "string" || !isMemberKeyVersion(keyContext.memberKeyVersion)) {
+            throw new SessionError("network", "Extension connect response failed validation");
+          }
+          assertSecretKeyProfile({ profileId: keyContext.kdfProfileId, securityVersion: keyContext.securityVersion, kdfSalt: keyContext.kdfSalt });
+          assertCurrent();
+          storedAccountSecret = true;
+          await this.accountSecrets.store(context.accountId, accountSecret);
+          assertCurrent();
+          const issuedAt = this.now();
+          envelope = await this.sealDurablePayload({ state: "active", ...tokens, memberKeyVersion: keyContext.memberKeyVersion }, masterKey, {
+            apiUrl, accountId: context.accountId, clientId: this.clientId,
+            identitySecurityVersion: keyContext.securityVersion,
+            minimumIdentitySecurityVersion: keyContext.minimumSecurityVersion,
+            kdfProfileId: keyContext.kdfProfileId, kdfSalt: keyContext.kdfSalt,
+            encryptedPrivateKey: keyContext.encryptedPrivateKey,
+            issuedAt, expiresAt: issuedAt + this.durableSessionTtlMs,
+          });
+          const written = envelope;
+          await this.runDurableMutation(async () => {
+            assertCurrent();
+            await this.store.setSealedSession(written);
+            assertCurrent();
+          });
+          keys = { masterKey, privateKey, memberKeyVersion: keyContext.memberKeyVersion };
+          privateKey = null;
+          await this.setUnlocked(keys, context.accountId, generation, null, assertCurrent, tokens);
+          if (this.keys !== keys || !this.isLifecycleCurrent(generation)) throw new SessionLifecycleChangedError();
+          return { accountId: context.accountId, email };
+        } catch (error) {
+          if (keys && this.keys === keys) {
+            this.wipeKeys();
+            this.autoLock.disarm();
+            try { this.hooks.emitLocked({ userId: context.accountId }); } catch { /* keys already erased */ }
+          }
+          if (tokens && this.tokens === tokens) this.tokens = null;
+          if (envelope) {
+            const written = envelope;
+            await this.runDurableMutation(async () => {
+              const current = await this.store.getSealedSession();
+              if (current?.encodedSuitePayload === written.encodedSuitePayload) await this.store.clearSealedSession();
+            });
+          }
+          if (storedAccountSecret) await this.accountSecrets.delete(context.accountId).catch(() => undefined);
+          // The new lineage is this extension's alone; nothing else could revoke it.
+          if (tokens) void this.authClient.logout(tokens.refreshToken, apiUrl);
+          throw error;
+        } finally {
+          this.untrackInFlightKeyMaterial(masterKey);
+          this.untrackInFlightKeyMaterial(accountSecret);
+          if (trackedPrivateKey) this.untrackInFlightKeyMaterial(trackedPrivateKey);
+          wipe(accountSecret);
+          releaseKey(privateKey);
+          if (!keys) releaseKey(masterKey);
+          release();
+        }
+      },
+    };
+  }
+
+  /**
    * Start email+password login through the canonical Identity KDF and either
    * finish or retain only the derived MK for a host-bound TOTP challenge. The
    * password stays on the client; only `authCredential` is sent.
@@ -744,6 +890,7 @@ export class SessionManager {
     this.invalidateSharedUnlockSettings();
     this.sharedUnlockReceiverAbort?.abort();
     this.sharedUnlockReceiverAbort = null;
+    this.extensionConnectAbort?.abort();
     this.loginInFlight = true;
   }
 
@@ -1044,6 +1191,7 @@ export class SessionManager {
     this.invalidateSharedUnlockSettings();
     this.sharedUnlockReceiverAbort?.abort();
     this.sharedUnlockReceiverAbort = null;
+    this.extensionConnectAbort?.abort();
     this.unlocksInFlight += 1;
     try {
       await this.performUnlock(source);
