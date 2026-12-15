@@ -958,5 +958,5 @@
   "passkey.keyWarning": "Anyone with this key can sign in to this account.",
   "passkey.shareWarning": "The recipient gets a copy of the key. To remove their access, delete the passkey on the site.",
   "passkey.agentWarning": "The agent can sign in without further prompts while access is valid.",
-  "passkey.inject": "Inject - sign in in browser"
+  "passkey.inject": "Inject - sign in on the website"
 }

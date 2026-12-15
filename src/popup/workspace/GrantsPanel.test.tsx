@@ -249,7 +249,7 @@ it('offers only Inject for a passkey, without other operations or fields', async
     : { items: [grant], nextCursor: null } }));
   render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'GitHub', vaultName: 'Work', type: 4, username: 'alice-dev', updatedAt: '' }]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
-  expect(await screen.findByRole('checkbox', { name: /^Inject/ })).toBeChecked();
+  expect(await screen.findByRole('checkbox', { name: 'Inject - sign in on the website' })).toBeChecked();
   expect(screen.getByRole('button', { name: /GitHub · alice-dev/ })).toBeInTheDocument();
   expect(screen.getByText('Passkey · alice-dev')).toBeInTheDocument();
   expect(screen.getAllByRole('checkbox')).toHaveLength(1);
