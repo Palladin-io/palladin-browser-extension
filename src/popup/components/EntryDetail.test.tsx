@@ -79,7 +79,7 @@ it('keeps an unsupported Entry deletable without reading, sharing or granting it
   const send = vi.fn(async () => ({ ok: true as const, data: null }));
   render(<EntryDetail client={{} as VaultClient} workspaceClient={createWorkspaceClient(send)} onBack={vi.fn()} onGrants={vi.fn()} onLogs={vi.fn()} onShares={vi.fn()}
     entry={{ id: 'entry-1', vaultId: 'vault-1', vaultName: 'Personal', name: 'Company VPN', type: -1, updatedAt: '' }} />);
-  expect(screen.getByText('Update the app to open this Entry.')).toBeInTheDocument();
+  expect(screen.getByText('Update the extension to open this Entry.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Delete Entry' })).toBeEnabled();
   for (const name of ['Share', 'Agent access', 'Log in']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
   expect(send).not.toHaveBeenCalled();

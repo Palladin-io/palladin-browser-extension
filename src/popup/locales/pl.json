@@ -982,7 +982,7 @@
   "common.dangerZone": "Strefa zagrożenia",
   "entry.typePasskey": "Passkey",
   "entry.unsupported": "Nieobsługiwany typ",
-  "entry.unsupportedUpdate": "Zaktualizuj aplikację, aby otworzyć ten wpis.",
+  "entry.unsupportedUpdate": "Zaktualizuj wtyczkę, aby otworzyć ten wpis.",
   "vault.typeAll": "Wszystkie typy",
   "vault.typePasskeys": "Passkeye",
   "passkey.saveTitle": "Zapisać passkey w Palladinie?",

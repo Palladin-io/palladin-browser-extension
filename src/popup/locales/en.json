@@ -982,7 +982,7 @@
   "common.dangerZone": "Danger Zone",
   "entry.typePasskey": "Passkey",
   "entry.unsupported": "Unsupported type",
-  "entry.unsupportedUpdate": "Update the app to open this Entry.",
+  "entry.unsupportedUpdate": "Update the extension to open this Entry.",
   "vault.typeAll": "All types",
   "vault.typePasskeys": "Passkeys",
   "passkey.saveTitle": "Save passkey in Palladin?",
