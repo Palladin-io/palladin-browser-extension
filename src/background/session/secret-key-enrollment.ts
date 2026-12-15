@@ -210,6 +210,11 @@ export class SecretKeyEnrollment {
     return pending.secret.slice();
   }
 
+  /** A manual sign-in is waiting for this account's Secret Key. */
+  get active(): boolean {
+    return this.scope !== null;
+  }
+
   cancel(): void {
     this.endTransfer();
     this.clearPending();
