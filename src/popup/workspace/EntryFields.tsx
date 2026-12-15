@@ -1,9 +1,9 @@
 import { EntryTotpField } from './EntryTotpField';
-import { PasskeyKeyField } from './PasskeyKeyField';
+import { DangerZone } from '../components/DangerZone';
 import { RelativeTime } from '../components/RelativeTime';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { PopupIcon } from '../components/PopupIcon';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { EntryFieldView, EntrySignInView } from '../../shared/workspace/commands';
 import { SignInMethodField } from './SignInMethodField';
 import type { WorkspaceClient } from './client';
@@ -28,6 +28,7 @@ const labels: Record<string, TranslationKey> = {
   'passkey.username': 'passkey.account',
   'passkey.algorithm': 'passkey.signature',
   'passkey.createdAt': 'share.createdAt',
+  'passkey.privateKey': 'passkey.privateKey',
   description: 'field.description',
   notes: 'field.notes',
 };
@@ -115,8 +116,9 @@ export function EntryFields({
       {loading ? <LoadingSkeleton /> : null}
       <div className="detail-fields">
         {fields
-          .map((field) => field.type === 'totp' ? <EntryTotpField key={field.id} client={client} vaultClient={vaultClient} vaultId={vaultId} entryId={entryId} fieldId={field.id} label={field.label} /> : field.id === PASSKEY_KEY_FIELD ? <PasskeyKeyField key={field.id} client={client} vaultClient={vaultClient} vaultId={vaultId} entryId={entryId} /> : (
-            <div className="detail-field" key={field.id}>
+          .map((field) => field.type === 'totp' ? <EntryTotpField key={field.id} client={client} vaultClient={vaultClient} vaultId={vaultId} entryId={entryId} fieldId={field.id} label={field.label} /> : (
+            <Fragment key={field.id}>
+            <div className="detail-field">
               <span>
                 <small>
                   {field.label ||
@@ -166,6 +168,8 @@ export function EntryFields({
                 </button>
               </div>}
             </div>
+            {field.id === PASSKEY_KEY_FIELD && revealed[field.id] ? <DangerZone>{t('passkey.keyWarning')}</DangerZone> : null}
+            </Fragment>
           ))}
         {signIn ? <SignInMethodField client={client} vaultId={vaultId} entryId={entryId} view={signIn} onChanged={setSignIn} /> : null}
       </div>

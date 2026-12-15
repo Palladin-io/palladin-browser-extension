@@ -223,6 +223,7 @@ function UnlockedContent({
             onShowLogs={showLogs}
             revision={pendingGrants.revision}
             client={workspaceClient}
+            vaultClient={client}
             entries={list.all}
             agent={grantAgent}
             onBack={() => { setScope(null); setView(grantAgent ? 'logs' : 'vault'); }}

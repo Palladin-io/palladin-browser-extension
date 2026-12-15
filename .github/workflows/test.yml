@@ -67,6 +67,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Verify the extension connect channel on a fresh Chromium install
+        run: npm run test:browser:extension-connect
       - name: Verify the actual configured shared-unlock Chromium channel
         run: npm run test:browser:shared-unlock-chromium-channel
       - name: Retain configured Chromium channel evidence

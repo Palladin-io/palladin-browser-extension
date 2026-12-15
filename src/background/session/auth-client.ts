@@ -205,6 +205,16 @@ export class AuthClient {
     }
   }
 
+  /** The body is checked by the crypto core's redeem binding, not here. */
+  redeemExtensionConnectGrant(grantId: string, grantSecret: string, expectedApiUrl: string): Promise<unknown> {
+    return this.postJson(
+      `/api/auth/extension-connect/grants/${encodeURIComponent(grantId)}/redeem`,
+      { grantSecret },
+      undefined,
+      expectedApiUrl,
+    );
+  }
+
   login(
     input: {
       readonly email: string;

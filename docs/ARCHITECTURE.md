@@ -146,6 +146,22 @@ idle/absolute limits. Invalidated extension contexts do not reconnect.
 - Playwright and AgentBrowser use their own provider adapters and do not connect
   to this extension.
 
+## Automatic connection to the web panel (CVT-815, pre-release)
+
+A fresh, signed-out Chromium install connects itself to the unlocked panel of
+the same profile after the onboarding tutorial (extension connect v1). The panel
+opens an `externally_connectable` Port; the worker (`src/background/extension-connect/`)
+accepts it only from the browser-verified top document at the configured panel
+origin, rechecks the current document with `webNavigation.getFrame` before every
+sensitive step, generates the one-time X-Wing key in the shared crypto core,
+opens the envelope against independent configuration and browser values, redeems
+the grant over its own TLS request and installs its own session through
+`SessionManager.beginExtensionConnect`. Failure after redeem revokes that session.
+The onboarding completion screen renders the worker's phase over the private
+`palladin.panel-connect.ui.v1` Port. No manifest permission was added. Channel,
+eligibility, rejection conditions and stored markers:
+[EXTENSION-CONNECT.md](EXTENSION-CONNECT.md).
+
 ## Secret lifecycle
 
 1. Establish an authenticated Palladin session without persisting plaintext
@@ -360,8 +376,10 @@ prompts - and offers the browser-owned extension settings through an explicit
 user gesture. Palladin never disables or uninstalls another product.
 
 Updates never reopen it, and the popup no longer shows a separate guidance
-screen, so no onboarding state is persisted; earlier builds' value-free
+screen; earlier builds' value-free
 `palladin.onboarding.password-manager-guidance.v1` marker is no longer read.
+The only onboarding state is the value-free extension connect marker written
+when the completion screen opens (see [EXTENSION-CONNECT.md](EXTENSION-CONNECT.md)).
 No installed software metadata is stored, logged, analysed, or sent to Palladin.
 
 Fresh installation also opens the branded full-page onboarding surface. Its

@@ -1344,6 +1344,42 @@ svg {
   line-height: 1.6;
 }
 
+.completion-status {
+  margin: 28px 0 0;
+  color: var(--cv-t2);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.completion-status strong {
+  color: var(--cv-t1);
+  font-weight: 650;
+}
+
+.completion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 32px;
+}
+
+.completion[data-connect="connecting"] .completion-logo {
+  animation: connect-pulse 2s ease-in-out infinite;
+}
+
+.completion[data-connect="connected"] .completion-logo {
+  filter: drop-shadow(0 0 18px rgb(var(--cv-success-rgb) / 0.35));
+  transition: filter 280ms ease;
+}
+
+@keyframes connect-pulse {
+  50% {
+    opacity: 0.72;
+    transform: scale(0.94);
+  }
+}
+
 .completion > .inline-feedback {
   max-width: 360px;
   margin: 10px 0 0;

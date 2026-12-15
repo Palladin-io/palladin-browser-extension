@@ -1,0 +1,26 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import type { VaultClient } from '../vault/client';
+import { EntryFields } from './EntryFields';
+import type { WorkspaceClient } from './client';
+
+it('reveals and copies a passkey private key in one click and warns only while it is visible', async () => {
+  const warning = 'Anyone with this key can sign in to this account.';
+  const send = vi.fn(async (command: { type: string }) => command.type === 'workspace/detail'
+    ? { fields: [{ id: 'passkey.privateKey', label: '', type: 'concealed', value: null }] } : { value: 'synthetic-key' });
+  const armClipboardClear = vi.fn(async () => {});
+  const user = userEvent.setup();
+  const write = vi.spyOn(navigator.clipboard, 'writeText');
+  render(<EntryFields client={{ send } as unknown as WorkspaceClient} vaultClient={{ armClipboardClear } as unknown as VaultClient} vaultId="vault" entryId="entry" />);
+  await user.click(await screen.findByRole('button', { name: 'Copy' }));
+  expect(write).toHaveBeenCalledWith('synthetic-key');
+  expect(armClipboardClear).toHaveBeenCalledOnce();
+  expect(screen.queryByText(warning)).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Show' }));
+  expect(await screen.findByText('synthetic-key')).toBeInTheDocument();
+  expect(screen.getByText(warning)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Hide' }));
+  expect(screen.queryByText(warning)).not.toBeInTheDocument();
+});

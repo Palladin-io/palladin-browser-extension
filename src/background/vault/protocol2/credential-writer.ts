@@ -459,7 +459,24 @@ export class Protocol2CredentialWriter {
     vault: EncryptedVaultSummary, detail: EntryDetail, previous: MemberSecretV1, next: MemberSecretV1,
     vaultKey: SecretKeyHandle, discoveryKey: SecretKeyHandle, authorized: () => Promise<boolean>, assertEpoch: () => void,
   ) {
-    if (next.entryType !== previous.entryType || (next.entryType !== 'credential' && next.entryType !== 'creditCard')) throw new Error('Capture update changed the Entry type')
+    if (next.entryType !== 'credential' && next.entryType !== 'creditCard') throw new Error('Capture update changed the Entry type')
+    const request = await this.prepareEntryUpdate(vault, detail, previous, next, vaultKey, discoveryKey, assertEpoch)
+    return this.withAuth(async (token) => {
+      if (!(await authorized())) throw new VaultDataError('locked', 'Credential authorization changed')
+      assertEpoch()
+      return this.deps.client.updateEntry(token, request)
+    })
+  }
+
+  /**
+   * Seals the next revision of one Entry and re-wraps every active grant that
+   * covers it, without sending it. The caller owns the keys and the commit.
+   */
+  async prepareEntryUpdate(
+    vault: EncryptedVaultSummary, detail: EntryDetail, previous: MemberSecretV1, next: MemberSecretV1,
+    vaultKey: SecretKeyHandle, discoveryKey: SecretKeyHandle, assertEpoch: () => void,
+  ): Promise<UpdateCanonicalEntryRequest> {
+    if (next.entryType !== previous.entryType) throw new Error('Entry update changed the Entry type')
     const revision = (BigInt(detail.currentRevision) + 1n).toString()
     assertEpoch()
     const coordinates = { organizationId: vault.organizationId, vaultId: vault.id,
@@ -476,15 +493,11 @@ export class Protocol2CredentialWriter {
     const grantMaterial = await this.grants(grants, vault, detail, next, revision, vaultKey)
     const project = (secret: MemberSecretV1) => secret.entryType === 'credential' ? projectCanonicalCredentialDiscovery(secret) : currentVaultPlaintext.projectAgentDiscovery(secret)
     const discoveryChanged = JSON.stringify(project(previous)) !== JSON.stringify(project(next))
-    return this.withAuth(async (token) => {
-      if (!(await authorized())) throw new VaultDataError('locked', 'Credential authorization changed')
-      assertEpoch()
-      return this.deps.client.updateEntry(token, { vaultId: vault.id, entryId: detail.id,
-        baseRevision: detail.currentRevision, newEntryKey: material.entryKey,
-        memberSecret: material.memberSecret, memberIndex: material.memberIndex,
-        agentDiscoveryChanged: discoveryChanged, agentDiscovery: discoveryChanged ? material.agentDiscovery : null,
-        deliveryPolicy: detail.deliveryPolicy, ...grantMaterial })
-    })
+    return { vaultId: vault.id, entryId: detail.id,
+      baseRevision: detail.currentRevision, newEntryKey: material.entryKey,
+      memberSecret: material.memberSecret, memberIndex: material.memberIndex,
+      agentDiscoveryChanged: discoveryChanged, agentDiscovery: discoveryChanged ? material.agentDiscovery : null,
+      deliveryPolicy: detail.deliveryPolicy, ...grantMaterial }
   }
 
   private async grants(

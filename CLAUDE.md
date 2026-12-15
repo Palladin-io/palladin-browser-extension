@@ -226,8 +226,8 @@ src/
 
 - **Least privilege.** Shared permissions are `storage`, `activeTab`, `alarms`,
   and `scripting`; Chromium adds `nativeMessaging`, `offscreen`, `sidePanel`, and `webNavigation`.
-  `webNavigation` is used for on-demand Agent login, shared-unlock and capture
-  frame/document identity checks; the Agent path installs no navigation
+  `webNavigation` is used for on-demand Agent login, shared-unlock, extension connect and
+  capture frame/document identity checks; the Agent path installs no navigation
   listeners or history collection.
   Firefox and Safari must not request `nativeMessaging` until their own reviewed
   native bridge adapters exist. Required hosts retain the packaged API origins;

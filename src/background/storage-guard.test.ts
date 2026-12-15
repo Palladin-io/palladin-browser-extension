@@ -36,6 +36,7 @@ const FORBIDDEN: readonly {
       SEALED_SESSION_STORE,
       CAPTURE_PREFERENCES,
       join('generator', 'runtime.ts'),
+      join('extension-connect', 'runtime.ts'),
     ],
   },
   { label: "storage.sync", pattern: /\bstorage\.sync\b/ },

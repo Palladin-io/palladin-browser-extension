@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,7 +8,9 @@ import {
   openExtensionSurface,
   validatedPublicHttpsUrl,
   type ExtensionSurfaceBrowserApi,
+  type OnboardingAppProps,
 } from "./OnboardingApp";
+import type { PanelConnectView } from "./panel-connect";
 
 function dependencies(status: "signed-out" | "locked" | "unlocked" = "signed-out") {
   return {
@@ -20,6 +22,11 @@ function dependencies(status: "signed-out" | "locked" | "unlocked" = "signed-out
       openExtension: vi.fn(async () => undefined),
       openExternal: vi.fn(async () => undefined),
       openWebPanel: vi.fn(async () => undefined),
+    },
+    panelConnectClient: {
+      subscribe: (listener: (view: PanelConnectView) => void) => { listener({ phase: "idle" }); return () => undefined; },
+      retry: vi.fn(),
+      disconnect: vi.fn(async () => false),
     },
   };
 }
@@ -164,9 +171,77 @@ describe("full-page extension onboarding", () => {
     expect(await screen.findByRole("heading", { name: "Palladin.io" }))
       .toBeInTheDocument();
     expect(document.querySelector(".completion-logo")).toBeInTheDocument();
-    expect(screen.getByText(/It's ready\. Open the extension/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Palladin" })).toBeInTheDocument();
     expect(screen.queryByText("Setup complete")).not.toBeInTheDocument();
     expect(screen.getByText("Web panel")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("App Store")).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("panel connection after the tutorial", () => {
+  function fakePanelConnect() {
+    let listener: ((view: PanelConnectView) => void) | null = null;
+    return {
+      client: {
+        subscribe: vi.fn((next: (view: PanelConnectView) => void) => { listener = next; return () => { listener = null; }; }),
+        retry: vi.fn(),
+        disconnect: vi.fn(async () => true),
+      },
+      emit: (view: PanelConnectView) => act(() => listener?.(view)),
+    };
+  }
+
+  async function finishTutorial(props: Partial<OnboardingAppProps> = {}) {
+    const deps = dependencies("signed-out");
+    const panel = fakePanelConnect();
+    const user = userEvent.setup();
+    render(<OnboardingApp {...deps} panelConnectClient={panel.client} target="chromium" {...props} />);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await user.click(screen.getByRole("button", { name: "Finish setup" }));
+    return { deps, panel, user };
+  }
+
+  it("connects, shows the account e-mail and disconnects with Not my account", async () => {
+    const { panel, user } = await finishTutorial();
+    expect(panel.client.subscribe).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("Connecting to the panel");
+    expect(document.querySelector(".completion")).toHaveAttribute("data-connect", "connecting");
+
+    await panel.emit({ phase: "connected", email: "user@example.test" });
+    expect(screen.getByRole("status")).toHaveTextContent("Connected as user@example.test");
+    await user.click(screen.getByRole("button", { name: "Not my account" }));
+    expect(panel.client.disconnect).toHaveBeenCalledOnce();
+
+    await panel.emit({ phase: "unavailable" });
+    expect(screen.getByRole("button", { name: "Open the panel" })).toBeInTheDocument();
+  });
+
+  it("offers the panel and ordinary sign-in while the panel is unavailable", async () => {
+    const { deps, panel, user } = await finishTutorial();
+    await panel.emit({ phase: "unavailable" });
+
+    await user.click(screen.getByRole("button", { name: "Open the panel" }));
+    expect(deps.browserActions.openWebPanel).toHaveBeenCalledWith("/");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(deps.browserActions.openExtension).toHaveBeenCalledOnce();
+
+    await panel.emit({ phase: "connecting" });
+    expect(screen.getByRole("status")).toHaveTextContent("Connecting to the panel");
+  });
+
+  it("retries after a failure", async () => {
+    const { panel, user } = await finishTutorial();
+    await panel.emit({ phase: "failed" });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not connect to the panel");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(panel.client.retry).toHaveBeenCalledOnce();
+  });
+
+  it("keeps ordinary completion outside Chromium", async () => {
+    const { panel } = await finishTutorial({ target: "firefox" });
+    expect(panel.client.subscribe).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Open Palladin" })).toBeInTheDocument();
   });
 });

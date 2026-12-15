@@ -3,15 +3,21 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import { GrantsPanel } from './GrantsPanel';
 import { createWorkspaceClient } from './client';
+import type { WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
 
 afterEach(cleanup);
+// Grant scenarios: the Inbox has no agent submissions.
+function grantsClient(send: (command: WorkspaceCommand) => Promise<WorkspaceReply | undefined>) {
+  return createWorkspaceClient(command => command.type === 'workspace/submissions'
+    ? Promise.resolve({ ok: true, data: { items: [] } }) : send(command));
+}
 it.each([true, false])('shows Entry/Vault, the granting Member and an honest authorization date (recorded=%s)', async recorded => {
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/grant-reason'
     ? { reason: 'Run the requested report' }
     : { items: [{ id: 'grant', vaultId: 'vault', entryId: 'entry', agentName: 'Synthetic agent', status: 'active', type: 'granular',
       createdAt: '2026-10-01T10:00:00Z', createdBy: 'member', createdByName: 'Synthetic owner',
       grantedAt: recorded ? '2026-10-05T12:00:00Z' : null, encryptedReason: {}, canRevoke: false }], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'Reports', vaultName: 'Work', type: 1, updatedAt: '' }]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'Reports', vaultName: 'Work', type: 1, updatedAt: '' }]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Synthetic agent/ }));
   await screen.findByText('Run the requested report');
   expect(screen.getByRole('heading', { name: 'Reports' })).toBeTruthy();
@@ -27,7 +33,7 @@ it('keeps expiry visible for a pending grant before approval', async () => {
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, methods: 1, fields: [] }
     : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   expect(await screen.findByText('Set when approving')).toBeInTheDocument();
   expect(screen.getByText('Expires')).toBeInTheDocument();
@@ -41,7 +47,7 @@ it.each([
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, methods: 1, fields: [] }
     : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   expect(await screen.findByText('Key protection')).toBeInTheDocument();
   expect(screen.getByText(label)).toHaveAttribute('title', hint);
@@ -52,7 +58,7 @@ it('omits key protection when the Agent did not declare it', async () => {
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, methods: 1, fields: [] }
     : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   await screen.findByText('Expires');
   expect(screen.queryByText('Key protection')).toBeNull();
@@ -61,7 +67,7 @@ it('omits key protection when the Agent did not declare it', async () => {
 it.each([true, false])('exposes active grant revocation only when the API permits it (%s)', async canRevoke => {
   const grant = { id: 'grant', vaultId: 'vault', agentName: 'Active agent', status: 'active', type: 'full', createdAt: '2026-10-01T10:00:00Z', canRevoke };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/revoke-grant' ? null : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Active agent/ }));
   const revoke = screen.queryByRole('button', { name: 'Revoke access' });
   expect(Boolean(revoke)).toBe(canRevoke);
@@ -72,14 +78,14 @@ it.each([true, false])('exposes active grant revocation only when the API permit
   }
 });
 
-it('places grant actions after the request reason and pending settings before the grant dates', async () => {
+it('pins grant decisions below the request reason, pending settings and grant dates', async () => {
   const active = { id: 'active', vaultId: 'vault', agentName: 'Active agent', status: 'active', type: 'full', createdAt: '2026-10-01T10:00:00Z', encryptedReason: {}, canRevoke: true };
   const pending = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/grant-reason'
     ? { reason: 'Run the requested report' }
     : command.type === 'workspace/review-grant' ? { grant: pending, entryId: 'entry', revision: 4, methods: 4, fields: [] }
     : { items: [active, pending], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
   fireEvent.click(await screen.findByRole('button', { name: /Active agent/ }));
@@ -89,7 +95,8 @@ it('places grant actions after the request reason and pending settings before th
   fireEvent.click(screen.getByRole('button', { name: /Pending agent/ }));
   const approve = await screen.findByRole('button', { name: 'Approve access' });
   expect(follows(screen.getByRole('button', { name: '2 h' }), approve)).toBe(true);
-  expect(follows(approve, screen.getByText('Created'))).toBe(true);
+  expect(follows(screen.getByText('Created'), approve)).toBe(true);
+  expect(approve.closest('.pinned-actions')).not.toBeNull();
 });
 
 it.each([true, false])('clears inherited loading after a quiet refresh supersedes a pending manual refresh (success=%s)', async success => {
@@ -99,7 +106,7 @@ it.each([true, false])('clears inherited loading after a quiet refresh supersede
   const send = vi.fn().mockResolvedValueOnce(page)
     .mockImplementationOnce(() => new Promise(resolve => { finishManual = resolve; }))
     .mockImplementationOnce(() => new Promise(resolve => { finishQuiet = resolve; }));
-  const client = createWorkspaceClient(send);
+  const client = grantsClient(send);
   const { rerender } = render(<GrantsPanel client={client} revision={0} entries={[]} />);
   await screen.findByRole('button', { name: /Active agent/ });
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -118,7 +125,7 @@ it('keeps grant actions disabled while a mutation survives a quiet list refresh'
   let finishRevoke!: (value: unknown) => void;
   const send = vi.fn().mockImplementation(command => command.type === 'workspace/revoke-grant'
     ? new Promise(resolve => { finishRevoke = resolve; }) : Promise.resolve(page));
-  const client = createWorkspaceClient(send);
+  const client = grantsClient(send);
   const { rerender } = render(<GrantsPanel client={client} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Active agent/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
@@ -134,7 +141,7 @@ it('approves with the selected quick duration and only the requested methods', a
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, entryId: 'entry', revision: 4, methods: 4, fields: [] }
     : command.type === 'workspace/approve-grant' ? null : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   fireEvent.click(await screen.findByRole('button', { name: '2 h' }));
   expect(screen.getByRole('button', { name: '2 h' })).toHaveAttribute('aria-pressed', 'true');
@@ -151,7 +158,7 @@ it('denies with the optional reason without submitting the approval form', async
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, entryId: 'entry', revision: 4, methods: 4, fields: [] }
     : command.type === 'workspace/deny' ? null : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   await screen.findByRole('button', { name: '2 h' });
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Not needed' } });
@@ -167,7 +174,7 @@ it('merges selected server status pages and preserves each pagination cursor', a
     ? { items: [grant(command.cursor ? 'older-active' : 'active-agent', 'active', command.cursor ? 11 : 20)], nextCursor: command.cursor ? null : 'active-next' }
     : command.status === 'expired' ? { items: [grant('expired-agent', 'expired', 15)], nextCursor: null }
     : { items: [], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(screen.getByRole('combobox', { name: 'Grant status' }));
   fireEvent.click(screen.getByRole('option', { name: 'Active' }));
   await screen.findByRole('button', { name: /active-agent/ });
@@ -185,7 +192,7 @@ it('discards old pagination while a replacement filter is loading', async () => 
   let resolveFiltered!: (result: unknown) => void;
   const send = vi.fn().mockResolvedValueOnce({ ok: true, data: { items: [{ id: 'old', vaultId: 'vault', agentName: 'Old agent', status: 'expired', type: 'full', createdAt: '2026-10-20' }], nextCursor: 'old-page' } })
     .mockImplementation(() => new Promise(resolve => { resolveFiltered = resolve; }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   await screen.findByRole('button', { name: 'Load more' });
   fireEvent.click(screen.getByRole('combobox', { name: 'Grant status' }));
   fireEvent.click(screen.getByRole('option', { name: 'Active' }));
@@ -202,7 +209,7 @@ it('preselects requested operations and keeps unrequested ones disabled in a col
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, entryId: 'entry', revision: 4, methods: 4, fields: [] }
     : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   expect(await screen.findByRole('checkbox', { name: /Inject/ })).toBeChecked();
   const other = screen.getByText('Other operations').closest('details')!;
@@ -218,7 +225,7 @@ it('preselects requested operations and keeps unrequested ones disabled in a col
 it('reuses the list when returning to Inbox and refreshes visible rows after invalidation', async () => {
   const grant = { id: 'grant', vaultId: 'vault', agentName: 'Cached agent', status: 'active', type: 'full', createdAt: '2026-10-01T10:00:00Z' };
   const send = vi.fn().mockResolvedValue({ ok: true, data: { items: [grant], nextCursor: null } });
-  const client = createWorkspaceClient(send);
+  const client = grantsClient(send);
   const first = render(<GrantsPanel client={client} revision={0} entries={[]} />);
   await screen.findByRole('button', { name: /Cached agent/ });
   first.unmount();
@@ -234,7 +241,7 @@ it('reuses the list when returning to Inbox and refreshes visible rows after inv
 it('narrows the list to the agent opened from the log and returns through Back', async () => {
   const send = vi.fn().mockResolvedValue({ ok: true, data: { items: [], nextCursor: null } });
   const onBack = vi.fn();
-  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} agent={{ agentId: 'agent', name: 'Synthetic agent' }} onBack={onBack} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} agent={{ agentId: 'agent', name: 'Synthetic agent' }} onBack={onBack} />);
   expect(await screen.findByText('Synthetic agent')).toBeTruthy();
   expect(screen.queryByRole('combobox', { name: 'Grant status' })).toBeNull();
   expect(send).toHaveBeenCalledWith({ type: 'workspace/grants', agentId: 'agent' });
@@ -242,19 +249,35 @@ it('narrows the list to the agent opened from the log and returns through Back',
   expect(onBack).toHaveBeenCalled();
 });
 
-it('offers only Inject for a passkey, without other operations or fields', async () => {
+it('lists agent submissions above grant requests and filters them with the same status', async () => {
+  const submission = (submissionId: string, agentName: string, state: string) => ({ submissionId, agentId: 'agent', agentName,
+    submissionKind: 1, entryType: 1, target: { kind: 'new' }, state, createdAt: '2026-10-02T10:00:00Z' });
+  const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => command.type === 'workspace/submissions'
+    ? { ok: true, data: { items: command.state === 'pending' ? [submission('pending', 'Code assistant', 'pending')] : [submission('trashed', 'Test runner', 'trashed')] } }
+    : command.type === 'workspace/agents' ? { ok: true, data: { items: [] } }
+      : { ok: true, data: { items: [{ id: 'grant', vaultId: 'vault', agentName: 'Grant agent', status: 'pending', type: 'full', createdAt: '2026-10-03T10:00:00Z' }], nextCursor: null } } as WorkspaceReply);
+  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  const grant = await screen.findByRole('button', { name: /Grant agent/ });
+  const rows = screen.getAllByRole('button', { name: /Code assistant|Test runner|Grant agent/ });
+  expect(rows.indexOf(grant)).toBe(2);
+  fireEvent.click(screen.getByRole('combobox', { name: 'Grant status' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Denied' }));
+  expect(screen.queryByRole('button', { name: /Code assistant/ })).toBeNull();
+  expect(screen.getByRole('button', { name: /Test runner/ })).toBeInTheDocument();
+});
+
+it('shows a passkey request like any other, with its account, Inject only and the danger sentence in the decision bar', async () => {
   const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-12-10T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, entryId: 'entry', revision: '1', methods: 4, fields: [{ id: 'passkey.privateKey', label: '' }] }
-    : { items: [grant], nextCursor: null } }));
+    : { items: command.type === 'workspace/grants' ? [grant] : [], nextCursor: null } }));
   render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'GitHub', vaultName: 'Work', type: 4, username: 'alice-dev', updatedAt: '' }]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   expect(await screen.findByRole('checkbox', { name: 'Inject - sign in on the website' })).toBeChecked();
-  expect(screen.getByRole('button', { name: /GitHub · alice-dev/ })).toBeInTheDocument();
-  expect(screen.getByText('Passkey · alice-dev')).toBeInTheDocument();
+  expect(screen.getByTitle('GitHub · Passkey · alice-dev')).toHaveTextContent('Passkey · alice-dev');
+  expect(screen.getByText('Passkey · alice-dev', { selector: '.grant-account' })).toBeInTheDocument();
   expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   expect(screen.queryByText('Other operations')).not.toBeInTheDocument();
-  const zone = screen.getByRole('alert');
-  expect(zone).toHaveTextContent('Danger ZoneThe agent can sign in without further prompts while access is valid.');
-  expect(zone.nextElementSibling).toContainElement(screen.getByRole('button', { name: 'Approve access' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Danger ZoneThe agent can sign in without further prompts while access is valid.');
+  expect(screen.getByRole('button', { name: 'Approve access' }).parentElement).toContainElement(screen.getByRole('alert'));
 });

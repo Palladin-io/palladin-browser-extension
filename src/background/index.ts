@@ -89,6 +89,8 @@ import {
 } from "./capture/runtime";
 import { routePortMessage } from "./router";
 import { openOnboardingAfterInstall } from "./onboarding";
+import { extensionConnect } from "./extension-connect/runtime";
+import { PANEL_CONNECT_UI_PORT } from "../shared/messaging/panel-connect";
 import { handleRuntimeMessage } from "./session/commands";
 import { SessionLivenessPublisher } from "./session/liveness";
 import { ensureActiveTabSessionLiveness } from "./session/active-tab-liveness";
@@ -164,9 +166,15 @@ function publishWorkspaceChanged(): void {
 }
 const inboxAttention = new InboxAttention({
   action: chrome.action,
-  pendingGrants: async () => {
-    const reply = await workspaceService.handle({ type: 'workspace/grant-summary' });
-    return reply?.ok && reply.data && 'pending' in reply.data ? reply.data.pending : null;
+  pendingRequests: async () => {
+    const [grants, submissions] = await Promise.all([
+      workspaceService.handle({ type: 'workspace/grant-summary' }),
+      workspaceService.handle({ type: 'workspace/submissions', state: 'pending' }),
+    ]);
+    if (!grants?.ok || !grants.data || !('pending' in grants.data)) return null;
+    // Without submission review permission the list is forbidden; grants still count.
+    const pendingSubmissions = submissions?.ok && submissions.data && 'items' in submissions.data ? submissions.data.items.length : 0;
+    return grants.data.pending + pendingSubmissions;
   },
 });
 const vaultRealtime = new VaultRealtimeConnection({
@@ -314,6 +322,8 @@ sessionManager.hooks.onUnlocked(() => shareSave.clear());
 
 // Clear legacy badge text after each committed session transition.
 sessionManager.hooks.onUnlocked(() => refreshBadge());
+sessionManager.hooks.onUnlocked(() => extensionConnect.sessionUnlocked());
+sessionManager.hooks.onLocked(() => extensionConnect.sessionChanged());
 sessionManager.hooks.onLocked(() => refreshBadge());
 sessionManager.hooks.onUnlocked(() => sharedUnlockCompletionNotice.clear());
 sessionManager.hooks.onLocked(() => sharedUnlockCompletionNotice.clear());
@@ -374,11 +384,19 @@ const sharedUnlockBrowser = __PALLADIN_TARGET__ === "chromium"
         ? startSafariSharedUnlockBrowser(() => serverConfig.sharedUnlockEnvironments, () => serverConfig.apiUrl, initializeServerConfig, coordinateSharedUnlockBrowser)
         : null;
 
+// Extension connect v1 is Chromium-only. Registered synchronously so a panel Port
+// that wakes the worker is not lost while the crypto core and configuration load.
+if (__PALLADIN_TARGET__ === "chromium") chrome.runtime.onConnectExternal.addListener(port => extensionConnect.connectExternal(port));
+
 // Agent Inject is independent of popup lock, account, and profile state. Chrome
 // authorizes the official extension through the exact Native Messaging origin.
 startNativeAgentBridge();
 
 chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === PANEL_CONNECT_UI_PORT) {
+    extensionConnect.connectUi(port);
+    return;
+  }
   if (inlineCaptureReview.connect(port)) return;
   if (port.name === CAPTURE_DOCUMENT_PORT) {
     if (captureDocumentRoutes) captureDocumentRoutes.register(port); else port.disconnect();

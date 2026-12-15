@@ -1367,7 +1367,7 @@ html[data-extension-surface='side-panel'] .popup-header {
 .share-section > div > label { margin: 0; }
 .sharing-panel .workspace-form .share-notify { margin: 0; padding: 12px; border: 0; background: transparent; font-size: 12px; }
 .entry-detail .sharing-panel .share-form-actions { padding: 0; border: 0; background: transparent; gap: 10px; }
-.share-form-actions .btn--subtle, .passkey-key-prompt .btn--subtle { background: var(--cv-surface); border: 1px solid var(--cv-border); box-shadow: none; }
+.share-form-actions .btn--subtle { background: var(--cv-surface); border: 1px solid var(--cv-border); box-shadow: none; }
 
 .sharing-panel .filter-select { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
 .sharing-panel .filter-options { position: static; box-sizing: border-box; width: 100%; max-width: none; margin-top: 6px; max-height: 180px; }
@@ -1743,6 +1743,60 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
   display: block; flex-shrink: 0; align-self: stretch; width: 1px; height: auto; margin: -2px 0; padding: 0; border: 0; border-radius: 0; background: var(--cv-border);
 }
 
+/* Agent submission review: the editable band uses the shared brand-header wash and grain. */
+.submission-detail { gap: 16px; }
+.submission-agent { padding: 16px; }
+.submission-agent .grant-agent-identity small { font-size: 12px; color: var(--cv-t3); }
+.submission-card { border: 1px solid var(--cv-border); border-radius: 12px; overflow: hidden; background: var(--cv-surface); }
+.submission-card > .detail-fields { border: 0; border-radius: 0; box-shadow: none; }
+.submission-edit-band {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--cv-divider);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--cv-t3) 4%, var(--cv-surface)), var(--cv-surface));
+}
+.submission-edit-band::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--cv-brand-grain) repeat;
+  background-size: 180px;
+  opacity: var(--cv-grain-opacity);
+  mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 0.25));
+}
+.submission-edit-band > .entry-icon { margin-bottom: 2px; }
+.submission-edit-band .field-feedback { display: none; }
+.submission-information { margin: 0; }
+@media (max-width: 570px) {
+  .submission-edit-band { grid-template-columns: auto minmax(0, 1fr); }
+  .submission-edit-band > :last-child { grid-column: 2 / -1; }
+}
+
+/* Inbox request details: content scrolls, the decision bar stays at the pane bottom. */
+.pinned-detail { display: flex; flex-direction: column; }
+.pinned-detail > * { flex-shrink: 0; }
+.pinned-actions {
+  position: sticky;
+  bottom: -16px;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  margin: auto -16px -16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--cv-divider);
+  background: linear-gradient(290deg, color-mix(in srgb, var(--cv-t3) 4%, var(--cv-surface)), var(--cv-surface));
+}
+.pinned-actions--single { grid-template-columns: minmax(0, 1fr); }
+.pinned-actions .btn { min-width: 0; }
+
 /* Entry type filter under the Vault filter; both keep the same trigger and one shared divider. */
 .vault-filter { border-bottom: 0; padding-bottom: 0; margin-bottom: 8px; }
 .vault-type-filter { padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--cv-border); }
@@ -1751,13 +1805,12 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 
 .detail-unsupported { margin: 0; padding: 16px; font-size: 13px; line-height: 1.5; color: var(--cv-t1); }
 
-.passkey-key { flex-direction: column; align-items: stretch; gap: 12px; }
-.passkey-key-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.passkey-key-row > span { min-width: 0; }
-.passkey-key-row:has([data-revealed]) { align-items: flex-start; }
-.passkey-key [data-revealed] { display: block; max-height: 96px; overflow-y: auto; scrollbar-width: thin; font-family: var(--font-mono, monospace); font-size: 12px; line-height: 1.5; word-break: break-all; }
-.passkey-key-prompt { display: flex; flex-direction: column; gap: 12px; }
-.passkey-key-prompt .workspace-actions { justify-content: flex-end; }
+.detail-fields > .danger-zone { margin: 0 16px 16px; }
 
 /* The account identifies what is approved, so it wraps instead of being cut. */
 .grant-identity-column .detail-identity .grant-account { white-space: normal; overflow: visible; }
+
+/* Pinned with the decision, so it stays compact: the request above it must remain readable. */
+.pinned-actions > .danger-zone { grid-column: 1 / -1; padding: 8px 12px; border-radius: 8px; }
+.pinned-actions > .danger-zone h3 { font-size: 12px; line-height: 16px; }
+.pinned-actions > .danger-zone p { margin: 2px 0 0; font-size: 11px; line-height: 16px; }
