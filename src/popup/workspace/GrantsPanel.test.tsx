@@ -274,7 +274,7 @@ it('shows a passkey request like any other, with its account, Inject only and th
   render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'GitHub', vaultName: 'Work', type: 4, username: 'alice-dev', updatedAt: '' }]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   expect(await screen.findByRole('checkbox', { name: 'Inject - sign in on the website' })).toBeChecked();
-  expect(screen.getByTitle('GitHub · Passkey · alice-dev')).toHaveTextContent('Passkey · alice-dev');
+  expect(screen.getByTitle('GitHub · alice-dev')).toHaveTextContent('GitHub · alice-dev');
   expect(screen.getByText('Passkey · alice-dev', { selector: '.grant-account' })).toBeInTheDocument();
   expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   expect(screen.queryByText('Other operations')).not.toBeInTheDocument();

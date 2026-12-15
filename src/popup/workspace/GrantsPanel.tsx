@@ -309,8 +309,7 @@ export function GrantsPanel({
           })}
           {items.map((grant) => {
             const requested = entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId);
-            const name = requested?.name ?? t('grant.entry');
-            const passkeyAccount = requested?.type === ENTRY_PASSKEY ? [t('entry.typePasskey'), requested.username].filter(Boolean).join(' · ') : null;
+            const resource = [requested?.name ?? t('grant.entry'), requested?.type === ENTRY_PASSKEY ? requested.username : null].filter(Boolean).join(' · ');
             return (
             <button
               key={grant.id}
@@ -323,7 +322,7 @@ export function GrantsPanel({
               <span className="grant-row-content">
                 <strong title={grant.agentName ?? (grant.agentId ? shortId(grant.agentId) : t('grant.agent'))}>{grant.agentName ?? (grant.agentId ? shortId(grant.agentId) : t('grant.agent'))}</strong>
                 <span className="grant-list-resource">
-                  <small title={passkeyAccount ? `${name} · ${passkeyAccount}` : name}>{passkeyAccount ?? name}</small>
+                  <small title={resource}>{resource}</small>
                   <span className="grant-status" data-status={grant.status} data-pending={grant.status === 'pending'}>{states[grant.status] ? t(states[grant.status]!) : grant.status}</span>
                 </span>
               </span>
