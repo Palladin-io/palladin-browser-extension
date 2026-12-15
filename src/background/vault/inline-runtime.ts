@@ -150,6 +150,8 @@ export async function handleInlineAutofillContentMessage(
     const source = inlineAutofillSource(raw, sender, extensionId)
       ?? (sender.documentId == null ? await deps.resolveLegacySource?.(raw.documentId, sender) : null);
     if (!source || (raw.type === "inline/fill" && raw.purpose === "totp" && sender.frameId !== 0)) return { ok: false, code: "unavailable" };
+    // Passkey signing is not implemented in this design revision (CVT-362).
+    if (raw.type === "inline/passkey") return { ok: false, code: "unavailable" };
     const pendingNative = deps.recency?.pendingNative?.(source.id, source.url);
     if (pendingNative && (raw.type === "inline/list" || raw.intent === "automatic")) {
       if (!await pendingNative) return { ok: false, code: "unavailable" };

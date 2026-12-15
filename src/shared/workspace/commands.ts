@@ -81,6 +81,13 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
     .strict(),
   z
     .object({
+      type: z.literal('workspace/passkey-key'),
+      ...scope,
+      masterPassword: z.string().min(1).max(1024),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('workspace/create-share'),
       ...scope,
       operationId: id,
@@ -186,6 +193,7 @@ export interface WorkspaceResults {
   'workspace/detail': { fields: EntryFieldView[]; signIn?: EntrySignInView };
   'workspace/sign-in': null;
   'workspace/field': { value: string; expiresIn?: number };
+  'workspace/passkey-key': { value: string };
   'workspace/create-share': { url: string; shareId: string };
   'workspace/discard-share': null;
   'workspace/grants': Page<OrgGrant>;
@@ -199,7 +207,7 @@ export interface WorkspaceResults {
   'workspace/protect-share': null;
 }
 export type WorkspaceErrorCode =
-  'reason-contract' | 'reason-key' | 'reason-proof' | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
+  'reason-contract' | 'reason-key' | 'reason-proof' | 'locked' | 'wrong-password' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
 export type WorkspaceReply =
   | { ok: true; data: WorkspaceResults[keyof WorkspaceResults] }
   | { ok: false; code: WorkspaceErrorCode; httpStatus?: number };

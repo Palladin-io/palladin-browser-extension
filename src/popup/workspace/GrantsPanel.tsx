@@ -17,6 +17,8 @@ import type {
 } from '../../shared/workspace/commands';
 import { WorkspaceClientError, type WorkspaceClient } from './client';
 import { Button } from '../components/Button';
+import { RiskZone } from '../components/RiskZone';
+import { ENTRY_PASSKEY } from '../vault/entry-type';
 import { useI18n, type TranslationKey } from '../i18n';
 import { AgentIcon } from '../components/AgentIcon';
 
@@ -223,6 +225,8 @@ export function GrantsPanel({
           entry.vaultId === selected.vaultId,
       )
     : null;
+  // A passkey can only sign in through Inject: no other operation or field choice exists for it.
+  const passkey = entry?.type === ENTRY_PASSKEY;
   const selectedVaultName = entry?.vaultName ?? entries.find(item => item.vaultId === selected?.vaultId)?.vaultName ?? selected?.vaultName;
   return (
     <section
@@ -393,11 +397,11 @@ export function GrantsPanel({
                                 ? 'grant.get'
                                 : bit === 2
                                   ? 'grant.exec'
-                                  : 'grant.inject',
+                                  : passkey ? 'passkey.inject' : 'grant.inject',
                             )}
                           </label>
                         ))}
-                      {([1, 2, 4] as const).some(bit => !(review.methods & bit)) ? (
+                      {!passkey && ([1, 2, 4] as const).some(bit => !(review.methods & bit)) ? (
                         <details className="grant-other-methods">
                           <summary>{t('grant.otherMethods')}<PopupIcon name="chevron" /></summary>
                           <div className="grant-other-method-options">
@@ -415,7 +419,7 @@ export function GrantsPanel({
                         <p className="grant-reason">{t('grant.getWarning')}</p>
                       ) : null}
                       </div>
-                      {review.grant.type === 'granular' ? (
+                      {!passkey && review.grant.type === 'granular' ? (
                         <div className="grant-control-section">
                           <p className="field-label">{t('grant.fieldsLabel')}</p>
                           <label className="workspace-check">
@@ -464,6 +468,7 @@ export function GrantsPanel({
                     <PopupIcon name="refresh" />{t('grant.review')}
                   </Button>
                 )}
+                {passkey && review ? <RiskZone tone="warning">{t('passkey.agentWarning')}</RiskZone> : null}
                 <div className="grant-decision-actions">
                   <Button type="button" variant="danger" disabled={busy} onClick={() => void decide('deny')}>
                     <PopupIcon name="denied" />{t('grant.deny')}

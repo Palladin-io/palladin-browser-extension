@@ -1,14 +1,18 @@
 import { INLINE_CAPTURE_REVIEW_CHANNEL, type InlineCaptureKind, type InlineCaptureNavigation, type InlineCaptureReviewResult } from '../shared/messaging/inline-capture-review';
 import type { NativeLoginCaptureCommand } from '../shared/messaging/native-login-capture';
 import type { SecretCapturePopupCommand } from '../shared/messaging/secret-capture';
+import type { PasskeyCaptureCommand, PasskeyCaptureResult } from '../shared/messaging/passkey-capture';
 import type { TotpPopupCommand } from '../shared/messaging/totp-capture';
 
 type CaptureCommand = InlineCaptureNavigation | NativeLoginCaptureCommand | SecretCapturePopupCommand | TotpPopupCommand;
+/** Passkeys are a design preview: `bindCaptureFrame` never produces this kind, so the product cannot open it yet. */
+type CaptureFrameKind = InlineCaptureKind | 'passkey';
 interface Gesture { x: number; y: number; keyboard: boolean; at: number }
 export interface CaptureFrameConnection {
-  kind: InlineCaptureKind;
+  kind: CaptureFrameKind;
   apiUrl: string | null;
   send(command: CaptureCommand): Promise<InlineCaptureReviewResult>;
+  passkey?(command: PasskeyCaptureCommand): Promise<PasskeyCaptureResult>;
   ready(): void;
   failed(): void;
   resize(height: number): void;

@@ -144,6 +144,8 @@ export class WorkspaceService {
       case 'workspace/detail':
       case 'workspace/sign-in':
       case 'workspace/field':
+      // Not implemented in this design revision (CVT-362): the reveal fails closed.
+      case 'workspace/passkey-key':
       case 'workspace/create-share':
       case 'workspace/discard-share':
         throw new WorkspaceError('invalid');

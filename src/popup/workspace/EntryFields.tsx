@@ -1,4 +1,6 @@
 import { EntryTotpField } from './EntryTotpField';
+import { PasskeyKeyField } from './PasskeyKeyField';
+import { RelativeTime } from '../components/RelativeTime';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { PopupIcon } from '../components/PopupIcon';
 import { useEffect, useRef, useState } from 'react';
@@ -22,9 +24,16 @@ const labels: Record<string, TranslationKey> = {
   'creditCard.expiryMonth': 'field.expiryMonth',
   'creditCard.expiryYear': 'field.expiryYear',
   'creditCard.billingAddress': 'field.billing',
+  'passkey.rpId': 'passkey.service',
+  'passkey.username': 'passkey.account',
+  'passkey.algorithm': 'passkey.signature',
+  'passkey.createdAt': 'share.createdAt',
   description: 'field.description',
   notes: 'field.notes',
 };
+const PASSKEY_KEY_FIELD = 'passkey.privateKey';
+/** Facts about the passkey, not values anyone pastes elsewhere. */
+const informational = new Set(['passkey.algorithm', 'passkey.createdAt']);
 export function EntryFields({
   client,
   vaultClient,
@@ -106,7 +115,7 @@ export function EntryFields({
       {loading ? <LoadingSkeleton /> : null}
       <div className="detail-fields">
         {fields
-          .map((field) => field.type === 'totp' ? <EntryTotpField key={field.id} client={client} vaultClient={vaultClient} vaultId={vaultId} entryId={entryId} fieldId={field.id} label={field.label} /> : (
+          .map((field) => field.type === 'totp' ? <EntryTotpField key={field.id} client={client} vaultClient={vaultClient} vaultId={vaultId} entryId={entryId} fieldId={field.id} label={field.label} /> : field.id === PASSKEY_KEY_FIELD ? <PasskeyKeyField key={field.id} client={client} vaultClient={vaultClient} vaultId={vaultId} entryId={entryId} /> : (
             <div className="detail-field" key={field.id}>
               <span>
                 <small>
@@ -116,10 +125,12 @@ export function EntryFields({
                       : t('field.custom'))}
                 </small>
                 <span className="detail-field-value">
-                  {revealed[field.id] ?? field.value ?? '••••••••••••'}
+                  {field.id === 'passkey.createdAt' && field.value ? <RelativeTime value={field.value} />
+                    : field.id === 'passkey.algorithm' && field.value ? t(field.value.startsWith('ML-DSA') ? 'passkey.postQuantum' : 'passkey.standard', { algorithm: field.value })
+                    : revealed[field.id] ?? field.value ?? '••••••••••••'}
                 </span>
               </span>
-              <div className="field-actions">
+              {informational.has(field.id) ? null : <div className="field-actions">
                 {field.value === null ? (
                   <button
                     className="toolbar-icon"
@@ -153,7 +164,7 @@ export function EntryFields({
                 >
                   <PopupIcon name={copied === field.id ? "check" : "copy"} /><span className="sr-only">{t(copied === field.id ? "common.copied" : "field.copy")}</span>
                 </button>
-              </div>
+              </div>}
             </div>
           ))}
         {signIn ? <SignInMethodField client={client} vaultId={vaultId} entryId={entryId} view={signIn} onChanged={setSignIn} /> : null}

@@ -241,3 +241,16 @@ it('narrows the list to the agent opened from the log and returns through Back',
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(onBack).toHaveBeenCalled();
 });
+
+it('offers only Inject for a passkey, without other operations or fields', async () => {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-12-10T10:00:00Z' };
+  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
+    ? { grant, entryId: 'entry', revision: '1', methods: 4, fields: [{ id: 'passkey.privateKey', label: '' }] }
+    : { items: [grant], nextCursor: null } }));
+  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'GitHub', vaultName: 'Work', type: 4, updatedAt: '' }]} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
+  expect(await screen.findByRole('checkbox', { name: /^Inject/ })).toBeChecked();
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  expect(screen.queryByText('Other operations')).not.toBeInTheDocument();
+  expect(screen.getByText('The agent can sign in without further prompts while access is valid.')).toBeInTheDocument();
+});

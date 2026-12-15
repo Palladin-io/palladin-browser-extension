@@ -18,6 +18,8 @@ import type { WorkspaceClient } from './client';
 import type { VaultClient } from '../vault/client';
 import { useI18n, type TranslationKey } from '../i18n';
 import { Button } from '../components/Button';
+import { RiskZone } from '../components/RiskZone';
+import { ENTRY_PASSKEY } from '../vault/entry-type';
 
 export const shareStates: Record<string, TranslationKey> = {
   active: 'grant.active',
@@ -433,6 +435,7 @@ export function SharingPanel({
                   <p role="alert">{t('share.inputError')}</p>
                 ) : null}
                 {attempt && error ? <p>{t('share.retryNotice')}</p> : null}
+                {!changing && entry.type === ENTRY_PASSKEY ? <RiskZone tone="danger">{t('passkey.shareWarning')}</RiskZone> : null}
                 <div className="workspace-actions share-form-actions">
                   <Button type="submit" loading={busy}>
                     {t(

@@ -1,5 +1,5 @@
 export interface CaptureNoticeIdentity {
-  kind: 'credential' | 'card' | 'key' | 'totp';
+  kind: 'credential' | 'card' | 'key' | 'totp' | 'passkey';
   site: string;
   name: string;
   detail: string;

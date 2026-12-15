@@ -22,6 +22,14 @@ export type InlineAutofillCommand =
     }
   | {
       readonly channel: typeof INLINE_AUTOFILL_CHANNEL;
+      /** An explicit choice of a passkey row; it signs the page's pending request and never fills a field. */
+      readonly type: "inline/passkey";
+      readonly documentId: string;
+      readonly vaultId: string;
+      readonly entryId: string;
+    }
+  | {
+      readonly channel: typeof INLINE_AUTOFILL_CHANNEL;
       readonly type: "inline/open-palladin";
       readonly documentId: string;
     }
@@ -33,6 +41,8 @@ export type InlineAutofillCommand =
     };
 
 export interface InlineAutofillSuggestion {
+  /** Absent for a password login. */
+  readonly kind?: "passkey";
   readonly vaultId: string;
   readonly entryId: string;
   readonly name: string;
@@ -126,7 +136,8 @@ export function isInlineAutofillResult(value: unknown): value is InlineAutofillR
 
 function isSuggestion(value: unknown): value is InlineAutofillSuggestion {
   return isRecord(value)
-    && hasOnlyKeys(value, ["vaultId", "entryId", "name", "username", "vaultName", "urlDomain", "updatedAt", "match", "iconDataUrl"])
+    && hasOnlyKeys(value, ["kind", "vaultId", "entryId", "name", "username", "vaultName", "urlDomain", "updatedAt", "match", "iconDataUrl"])
+    && (value.kind === undefined || value.kind === "passkey")
     && validOpaqueId(value.vaultId)
     && validOpaqueId(value.entryId)
     && (value.iconDataUrl === undefined || (typeof value.iconDataUrl === "string"
