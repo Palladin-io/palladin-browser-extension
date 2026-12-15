@@ -89,11 +89,25 @@ export interface SubmissionActionsDeps {
 
 export class SubmissionActions {
   private readonly reviews = new Map<string, { opened: OpenedSubmission; memberKey: MemberKey; expires: number }>();
+  /** Bumped on lock and per submission on each decision, so a review still in flight never re-caches plaintext. */
+  private generation = 0;
+  private readonly decisions = new Map<string, number>();
 
   constructor(private readonly deps: SubmissionActionsDeps) {}
 
   clear(): void {
+    this.generation++;
+    this.decisions.clear();
     this.reviews.clear();
+  }
+
+  private cacheVersion(submissionId: string): string {
+    return `${this.generation}:${this.decisions.get(submissionId) ?? 0}`;
+  }
+
+  private decided(submissionId: string): void {
+    this.decisions.set(submissionId, (this.decisions.get(submissionId) ?? 0) + 1);
+    this.reviews.delete(submissionId);
   }
 
   async handle(command: WorkspaceCommand, operation: WorkspaceOperation): Promise<WorkspaceReply | null> {
@@ -119,20 +133,22 @@ export class SubmissionActions {
         return { ok: true, data: await this.approve(command, operation) };
       case 'workspace/deny-submission':
       case 'workspace/restore-submission':
-        this.reviews.delete(command.submissionId);
         // Route-only FastEndpoints mutations need a JSON body to avoid HTTP 415.
         await operation.request(`/api/submissions/${command.submissionId}/${command.type === 'workspace/deny-submission' ? 'deny' : 'restore'}`, 'POST', {});
+        this.decided(command.submissionId);
         return { ok: true, data: null };
     }
   }
 
   private async review(submissionId: string, operation: WorkspaceOperation): Promise<SubmissionReview> {
+    const version = this.cacheVersion(submissionId);
     const opened = await this.open(submissionId, operation);
     const { payload, target } = opened;
     const host = urlHost(payload.content.url);
     const icon = host ? await this.withAuth(operation, token => this.deps.client.resolveWebsiteIcon(token, host)).catch(() => null) : null;
     const vaults = await this.vaults(operation);
     operation.assertCurrent();
+    if (this.cacheVersion(submissionId) !== version) throw new WorkspaceError('submission-decided');
     this.remember(submissionId, opened);
     const content = payload.content;
     return {
@@ -242,8 +258,8 @@ export class SubmissionActions {
     operation: WorkspaceOperation,
   ): Promise<{ vaultId: string; entryId: string }> {
     // A decision always re-verifies the current server state instead of trusting the review cache.
+    // The verified review stays revealable after a failed attempt, e.g. for "Save as new entry".
     const opened = await this.open(command.submissionId, operation);
-    this.reviews.delete(command.submissionId);
     const { memberKey, userId, organizationId } = await this.authority(operation);
     const target = opened.target;
     const vaultId = command.mode === 'new' ? command.vaultId : target.vaultId;
@@ -262,6 +278,7 @@ export class SubmissionActions {
       const result = command.mode === 'new'
         ? await this.approveAsNew(command.submissionId, opened, command.label, vault, opener.vaultKey, discoveryKey, assertEpoch, operation)
         : await this.approveAsUpdate(command.submissionId, opened, vault, opener.vaultKey, discoveryKey, assertEpoch, operation);
+      this.decided(command.submissionId);
       void this.deps.data.refreshAfterWrite().catch(() => undefined);
       return result;
     } finally {

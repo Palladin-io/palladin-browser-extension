@@ -133,6 +133,31 @@ describe('agent submission review in the worker', () => {
   });
 
   it.each([
+    ['a Deny', () => run({ type: 'workspace/deny-submission', submissionId: NEW_ID })],
+    ['a lock', async () => { actions.clear(); }],
+  ])('never caches plaintext from a review that finishes after %s', async (_case, interrupt) => {
+    let finishIcon!: (icon: null) => void;
+    client.resolveWebsiteIcon.mockReturnValueOnce(new Promise(resolve => { finishIcon = resolve; }));
+    const review = run({ type: 'workspace/review-submission', submissionId: NEW_ID });
+    await vi.waitFor(() => expect(client.resolveWebsiteIcon).toHaveBeenCalled());
+    await interrupt();
+    finishIcon(null);
+    await expect(review).rejects.toMatchObject({ code: 'submission-decided' });
+    await expect(run({ type: 'workspace/submission-field', submissionId: NEW_ID, fieldId: 'password' })).rejects.toMatchObject({ code: 'locked' });
+  });
+
+  it('keeps the verified review revealable after a failed approval and drops it after a successful one', async () => {
+    await run({ type: 'workspace/review-submission', submissionId: UPDATE_ID });
+    client.getEntry.mockResolvedValueOnce({ organizationId: ORG, vaultId: VAULT, id: ENTRY, currentRevision: '5', entryKey: {}, memberSecret: {} });
+    await expect(run({ type: 'workspace/approve-submission', mode: 'update', submissionId: UPDATE_ID })).rejects.toMatchObject({ code: 'stale-target' });
+    await expect(run({ type: 'workspace/submission-field', submissionId: UPDATE_ID, fieldId: 'password' }))
+      .resolves.toEqual({ ok: true, data: { value: PASSWORD } });
+    routes['/api/grants?'] = { items: [{ agentId: AGENT, vaultId: VAULT, type: 'full', entryScopes: [] }], nextCursor: null };
+    await run({ type: 'workspace/approve-submission', mode: 'update', submissionId: UPDATE_ID });
+    await expect(run({ type: 'workspace/submission-field', submissionId: UPDATE_ID, fieldId: 'password' })).rejects.toMatchObject({ code: 'locked' });
+  });
+
+  it.each([
     ['another organization in the session token', 'approver-keys', () => { session.org = '99999999-9999-4999-8999-999999999999'; }],
     ['another Agent in the pending list', 'unverified', () => {
       routes['/api/submissions?state=pending'] = { items: [{ submissionId: NEW_ID, agentId: '99999999-9999-4999-8999-999999999999' }] };
