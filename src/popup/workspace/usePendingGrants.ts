@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { SubmissionListItem } from '../../shared/workspace/commands';
 import type { WorkspaceClient } from './client';
 
 export function usePendingGrants(client: WorkspaceClient): {
@@ -19,16 +20,21 @@ export function usePendingGrants(client: WorkspaceClient): {
       }
       pending = true;
       try {
-        const summary = await client.send({ type: 'workspace/grant-summary' });
+        const [summary, submissions] = await Promise.all([
+          client.send({ type: 'workspace/grant-summary' }),
+          // Members without submission review permission still get the grant count.
+          client.send({ type: 'workspace/submissions', state: 'pending' }).catch(() => ({ items: [] as SubmissionListItem[] })),
+        ]);
+        const pendingCount = summary.pending + submissions.items.length;
         if (active) {
           setBadge(
-            summary.pending > 99
+            pendingCount > 99
               ? '99+'
-              : summary.pending > 0
-                ? String(summary.pending)
+              : pendingCount > 0
+                ? String(pendingCount)
                 : null,
           );
-          const nextSummary = JSON.stringify(summary);
+          const nextSummary = JSON.stringify([summary, submissions.items.map(item => item.submissionId)]);
           if (!invalidate && previousSummary !== null && nextSummary !== previousSummary)
             client.invalidate?.(['workspace/grants', 'workspace/audit']);
           if (invalidate || nextSummary !== previousSummary) setRevision((value) => value + 1);

@@ -3,7 +3,7 @@ import { InboxAttention, inboxBadgeText, isInboxSeenMessage } from './inbox-atte
 
 function setup(pending: () => Promise<number | null> = async () => 0) {
   const action = { setBadgeText: vi.fn(), setBadgeBackgroundColor: vi.fn() };
-  const attention = new InboxAttention({ action, pendingGrants: pending });
+  const attention = new InboxAttention({ action, pendingRequests: pending });
   const text = () => action.setBadgeText.mock.calls.at(-1)?.[0].text;
   return { attention, text };
 }

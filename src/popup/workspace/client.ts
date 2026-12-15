@@ -64,7 +64,8 @@ export function createWorkspaceClient(
       const request = async (): Promise<WorkspaceResults[C['type']]> => {
         const response = await send(command).catch(error => { throw error instanceof WorkspaceClientError ? error : new WorkspaceClientError('worker'); });
         if (!response?.ok) throw new WorkspaceClientError(response?.code ?? 'worker', response?.httpStatus);
-        if (['workspace/approve-grant', 'workspace/deny', 'workspace/revoke-grant'].includes(command.type))
+        if (['workspace/approve-grant', 'workspace/deny', 'workspace/revoke-grant', 'workspace/approve-submission',
+          'workspace/deny-submission', 'workspace/restore-submission'].includes(command.type))
           invalidate(['workspace/grants', 'workspace/audit']);
         if (['workspace/create-share', 'workspace/revoke-share', 'workspace/protect-share'].includes(command.type))
           invalidate(['workspace/shares', 'workspace/my-shares', 'workspace/audit']);
