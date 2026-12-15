@@ -52,9 +52,13 @@ export function SubmissionDetail({ client, vaultClient, item, agent, entries, on
   const [copied, setCopied] = useState<string | null>(null);
   const mounted = useRef(true);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => {
-    mounted.current = false;
-    timers.current.forEach(clearTimeout);
+  useEffect(() => {
+    // StrictMode runs setup, cleanup and setup again; the second setup must re-arm the flag.
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      timers.current.forEach(clearTimeout);
+    };
   }, []);
 
   const target = entries.find(entry => entry.id === (review?.target.entryId ?? item.target.entryId)

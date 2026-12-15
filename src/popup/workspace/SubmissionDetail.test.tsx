@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SubmissionListItem, SubmissionReview, WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
 import { createWorkspaceClient } from './client';
@@ -18,11 +19,12 @@ const review = (overrides: Partial<SubmissionReview> = {}): SubmissionReview => 
   target: { vaultId: null, entryId: null, suggestedVaultId: VAULT }, vaults: [{ id: VAULT, name: 'Work' }],
   canCreate: true, replacesSecret: false, ...overrides });
 
+// The popup and side panel mount under StrictMode, so every scenario does too.
 function setup(answer: (command: WorkspaceCommand) => WorkspaceReply, submission = item()) {
   const send = vi.fn(async (command: WorkspaceCommand) => answer(command));
   const onDecided = vi.fn();
-  render(<SubmissionDetail client={createWorkspaceClient(send)} vaultClient={{ armClipboardClear: vi.fn() } as never}
-    item={submission} entries={entries} onDecided={onDecided} />);
+  render(<StrictMode><SubmissionDetail client={createWorkspaceClient(send)} vaultClient={{ armClipboardClear: vi.fn() } as never}
+    item={submission} entries={entries} onDecided={onDecided} /></StrictMode>);
   return { send, onDecided };
 }
 
