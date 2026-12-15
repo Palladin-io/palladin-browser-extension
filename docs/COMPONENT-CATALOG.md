@@ -34,7 +34,7 @@ The root `design/workbench/COMPONENTS.md` routes the offline mockup workflow.
 | Relative dates | `components/RelativeTime.tsx` | Localized relative value and exact timestamp title. |
 | Settings group | `components/SettingsSection.tsx`, `screens/SettingsScreen.tsx` | Reuse section and existing settings rows. `screens/AccountSettings.tsx` (signed-in only) holds "Remove account from this browser" with an inline Cancel / Remove confirmation. |
 | Loading | `components/ListSkeleton.tsx`, `components/LoadingSkeleton.tsx`, `components/Spinner.tsx` | Choose the existing state for the affected surface. |
-| Warning / danger zone | `components/RiskZone.tsx` | `warning` (amber) or `danger` (red) label and one sentence, directly beside the value or above the buttons it concerns. |
+| Danger zone | `components/DangerZone.tsx` | Red "Danger Zone" label and one sentence for any risk in a form or dialog, directly beside the exposed value or directly above the action buttons. |
 | Private passkey key | `workspace/PasskeyKeyField.tsx` | Reveal and copy ask for the master password each time; the danger zone stays while the value is exposed (20 s). |
 | Error | `workspace/WorkspaceError.tsx` | Existing workspace error treatment. |
 | Inbox / grant approval | `workspace/GrantsPanel.tsx` | Reuse policy form, duration/operation/field controls and decision actions; they are not separate exported design controls. |

@@ -4,7 +4,7 @@ import type { VaultClient } from '../vault/client';
 import { Button } from '../components/Button';
 import { FormInput } from '../components/FormInput';
 import { PopupIcon } from '../components/PopupIcon';
-import { RiskZone } from '../components/RiskZone';
+import { DangerZone } from '../components/DangerZone';
 import { useI18n } from '../i18n';
 
 const VISIBLE_MS = 20_000;
@@ -76,6 +76,6 @@ export function PasskeyKeyField({ client, vaultClient, vaultId, entryId }: {
         <Button type="submit" loading={busy} disabled={!password}>{t(intent === 'copy' ? 'field.copy' : 'field.show')}</Button>
       </div>
     </form> : error ? <p role="alert">{error}</p> : null}
-    {exposed ? <RiskZone tone="danger">{t('passkey.keyWarning')}</RiskZone> : null}
+    {exposed ? <DangerZone>{t('passkey.keyWarning')}</DangerZone> : null}
   </div>;
 }

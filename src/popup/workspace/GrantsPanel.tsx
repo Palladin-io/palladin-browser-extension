@@ -17,7 +17,7 @@ import type {
 } from '../../shared/workspace/commands';
 import { WorkspaceClientError, type WorkspaceClient } from './client';
 import { Button } from '../components/Button';
-import { RiskZone } from '../components/RiskZone';
+import { DangerZone } from '../components/DangerZone';
 import { ENTRY_PASSKEY } from '../vault/entry-type';
 import { useI18n, type TranslationKey } from '../i18n';
 import { AgentIcon } from '../components/AgentIcon';
@@ -473,7 +473,7 @@ export function GrantsPanel({
                     <PopupIcon name="refresh" />{t('grant.review')}
                   </Button>
                 )}
-                {passkey && review ? <RiskZone tone="warning">{t('passkey.agentWarning')}</RiskZone> : null}
+                {passkey && review ? <DangerZone>{t('passkey.agentWarning')}</DangerZone> : null}
                 <div className="grant-decision-actions">
                   <Button type="button" variant="danger" disabled={busy} onClick={() => void decide('deny')}>
                     <PopupIcon name="denied" />{t('grant.deny')}

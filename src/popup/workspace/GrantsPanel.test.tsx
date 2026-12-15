@@ -254,5 +254,7 @@ it('offers only Inject for a passkey, without other operations or fields', async
   expect(screen.getByText('Passkey · alice-dev')).toBeInTheDocument();
   expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   expect(screen.queryByText('Other operations')).not.toBeInTheDocument();
-  expect(screen.getByText('The agent can sign in without further prompts while access is valid.')).toBeInTheDocument();
+  const zone = screen.getByRole('alert');
+  expect(zone).toHaveTextContent('Danger ZoneThe agent can sign in without further prompts while access is valid.');
+  expect(zone.nextElementSibling).toContainElement(screen.getByRole('button', { name: 'Approve access' }));
 });
