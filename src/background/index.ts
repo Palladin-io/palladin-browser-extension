@@ -166,9 +166,15 @@ function publishWorkspaceChanged(): void {
 }
 const inboxAttention = new InboxAttention({
   action: chrome.action,
-  pendingGrants: async () => {
-    const reply = await workspaceService.handle({ type: 'workspace/grant-summary' });
-    return reply?.ok && reply.data && 'pending' in reply.data ? reply.data.pending : null;
+  pendingRequests: async () => {
+    const [grants, submissions] = await Promise.all([
+      workspaceService.handle({ type: 'workspace/grant-summary' }),
+      workspaceService.handle({ type: 'workspace/submissions', state: 'pending' }),
+    ]);
+    if (!grants?.ok || !grants.data || !('pending' in grants.data)) return null;
+    // Without submission review permission the list is forbidden; grants still count.
+    const pendingSubmissions = submissions?.ok && submissions.data && 'items' in submissions.data ? submissions.data.items.length : 0;
+    return grants.data.pending + pendingSubmissions;
   },
 });
 const vaultRealtime = new VaultRealtimeConnection({

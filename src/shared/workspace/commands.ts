@@ -34,6 +34,35 @@ const protection = {
 export const workspaceCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('workspace/my-shares'), cursor }).strict(),
   z.object({ type: z.literal('workspace/grant-summary') }).strict(),
+  z.object({ type: z.literal('workspace/submissions'), state: z.enum(['pending', 'trashed']) }).strict(),
+  z.object({ type: z.literal('workspace/review-submission'), submissionId: id }).strict(),
+  z
+    .object({
+      type: z.literal('workspace/submission-field'),
+      submissionId: id,
+      fieldId: z.string().min(1).max(160),
+    })
+    .strict(),
+  z.discriminatedUnion('mode', [
+    z
+      .object({
+        type: z.literal('workspace/approve-submission'),
+        mode: z.literal('new'),
+        submissionId: id,
+        vaultId: id,
+        label: z.string().trim().min(1).max(256),
+      })
+      .strict(),
+    z
+      .object({
+        type: z.literal('workspace/approve-submission'),
+        mode: z.literal('update'),
+        submissionId: id,
+      })
+      .strict(),
+  ]),
+  z.object({ type: z.literal('workspace/deny-submission'), submissionId: id }).strict(),
+  z.object({ type: z.literal('workspace/restore-submission'), submissionId: id }).strict(),
   z.object({ type: z.literal('workspace/grant-reason'), vaultId: id, grantId: id }).strict(),
   z
     .object({
@@ -170,7 +199,53 @@ export interface GrantReview {
   fields: { id: string; label: string }[];
   methods: number;
 }
+export interface SubmissionListItem {
+  submissionId: string;
+  agentId: string;
+  agentName: string;
+  submissionKind: number;
+  entryType: number;
+  target: { kind: string; vaultId?: string; entryId?: string; suggestedVaultId?: string; expectedEntryRevision?: string };
+  state: string;
+  createdAt: string;
+}
+export interface SubmissionFieldView {
+  id: string;
+  label: string | null;
+  type: 'text' | 'multiline' | 'concealed' | 'totp';
+  /** Concealed and TOTP values stay in the worker until revealed. */
+  value: string | null;
+}
+/** Verified and decrypted only inside the worker; never cached by the popup client. */
+export interface SubmissionReview {
+  kind: 'new' | 'update';
+  entryType: 'credential' | 'key';
+  label: string | null;
+  description: string | null;
+  /** Public website icon resolved by the worker from the proposed URL's host. */
+  icon: string | null;
+  content: {
+    username: string | null;
+    url: string | null;
+    urlDomain: string | null;
+    notes: string | null;
+    /** Concealed values stay in the worker until revealed. */
+    hasPassword: boolean;
+    hasValue: boolean;
+    customFields: SubmissionFieldView[];
+  };
+  target: { vaultId: string | null; entryId: string | null; suggestedVaultId: string | null };
+  vaults: { id: string; name: string }[];
+  canCreate: boolean;
+  replacesSecret: boolean;
+}
 export interface WorkspaceResults {
+  'workspace/submissions': { items: SubmissionListItem[] };
+  'workspace/review-submission': SubmissionReview;
+  'workspace/submission-field': { value: string };
+  'workspace/approve-submission': { vaultId: string; entryId: string };
+  'workspace/deny-submission': null;
+  'workspace/restore-submission': null;
   'workspace/my-shares': Page<{ vaultId: string; entryId: string; share: import('./contracts').EntryShareListItem }>;
   'workspace/grant-summary': {
     pending: number;
@@ -199,7 +274,9 @@ export interface WorkspaceResults {
   'workspace/protect-share': null;
 }
 export type WorkspaceErrorCode =
-  'reason-contract' | 'reason-key' | 'reason-proof' | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
+  'reason-contract' | 'reason-key' | 'reason-proof'
+  | 'approver-keys' | 'unverified' | 'stale-target' | 'type-mismatch' | 'secret-not-nfc' | 'submission-decided' | 'agent-has-access'
+  | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
 export type WorkspaceReply =
   | { ok: true; data: WorkspaceResults[keyof WorkspaceResults] }
   | { ok: false; code: WorkspaceErrorCode; httpStatus?: number };

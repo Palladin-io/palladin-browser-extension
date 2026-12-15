@@ -138,6 +138,15 @@ export class WorkspaceService {
         return { path: `/api/entry-sharing?${query({ cursor: command.cursor })}`, method: 'GET' };
       case 'workspace/grant-summary':
         return { path: '/api/grants/summary', method: 'GET' };
+      case 'workspace/submissions':
+        return { path: `/api/submissions?state=${command.state}`, method: 'GET' };
+      case 'workspace/deny-submission':
+        return { path: `/api/submissions/${command.submissionId}/deny`, method: 'POST', body: {} };
+      case 'workspace/restore-submission':
+        return { path: `/api/submissions/${command.submissionId}/restore`, method: 'POST', body: {} };
+      case 'workspace/review-submission':
+      case 'workspace/submission-field':
+      case 'workspace/approve-submission':
       case 'workspace/grant-reason':
       case 'workspace/review-grant':
       case 'workspace/approve-grant':
@@ -249,6 +258,11 @@ export class WorkspaceService {
           assertCurrent();
           continue;
         }
+        if (response.status === 409) {
+          const code = await conflictCode(response);
+          assertCurrent();
+          throw new WorkspaceError(code, 409);
+        }
         if (!response.ok)
           throw new WorkspaceError(
             response.status === 403
@@ -273,4 +287,26 @@ export class WorkspaceService {
       this.pending.delete(controller);
     }
   }
+}
+
+// Submission decisions share HTTP 409; the structured backend key tells the reviewer what changed.
+const CONFLICT_KEYS: Readonly<Record<string, WorkspaceErrorCode>> = {
+  'stale-target-revision': 'stale-target',
+  'submission-already-decided': 'submission-decided',
+  'approver-key-rotated': 'submission-decided',
+  'agent-already-has-access': 'agent-has-access',
+};
+
+async function conflictCode(response: Response): Promise<WorkspaceErrorCode> {
+  const text = await response.text().catch(() => '');
+  if (text.length > 16_384) return 'conflict';
+  let body: unknown;
+  try { body = JSON.parse(text); } catch { return 'conflict'; }
+  const found = new Set<WorkspaceErrorCode>();
+  const visit = (value: unknown, depth: number): void => {
+    if (typeof value === 'string' && Object.hasOwn(CONFLICT_KEYS, value)) found.add(CONFLICT_KEYS[value]!);
+    else if (value && typeof value === 'object' && depth < 4) for (const item of Object.values(value)) visit(item, depth + 1);
+  };
+  visit(body, 0);
+  return found.size === 1 ? [...found][0]! : 'conflict';
 }

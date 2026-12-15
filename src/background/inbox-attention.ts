@@ -12,7 +12,8 @@ export interface InboxAttentionDeps {
     setBadgeText(details: { text: string }): unknown;
     setBadgeBackgroundColor(details: { color: string }): unknown;
   };
-  pendingGrants(): Promise<number | null>;
+  /** Grant requests and agent submissions that wait for a decision. */
+  pendingRequests(): Promise<number | null>;
 }
 
 export function isInboxSeenMessage(raw: unknown): boolean {
@@ -37,7 +38,7 @@ export class InboxAttention {
     this.active = true;
     this.unseen = 0;
     this.render();
-    const pending = await this.deps.pendingGrants().catch(() => null);
+    const pending = await this.deps.pendingRequests().catch(() => null);
     if (generation !== this.generation || pending === null) return;
     this.unseen = Math.max(this.unseen, pending);
     this.render();

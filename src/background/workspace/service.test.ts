@@ -270,3 +270,16 @@ it.each(['token read', 'token refresh before retry'])('rechecks a mutation guard
   expect(fetch).toHaveBeenCalledTimes(step === 'token read' ? 0 : 1);
   expect(beforeSend).toHaveBeenCalledTimes(step === 'token read' ? 1 : 2);
 });
+
+it.each([
+  [{ errors: { generalErrors: ['stale-target-revision'] } }, 'stale-target'],
+  [{ code: 'approver-key-rotated' }, 'submission-decided'],
+  [{ errors: ['agent-already-has-access'] }, 'agent-has-access'],
+  [{ message: 'not a submission conflict' }, 'conflict'],
+])('maps a structured submission conflict %j to %s', async (body, code) => {
+  const { service, fetch } = setup();
+  fetch.mockResolvedValueOnce(Response.json(body, { status: 409 }));
+  expect(await service.handle({ type: 'workspace/deny-submission', submissionId: grantId }))
+    .toEqual({ ok: false, code, httpStatus: 409 });
+  expect(fetch).toHaveBeenCalledWith(`https://example.test/api/submissions/${grantId}/deny`, expect.objectContaining({ method: 'POST', body: '{}' }));
+});

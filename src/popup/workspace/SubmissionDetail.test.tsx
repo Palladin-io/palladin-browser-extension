@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { SubmissionListItem, SubmissionReview, WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
+import { createWorkspaceClient } from './client';
+import { SubmissionDetail } from './SubmissionDetail';
+
+afterEach(cleanup);
+const VAULT = '11111111-1111-4111-8111-111111111111';
+const ENTRY = '22222222-2222-4222-8222-222222222222';
+const entries = [{ id: ENTRY, vaultId: VAULT, name: 'Weekly reports', vaultName: 'Work', type: 1 as const, updatedAt: '' }];
+const item = (overrides: Partial<SubmissionListItem> = {}): SubmissionListItem => ({ submissionId: '33333333-3333-4333-8333-333333333333',
+  agentId: 'agent', agentName: 'Code assistant', submissionKind: 1, entryType: 1, target: { kind: 'new', suggestedVaultId: VAULT },
+  state: 'pending', createdAt: '2026-12-01T00:00:00Z', ...overrides });
+const review = (overrides: Partial<SubmissionReview> = {}): SubmissionReview => ({ kind: 'new', entryType: 'credential', label: 'GitHub',
+  description: null, icon: null, content: { username: 'bot', url: 'https://github.com', urlDomain: 'github.com', notes: null,
+    hasPassword: true, hasValue: false, customFields: [] },
+  target: { vaultId: null, entryId: null, suggestedVaultId: VAULT }, vaults: [{ id: VAULT, name: 'Work' }],
+  canCreate: true, replacesSecret: false, ...overrides });
+
+// The popup and side panel mount under StrictMode, so every scenario does too.
+function setup(answer: (command: WorkspaceCommand) => WorkspaceReply, submission = item()) {
+  const send = vi.fn(async (command: WorkspaceCommand) => answer(command));
+  const onDecided = vi.fn();
+  render(<StrictMode><SubmissionDetail client={createWorkspaceClient(send)} vaultClient={{ armClipboardClear: vi.fn() } as never}
+    item={submission} entries={entries} onDecided={onDecided} /></StrictMode>);
+  return { send, onDecided };
+}
+
+it('keeps the proposed password hidden until revealed and approves into the suggested Vault', async () => {
+  const { send, onDecided } = setup(command => command.type === 'workspace/review-submission' ? { ok: true, data: review() }
+    : command.type === 'workspace/submission-field' ? { ok: true, data: { value: 'proposed-secret' } } : { ok: true, data: null });
+  expect(await screen.findByDisplayValue('GitHub')).toBeTruthy();
+  expect(screen.queryByText('proposed-secret')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+  expect(await screen.findByText('proposed-secret')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+  await waitFor(() => expect(onDecided).toHaveBeenCalled());
+  expect(send).toHaveBeenCalledWith({ type: 'workspace/approve-submission', mode: 'new', submissionId: item().submissionId, vaultId: VAULT, label: 'GitHub' });
+});
+
+it('offers saving a stale update as a new Entry', async () => {
+  const update = item({ submissionKind: 2, target: { kind: 'update', vaultId: VAULT, entryId: ENTRY } });
+  const { send } = setup(command => command.type === 'workspace/review-submission'
+    ? { ok: true, data: review({ kind: 'update', label: null, replacesSecret: true, target: { vaultId: VAULT, entryId: ENTRY, suggestedVaultId: null } }) }
+    : command.type === 'workspace/approve-submission' && command.mode === 'update' ? { ok: false, code: 'stale-target', httpStatus: 409 }
+      : { ok: true, data: null }, update);
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save as new entry' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'workspace/approve-submission', mode: 'new',
+    submissionId: update.submissionId, vaultId: VAULT, label: 'Weekly reports' }));
+});
+
+it('restores a denied submission without opening it', async () => {
+  const { send, onDecided } = setup(() => ({ ok: true, data: null }), item({ state: 'trashed' }));
+  const restore = screen.getByRole('button', { name: 'Restore' });
+  expect(restore.className).toContain('btn--secondary');
+  fireEvent.click(restore);
+  await waitFor(() => expect(onDecided).toHaveBeenCalled());
+  expect(send.mock.calls.map(([command]) => command.type)).toEqual(['workspace/restore-submission']);
+});
