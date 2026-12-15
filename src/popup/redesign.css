@@ -1761,3 +1761,6 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .passkey-key [data-revealed] { display: block; max-height: 96px; overflow-y: auto; scrollbar-width: thin; font-family: var(--font-mono, monospace); font-size: 12px; line-height: 1.5; word-break: break-all; }
 .passkey-key-prompt { display: flex; flex-direction: column; gap: 12px; }
 .passkey-key-prompt .workspace-actions { justify-content: flex-end; }
+
+/* The account identifies what is approved, so it wraps instead of being cut. */
+.grant-identity-column .detail-identity .grant-account { white-space: normal; overflow: visible; }

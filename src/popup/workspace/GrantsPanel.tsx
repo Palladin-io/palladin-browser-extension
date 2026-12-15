@@ -248,7 +248,10 @@ export function GrantsPanel({
             <RefreshButton busy={busy} onClick={() => { client.invalidate?.(['workspace/grants'], false); void load(); }} />
           </div>
           <div className="grant-list">
-          {items.map((grant) => (
+          {items.map((grant) => {
+            const requested = entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId);
+            const resource = [requested?.name ?? t('grant.entry'), requested?.type === ENTRY_PASSKEY ? requested.username : null].filter(Boolean).join(' · ');
+            return (
             <button
               key={grant.id}
               disabled={busy}
@@ -260,12 +263,13 @@ export function GrantsPanel({
               <span className="grant-row-content">
                 <strong title={grant.agentName ?? (grant.agentId ? shortId(grant.agentId) : t('grant.agent'))}>{grant.agentName ?? (grant.agentId ? shortId(grant.agentId) : t('grant.agent'))}</strong>
                 <span className="grant-list-resource">
-                  <small title={entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId)?.name ?? t('grant.entry')}>{entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId)?.name ?? t('grant.entry')}</small>
+                  <small title={resource}>{resource}</small>
                   <span className="grant-status" data-status={grant.status} data-pending={grant.status === 'pending'}>{states[grant.status] ? t(states[grant.status]!) : grant.status}</span>
                 </span>
               </span>
             </button>
-          ))}
+            );
+          })}
           {busy && !items.length ? <LoadingSkeleton /> : !error && !items.length ? <p className="workspace-empty">{t('grant.empty')}</p> : null}
           {cursor ? (
             <Button
@@ -289,6 +293,7 @@ export function GrantsPanel({
 <div className="grant-identity-column"><h4>{t('grant.resource')}</h4>            <div className="detail-heading grant-detail-heading">
               {entry ? <EntryIcon name={entry.name} type={entry.type} {...(entry.icon ? { icon: entry.icon } : {})} {...(entry.color ? { color: entry.color } : {})} /> : <span className="grant-avatar"><PopupIcon name={selected.type === 'full' ? 'vault' : 'key'} /></span>}
               <div className="detail-identity"><h2 title={entry?.name ?? selected.entryLabel ?? (selected.type === 'full' ? t('grant.wholeVault') : t('grant.entry'))}>{entry?.name ?? selected.entryLabel ?? (selected.type === 'full' ? t('grant.wholeVault') : t('grant.entry'))}</h2>
+                {passkey ? <p className="grant-account">{[t('entry.typePasskey'), entry.username].filter(Boolean).join(' · ')}</p> : null}
                 <p title={selectedVaultName ?? shortId(selected.vaultId)}><PopupIcon name="vault" />{selectedVaultName ?? shortId(selected.vaultId)}</p>
               </div>
             </div>
