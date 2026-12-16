@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isLoginField, startInlineAutofill } from './inline-autofill';
 
 let controller: ReturnType<typeof startInlineAutofill> | undefined;
@@ -122,4 +122,43 @@ it('handles non-composed layout events inside open roots and releases listeners 
   input.dispatchEvent(new Event('animationend', { bubbles: true, composed: false }));
   await new Promise(resolve => setTimeout(resolve, 40));
   expect(bounds).not.toHaveBeenCalled();
+});
+
+
+describe('page controls at the trailing end of the field', () => {
+  function hitTest(...controls: { element: Element; left: number; right: number }[]) {
+    const input = document.querySelector('input')!;
+    for (const { element, left, right } of controls) {
+      vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 85, right - left, 30));
+    }
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: (x: number) => [
+      ...document.querySelectorAll('palladin-autofill'),
+      ...controls.filter(({ left, right }) => x >= left && x <= right).map(({ element }) => element),
+      input, input.parentElement!, document.body,
+    ] });
+  }
+  const withControls = form.replace('<input type="password"', '<button type="button" id="eye"></button><button type="button" id="clear"></button><input type="password"');
+  const hostLeft = () => document.querySelector<HTMLElement>('palladin-autofill')!.style.left;
+  afterEach(() => { Reflect.deleteProperty(document, 'elementsFromPoint'); });
+
+  it('keeps the standard inset when nothing is there', () => {
+    document.body.innerHTML = withControls; geometry(document.querySelector('input')!); hitTest(); start();
+    expect(hostLeft()).toBe('286px');
+  });
+  it('places the shield before a password eye and before several controls', () => {
+    document.body.innerHTML = withControls; geometry(document.querySelector('input')!);
+    hitTest({ element: document.querySelector('#eye')!, left: 282, right: 312 }); start();
+    expect(hostLeft()).toBe('252px');
+    controller!.stop();
+    hitTest({ element: document.querySelector('#eye')!, left: 282, right: 312 }, { element: document.querySelector('#clear')!, left: 250, right: 280 }); start();
+    expect(hostLeft()).toBe('220px');
+  });
+  it('ignores an overlay spanning the field and a control leaving no room', () => {
+    document.body.innerHTML = withControls; geometry(document.querySelector('input')!);
+    hitTest({ element: document.querySelector('#eye')!, left: 20, right: 320 }); start();
+    expect(hostLeft()).toBe('286px');
+    controller!.stop();
+    hitTest({ element: document.querySelector('#eye')!, left: 180, right: 250 }, { element: document.querySelector('#clear')!, left: 250, right: 312 }); start();
+    expect(hostLeft()).toBe('286px');
+  });
 });
