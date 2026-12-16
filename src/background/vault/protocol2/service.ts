@@ -8,10 +8,12 @@ import {
   openMemberSecret,
   presentationIconReference,
   projectAgentDiscovery,
+  resealUnsupportedEntryForDeletion,
   sealCanonicalEntry,
   sealCurrentCanonicalEntry,
   type AgentFieldAccess,
   type MemberSecretV1,
+  type ReadVaultEntryTypeName,
   type ScriptInterpreter,
   type TotpParams,
 } from '@palladin/crypto'
@@ -25,6 +27,7 @@ import {
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_SCRIPT,
+  ENTRY_TYPE_UNSUPPORTED,
   type EntryMetadata,
   type EntryTypeCode,
 } from '../entry-metadata'
@@ -379,15 +382,18 @@ export class Protocol2VaultDataService implements VaultDataSource {
               throw new VaultDataError('decrypt-failed', 'member-index')
             }
             const icon = index.icon ? presentationIconReference(index.icon) : undefined
+            const type = entryTypeCode(index.entryType)
+            // Without a site or account an unsupported Entry cannot match any autofill or capture rule.
+            const supported = type !== ENTRY_TYPE_UNSUPPORTED
             metadata.push({
               id: item.entryId,
               vaultId,
               vaultName,
               name: index.memberLabel,
-              type: entryTypeCode(index.entryType),
+              type,
               updatedAt: item.updatedAt,
-              ...(index.username !== null ? { username: index.username } : {}),
-              ...(index.urlDomain ? { urlDomain: index.urlDomain } : {}),
+              ...(supported && index.username !== null ? { username: index.username } : {}),
+              ...(supported && index.urlDomain ? { urlDomain: index.urlDomain } : {}),
               ...(icon ? { icon } : {}),
               ...(index.color ? { color: index.color } : {}),
             })
@@ -437,13 +443,19 @@ export class Protocol2VaultDataService implements VaultDataSource {
         ...cached.active.vault,
         memberVaultKey: cached.active.memberVaultKey,
       }, memberKey, userId))
-      return await open(cached.item.entryKey, cached.item.memberSecret, vaultKey, {
+      const expected = {
         organizationId: cached.active.accessContext.organizationId,
         vaultId,
         entryId,
         revision: cached.item.currentRevision,
-      })
+      }
+      const index = await openMemberIndex(cached.item.entryKey, cached.item.memberIndex, vaultKey, expected)
+      if (index.entryType === 'unsupported') {
+        throw new VaultDataError('unsupported-type', 'Entry type is not supported')
+      }
+      return await open(cached.item.entryKey, cached.item.memberSecret, vaultKey, expected)
     } catch (error) {
+      if (error instanceof VaultDataError && error.code === 'unsupported-type') throw error
       await this.purgeVault(userId, vaultId)
       if (error instanceof VaultDataError) throw error
       throw new VaultDataError('decrypt-failed', 'Failed to decrypt entry')
@@ -521,18 +533,20 @@ export class Protocol2VaultDataService implements VaultDataSource {
         try {
           vaultKey = await this.deps.keyEpochFloor.openForWrite(userId, vault,
             () => openProjectionVaultKey(vault, memberKey, userId))
-          const secret = await openCurrentMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
-            organizationId: vault.organizationId,
-            vaultId,
-            entryId,
-            revision: detail.currentRevision,
+          const scope = { organizationId: vault.organizationId, vaultId, entryId }
+          const index = await openMemberIndex(detail.entryKey, detail.memberIndex, vaultKey, {
+            ...scope,
+            revision: detail.memberIndexRevision,
           })
+          const secret = index.entryType === 'unsupported' ? null
+            : await openCurrentMemberSecret(detail.entryKey, detail.memberSecret, vaultKey, {
+              ...scope,
+              revision: detail.currentRevision,
+            })
           discoveryKey = openVaultDiscoveryKey(vault, vaultKey)
           this.deps.keyEpochFloor.assertCurrent(userId, vault)
-          const material = await sealCurrentCanonicalEntry({
-            organizationId: vault.organizationId,
-            vaultId,
-            entryId,
+          const coordinates = {
+            ...scope,
             revision: (BigInt(detail.currentRevision) + 1n).toString(),
             entryKeyRevision: '1',
             entryKeyVersion: detail.currentKeyVersion + 1,
@@ -541,7 +555,16 @@ export class Protocol2VaultDataService implements VaultDataSource {
             vaultKeyVersion: vault.currentKeyEpoch.vaultKeyVersion,
             vdkVersion: vault.currentKeyEpoch.vdkVersion,
             memberKeyGeneration: vault.memberKeyGeneration,
-          }, secret, vaultKey, discoveryKey, 5)
+          }
+          const material = secret === null
+            ? await resealUnsupportedEntryForDeletion(coordinates, {
+              entryKey: detail.entryKey,
+              memberIndex: detail.memberIndex,
+              memberSecret: detail.memberSecret,
+              revision: detail.currentRevision,
+              memberIndexRevision: detail.memberIndexRevision,
+            }, vaultKey)
+            : await sealCurrentCanonicalEntry(coordinates, secret, vaultKey, discoveryKey, 5)
           await this.withAuth(async (token) => {
             const currentUserId = await this.deps.session.getUserId()
             if (this.deps.session.getMemberKey() !== memberKey || currentUserId !== userId) {
@@ -1675,7 +1698,8 @@ function customFieldAccess(
   return access
 }
 
-function entryTypeCode(entryType: MemberSecretV1['entryType']): EntryTypeCode {
+function entryTypeCode(entryType: ReadVaultEntryTypeName): EntryTypeCode {
+  if (entryType === 'unsupported') return ENTRY_TYPE_UNSUPPORTED
   if (entryType === 'key') return ENTRY_TYPE_KEY
   if (entryType === 'script') return ENTRY_TYPE_SCRIPT
   if (entryType === 'creditCard') return ENTRY_TYPE_CREDIT_CARD

@@ -74,3 +74,17 @@ it('offers QR scanning inside the selected Credential', () => {
   renderDetail({ credentialUsername: vi.fn(async () => ''), totp: vi.fn(async () => null) } as unknown as VaultClient);
   expect(screen.getByRole('button', { name: 'Scan authenticator QR code' })).toBeInTheDocument();
 });
+
+it('keeps an unsupported Entry deletable without reading, sharing or granting it', async () => {
+  const send = vi.fn(async () => ({ ok: true as const, data: null }));
+  const deleteEntry = vi.fn(async () => undefined);
+  const user = userEvent.setup();
+  render(<EntryDetail client={{ deleteEntry } as unknown as VaultClient} workspaceClient={createWorkspaceClient(send)} onBack={vi.fn()} onGrants={vi.fn()} onLogs={vi.fn()} onShares={vi.fn()}
+    entry={{ id: 'entry-1', vaultId: 'vault-1', vaultName: 'Personal', name: 'Company VPN', type: -1, updatedAt: '' }} />);
+  expect(screen.getByText('Update the extension to open this Entry.')).toBeInTheDocument();
+  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Back', 'Delete Entry']);
+  expect(send).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Delete Entry' }));
+  await user.click(screen.getByRole('button', { name: 'Move to Recently Deleted' }));
+  expect(deleteEntry).toHaveBeenCalledWith('vault-1', 'entry-1');
+});

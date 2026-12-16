@@ -49,4 +49,13 @@ describe("EntryRow credential actions", () => {
       url: "http://localhost:5173/vaults/vault-1/entries/entry-1",
     });
   });
+
+  it("names an unsupported type and offers no secret action for it", async () => {
+    render(<EntryRow client={{} as VaultClient} entry={{ id: "entry-2", vaultId: "vault-1", vaultName: "Personal", name: "Company VPN", type: -1, updatedAt: "" }} revealUsername />);
+    const row = screen.getByRole("button", { name: /Company VPN/ });
+    expect(row).toHaveTextContent("Unsupported type");
+    await userEvent.setup().click(row);
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Open in Palladin" })).toBeInTheDocument();
+  });
 });

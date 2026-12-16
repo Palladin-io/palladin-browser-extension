@@ -4,6 +4,7 @@ export type VaultDataErrorCode =
   | "locked"
   | "not-authenticated"
   | "decrypt-failed"
+  | "unsupported-type"
   | "network";
 
 export class VaultDataError extends Error {

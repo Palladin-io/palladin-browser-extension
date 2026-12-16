@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { EntryMetadata } from '../../background/vault/entry-metadata';
 import type { SubmissionListItem, SubmissionReview, WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
 import { createWorkspaceClient } from './client';
 import { SubmissionDetail } from './SubmissionDetail';
@@ -20,11 +21,11 @@ const review = (overrides: Partial<SubmissionReview> = {}): SubmissionReview => 
   canCreate: true, replacesSecret: false, ...overrides });
 
 // The popup and side panel mount under StrictMode, so every scenario does too.
-function setup(answer: (command: WorkspaceCommand) => WorkspaceReply, submission = item()) {
+function setup(answer: (command: WorkspaceCommand) => WorkspaceReply, submission = item(), available: readonly EntryMetadata[] = entries) {
   const send = vi.fn(async (command: WorkspaceCommand) => answer(command));
   const onDecided = vi.fn();
   render(<StrictMode><SubmissionDetail client={createWorkspaceClient(send)} vaultClient={{ armClipboardClear: vi.fn() } as never}
-    item={submission} entries={entries} onDecided={onDecided} /></StrictMode>);
+    item={submission} entries={available} onDecided={onDecided} /></StrictMode>);
   return { send, onDecided };
 }
 
@@ -60,4 +61,15 @@ it('restores a denied submission without opening it', async () => {
   fireEvent.click(restore);
   await waitFor(() => expect(onDecided).toHaveBeenCalled());
   expect(send.mock.calls.map(([command]) => command.type)).toEqual(['workspace/restore-submission']);
+});
+
+it('lets an update of an unsupported Entry be denied but not approved', async () => {
+  const { send } = setup(command => ({ ok: true, data: command.type === 'workspace/review-submission'
+    ? review({ kind: 'update', label: null, target: { vaultId: VAULT, entryId: ENTRY, suggestedVaultId: null } }) : null }),
+  item({ submissionKind: 2, target: { kind: 'update', vaultId: VAULT, entryId: ENTRY } }), [{ ...entries[0]!, type: -1 }]);
+  await screen.findByText('github.com', { exact: false });
+  expect(screen.getByText('Update the extension to open this Entry.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'workspace/deny-submission', submissionId: item().submissionId }));
 });
