@@ -1,16 +1,16 @@
 import { mcpToolAccess, type McpCatalogTool, type McpCatalogV1, type McpToolPolicyV1 } from '@palladin/crypto';
 import type { WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
-import type { McpServerView, McpToolView } from '../../shared/workspace/mcp';
+import type { McpServerView, McpToolAccess, McpToolClassification, McpToolView } from '../../shared/workspace/mcp';
 import { hasGrantManagePermission } from '../capture/permissions';
 import type { Protocol2SessionAccessor, Protocol2VaultDataService } from '../vault/protocol2/service';
 import {
-  mcpRefreshesItself, openCurrentMcpCatalog, openMcpPolicy, sealMcpProposalAsCatalog, sealNextMcpPolicy,
-  takeMcpServerMaterial, withAutoApproveToolChanges,
+  mcpAuditToolRef, mcpRefreshesItself, openCurrentMcpCatalog, openMcpPolicy, sealMcpProposalAsCatalog, sealNextMcpPolicy,
+  takeMcpServerMaterial, withAutoApproveToolChanges, withToolClassification,
   type McpProposalResponse, type McpServerMaterial, type McpServerResponse,
 } from './mcp-server';
 import { WorkspaceError, type WorkspaceOperation } from './service';
 
-type McpCommand = Extract<WorkspaceCommand, { type: 'workspace/mcp-server' | 'workspace/mcp-setting' }>;
+type McpCommand = Extract<WorkspaceCommand, { type: 'workspace/mcp-server' | 'workspace/mcp-setting' | 'workspace/mcp-classify-tool' }>;
 interface McpScope { vaultId: string; entryId: string }
 
 /** The exact state on a member's screen, which the next policy write replaces. It holds no key or token. */
@@ -47,6 +47,9 @@ export class McpActions {
         return { ok: true, data: await this.load(command, operation) };
       case 'workspace/mcp-setting':
         await this.changeSetting(command, operation);
+        return { ok: true, data: null };
+      case 'workspace/mcp-classify-tool':
+        await this.classifyTool(command, operation);
         return { ok: true, data: null };
       default:
         return null;
@@ -107,9 +110,22 @@ export class McpActions {
     });
   }
 
+  private async classifyTool(command: Extract<McpCommand, { type: 'workspace/mcp-classify-tool' }>, operation: WorkspaceOperation): Promise<void> {
+    const { policy, catalog } = this.shownTo(command);
+    const tool = catalog?.tools.find(candidate => candidate.name === command.tool);
+    if (!tool) throw new WorkspaceError('invalid');
+    const from = mcpToolAccess(tool.annotations, classificationOf(policy, tool.name));
+    const to = mcpToolAccess(tool.annotations, command.access);
+    await this.withMaterial(command, operation, material => this.savePolicy(
+      command, material, withToolClassification(policy, tool.name, command.access), operation,
+      // The same class chosen by hand changes nothing that the audit log compares.
+      from === to ? {} : { classificationChange: { toolRef: mcpAuditToolRef(material, tool.name), from, to } },
+    ));
+  }
+
   private async savePolicy(
     view: McpScope & { viewId: string }, material: McpServerMaterial, policy: McpToolPolicyV1, operation: WorkspaceOperation,
-    extra: { expectedCatalogRevision?: string } = {},
+    extra: { expectedCatalogRevision?: string; classificationChange?: { toolRef: string; from: McpToolAccess; to: McpToolAccess } } = {},
   ): Promise<void> {
     const { policyRevision } = this.shownTo(view);
     await operation.request(`${serverPath(view)}/policy`, 'PUT', {
@@ -161,6 +177,9 @@ export class McpActions {
 }
 
 const serverPath = ({ vaultId, entryId }: McpScope): string => `/api/vaults/${vaultId}/mcp-servers/${entryId}`;
+
+const classificationOf = (policy: McpToolPolicyV1, tool: string): McpToolClassification | null =>
+  policy.classifications.find(item => item.tool === tool)?.access ?? null;
 
 function toolViews(catalog: McpCatalogV1, policy: McpToolPolicyV1): McpToolView[] {
   const classifications = new Map(policy.classifications.map(({ tool, access }) => [tool, access]));

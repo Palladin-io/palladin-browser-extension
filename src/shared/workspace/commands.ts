@@ -9,7 +9,7 @@ import type {
   OrgGrant,
   Page,
 } from './contracts';
-import { MCP_SETTINGS, type McpServerView } from './mcp';
+import { MCP_SETTINGS, MCP_TOOL_CLASSIFICATIONS, type McpServerView } from './mcp';
 
 const id = z.string().uuid();
 const cursor = z.string().max(4096).optional();
@@ -170,6 +170,16 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('workspace/mcp-setting'), ...scope, viewId: id, setting: z.enum(MCP_SETTINGS), enabled: z.boolean() }).strict(),
   z
     .object({
+      type: z.literal('workspace/mcp-classify-tool'),
+      ...scope,
+      viewId: id,
+      tool: z.string().min(1).max(128),
+      /** Null returns the tool to the server's own label. */
+      access: z.enum(MCP_TOOL_CLASSIFICATIONS).nullable(),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('workspace/revoke-share'),
       ...scope,
       shareId: id,
@@ -277,6 +287,7 @@ export interface WorkspaceResults {
   'workspace/protect-share': null;
   'workspace/mcp-server': McpServerView;
   'workspace/mcp-setting': null;
+  'workspace/mcp-classify-tool': null;
 }
 export type WorkspaceErrorCode =
   'reason-contract' | 'reason-key' | 'reason-proof'

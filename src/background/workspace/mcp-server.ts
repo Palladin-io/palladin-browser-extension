@@ -4,7 +4,7 @@ import {
   openMcpTokenState, openMcpToolPolicy, sealMcpCatalog, sealMcpToolPolicy,
   type McpAuth, type McpCatalogTool, type McpCatalogV1, type McpEntryScope, type McpObjectEnvelope, type McpToolPolicyV1,
 } from '@palladin/crypto';
-import type { McpConnectionState } from '../../shared/workspace/mcp';
+import type { McpConnectionState, McpToolClassification } from '../../shared/workspace/mcp';
 import type { McpMemberSecret } from '../vault/protocol2/service';
 
 /** `GET …/mcp-servers/{entryId}`. The server cannot read the name, host, tools or classifications. */
@@ -93,6 +93,14 @@ export function withAutoApproveToolChanges(policy: McpToolPolicyV1, autoApproveT
     ...policy, autoApproveToolChanges,
     approvedCatalogRef: displayed.catalogRef, approvedToolsDigest: mcpApprovedToolsDigest(displayed.tools),
   };
+}
+
+/** `access: null` returns the tool to the server's own hints. */
+export function withToolClassification(policy: McpToolPolicyV1, tool: string, access: McpToolClassification | null): McpToolPolicyV1 {
+  const others = policy.classifications.filter(item => item.tool !== tool);
+  const classifications = access === null ? others : [...others, { tool, access }];
+  // Tool names are ASCII, so code unit order is the byte order the format asks for.
+  return { ...policy, classifications: classifications.sort((left, right) => left.tool < right.tool ? -1 : 1) };
 }
 
 /** The keyed name the audit log stores instead of the tool's name. */

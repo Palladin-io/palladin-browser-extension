@@ -27,6 +27,10 @@ function setup(first: McpServerView) {
     if (command.type === 'workspace/mcp-server') return { ok: true, data: structuredClone(server.current) };
     if (server.fail) return { ok: false, code: 'conflict' };
     if (command.type === 'workspace/mcp-setting') server.current = { ...server.current, viewId: 'view-2', [command.setting]: command.enabled };
+    if (command.type === 'workspace/mcp-classify-tool') server.current = {
+      ...server.current, viewId: 'view-2', tools: server.current.tools!.map(item => item.name !== command.tool ? item
+        : { ...item, access: command.access ?? item.serverAccess, classifiedByMember: command.access !== null }),
+    };
     return { ok: true, data: null };
   });
   const handlers = { onBack: vi.fn(), onGrants: vi.fn(), onLogs: vi.fn(), onOpenEntry: vi.fn() };
@@ -34,6 +38,7 @@ function setup(first: McpServerView) {
   return { server, send, user: userEvent.setup(), ...handlers };
 }
 const field = (label: string) => screen.getByText(label).parentElement!;
+const openTools = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: /^Tools/ }));
 
 describe('McpServerDetail', () => {
   it('shows the connection and links the API key Entry, without sharing it', async () => {
@@ -79,8 +84,11 @@ describe('McpServerDetail', () => {
   });
 
   it('is read-only for a member who may not change the policy', async () => {
-    setup(view({ canChangePolicy: false }));
+    const { user } = setup(view({ canChangePolicy: false }));
     for (const toggle of await screen.findAllByRole('switch')) expect(toggle).toBeDisabled();
+    await openTools(user);
+    expect(screen.getByText('Read')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
   it('keeps the Entry usable and deletable when the server cannot be loaded', async () => {
@@ -88,10 +96,63 @@ describe('McpServerDetail', () => {
     render(<McpServerDetail entry={entry} entries={[]} client={createWorkspaceClient(async () => ({ ok: false, code: 'internal' }))}
       vaultClient={{ deleteEntry } as unknown as VaultClient} onBack={vi.fn()} onGrants={vi.fn()} onLogs={vi.fn()} onOpenEntry={vi.fn()} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('[internal]');
+    expect(screen.queryByRole('button', { name: /^Tools/ })).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Delete Entry' }));
     await user.click(screen.getByRole('button', { name: 'Move to Recently Deleted' }));
     expect(deleteEntry).toHaveBeenCalledWith('vault-1', 'mcp-1');
     expect(await screen.findByRole('status')).toBeInTheDocument();
+  });
+});
+
+describe('MCP tools', () => {
+  const many = [...Array.from({ length: 8 }, (_, index) => tool(`list-${index}`)), tool('drop-all', { access: 'destructive', serverAccess: 'destructive' })];
+
+  it('narrows a long list by text and access and counts the result', async () => {
+    const { user } = setup(view({ tools: many, skippedToolCount: 3 }));
+    await openTools(user);
+    expect(screen.getByText('9 of 9')).toBeInTheDocument();
+    expect(screen.getByText('3 tools skipped')).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('Search tools'), 'LIST-3');
+    expect(screen.getByText('1 of 9')).toBeInTheDocument();
+    await user.clear(screen.getByPlaceholderText('Search tools'));
+    await user.click(screen.getByRole('combobox', { name: 'Access' }));
+    await user.click(screen.getByRole('option', { name: 'Destructive' }));
+    expect(screen.getByText('1 of 9')).toBeInTheDocument();
+    expect(screen.getByText('drop-all')).toBeInTheDocument();
+  });
+
+  it('classifies a tool and returns it to the server label', async () => {
+    const { user, send } = setup(view({ tools: [tool('query-run', { recentChange: 'added', descriptionShortened: true })] }));
+    await openTools(user);
+    expect(screen.getByText('New')).toBeInTheDocument();
+    expect(screen.getByText('Shortened description, not verified')).toBeInTheDocument();
+    const choice = () => screen.getByRole('combobox', { name: 'Change classification of query-run' });
+    await user.click(choice());
+    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Read', 'Write', 'Destructive']);
+    await user.click(screen.getByRole('option', { name: 'Write' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Classification of query-run changed: Read → Write'));
+    expect(send).toHaveBeenCalledWith({ type: 'workspace/mcp-classify-tool', vaultId: 'vault-1', entryId: 'mcp-1', viewId: 'view-1', tool: 'query-run', access: 'write' });
+    await user.click(choice());
+    await user.click(screen.getByRole('option', { name: 'Server label: Read' }));
+    await waitFor(() => expect(choice()).toHaveTextContent('Read'));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ viewId: 'view-2', access: null }));
+  });
+
+  it('keeps the previous classification with a message when it is not saved', async () => {
+    const { user, server } = setup(view());
+    server.fail = true;
+    await openTools(user);
+    await user.click(screen.getByRole('combobox', { name: 'Change classification of query-run' }));
+    await user.click(screen.getByRole('option', { name: 'Destructive' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not change the classification. Try again.');
+    await waitFor(() => expect(screen.getByRole('combobox')).toBeEnabled());
+    expect(screen.getByRole('combobox')).toHaveTextContent('Read');
+  });
+
+  it('shows an error instead of tools that could not be verified', async () => {
+    const { user } = setup(view({ tools: null }));
+    await openTools(user);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load tools');
   });
 });

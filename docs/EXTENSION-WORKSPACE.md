@@ -39,7 +39,7 @@ on the same domain stay distinguishable; locked, deleted or inaccessible Entries
 `Unavailable entry · prefix…suffix`. The login is the Entry's current login; the audit record holds only the opaque Entry ID, so when the Entry changed after the event the login is marked current rather than presented as the login used then.
 
 An MCP server Entry has its own details: connection state, the Entry with its API key or
-sign-in, and two settings. `GET …/mcp-servers/{entryId}` returns sealed objects;
+sign-in, two settings and a Tools view. `GET …/mcp-servers/{entryId}` returns sealed objects;
 the worker opens them with the keys of the current MemberSecret as core key handles and frees
 the handles after each command. The popup receives display fields only: no key, token, header
 value or full URL. A change applies to the policy and catalog the worker last showed under that

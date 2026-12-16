@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { configuredPanelUrl } from '@shared/config/web-app';
 import type { EntryMetadata } from '../../background/vault/entry-metadata';
-import type { McpServerView, McpSetting } from '../../shared/workspace/mcp';
+import type { McpServerView, McpSetting, McpToolAccess, McpToolClassification, McpToolView } from '../../shared/workspace/mcp';
 import { DeleteEntryAction } from '../components/DeleteEntryAction';
+import { ScopeHeader } from '../components/EntryScopeHeader';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { PopupIcon } from '../components/PopupIcon';
 import { RelativeTime } from '../components/RelativeTime';
@@ -11,6 +12,10 @@ import type { VaultClient } from '../vault/client';
 import type { WorkspaceClient } from '../workspace/client';
 import { WorkspaceError } from '../workspace/WorkspaceError';
 import { McpServerIcon } from './McpServerRow';
+import { McpToolBrowser } from './McpToolBrowser';
+
+// Private-use sentinel so the translated sentence can place the bold tool name anywhere.
+const TOOL_TOKEN = '';
 
 export function McpServerDetail({ entry, entries, client, vaultClient, onBack, onGrants, onLogs, onOpenEntry }: {
   entry: EntryMetadata;
@@ -27,7 +32,9 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
   const [server, setServer] = useState<McpServerView | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
-  const [actionError, setActionError] = useState<'mcp.settingFailed' | null>(null);
+  const [actionError, setActionError] = useState<'mcp.access.changeFailed' | 'mcp.settingFailed' | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [classified, setClassified] = useState<{ tool: string; from: McpToolAccess; to: McpToolAccess } | 'saving' | null>(null);
   const [deleted, setDeleted] = useState(false);
   const loadRun = useRef(0);
   const { vaultId, id: entryId, updatedAt } = entry;
@@ -51,7 +58,38 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
     await load();
     setSaving(false);
   }
+  async function classify(viewId: string, tool: McpToolView, access: McpToolClassification | null) {
+    setActionError(null); setSaving(true); setClassified('saving');
+    let outcome: typeof classified = null;
+    try {
+      await client.send({ type: 'workspace/mcp-classify-tool', vaultId, entryId, viewId, tool: tool.name, access });
+      outcome = { tool: tool.name, from: tool.access, to: access ?? tool.serverAccess };
+    } catch { setActionError('mcp.access.changeFailed'); }
+    await load();
+    setClassified(outcome); setSaving(false);
+  }
+
   if (deleted) return <p className="entry-status" role="status">{t('vault.deleted')}</p>;
+
+  if (toolsOpen && server) return (
+    // Its own key: the section scrolls, and the list must open at its top.
+    <section key="tools" className="entry-detail" aria-label={`${t('mcp.tools')} · ${entry.name}`}>
+      <div className="workspace-toolbar mcp-tools-header">
+        <ScopeHeader name={entry.name} onBack={() => { setToolsOpen(false); setClassified(null); setActionError(null); }} icon={<McpServerIcon entry={entry} />} />
+      </div>
+      {error ? <WorkspaceError error={error} /> : null}
+      {actionError ? <ActionError>{t(actionError)}</ActionError> : null}
+      {classified === 'saving' ? <p className="entry-status mcp-classified-status" role="status">{t('mcp.access.saving')}</p>
+        : classified ? <p className="entry-status mcp-classified-status" role="status">
+          {t('mcp.access.changed', { tool: TOOL_TOKEN, from: t(`mcp.access.${classified.from}`), to: t(`mcp.access.${classified.to}`) })
+            .split(TOOL_TOKEN).flatMap((part, index) => index ? [<strong key={index}>{classified.tool}</strong>, part] : [part])}
+        </p> : null}
+      {server.tools
+        ? <McpToolBrowser tools={server.tools} skippedToolCount={server.skippedToolCount} titleId="mcp-tools-title" disabled={saving}
+          onClassify={server.canChangePolicy ? (tool, access) => void classify(server.viewId, tool, access) : undefined} />
+        : <p className="entry-status vault-error" role="alert">{t('mcp.toolsFailed')}</p>}
+    </section>
+  );
 
   const linked = (label: TranslationKey, linkedId: string | null) => linkedId
     ? <LinkedEntryField label={t(label)} entryId={linkedId} entry={entries.find(item => item.id === linkedId && item.vaultId === vaultId)} onOpen={onOpenEntry} /> : null;
@@ -86,6 +124,10 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
       </div>
       {!server && !error ? <LoadingSkeleton /> : null}
       <div className="detail-navigation">
+        {server ? (
+          <button className="detail-link" onClick={() => { setActionError(null); setToolsOpen(true); }}><PopupIcon name="script" />{t('mcp.tools')}
+            {server.tools ? <span className="detail-link-value">{server.tools.length}</span> : null}<PopupIcon name="chevron" /></button>
+        ) : null}
         <button className="detail-link" onClick={onGrants}><PopupIcon name="agent" />{t('workspace.grants')}<PopupIcon name="chevron" /></button>
         <button className="detail-link" onClick={onLogs}><PopupIcon name="logs" />{t('workspace.logs')}<PopupIcon name="chevron" /></button>
         <button className="detail-link" onClick={() => void configuredPanelUrl(`/vaults/${encodeURIComponent(vaultId)}/entries/${encodeURIComponent(entryId)}`)

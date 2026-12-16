@@ -95,7 +95,9 @@ function setup(server: Sealed, { permissions = 8 | 32 } = {}) {
   };
   const setting = (viewId: string, name: 'agentsCanReconnect' | 'autoApproveToolChanges', enabled: boolean) =>
     send({ type: 'workspace/mcp-setting', ...TARGET, viewId, setting: name, enabled });
-  return { server, service, actions, data, request, writes, fail, send, view, setting, lock: () => { keys = null; service.lock(); } };
+  const classify = (viewId: string, tool: string, access: 'read' | 'write' | 'destructive' | null) =>
+    send({ type: 'workspace/mcp-classify-tool', ...TARGET, viewId, tool, access });
+  return { server, service, actions, data, request, writes, fail, send, view, setting, classify, lock: () => { keys = null; service.lock(); } };
 }
 
 const openPolicy = ({ keys }: Sealed, policyRevision: string, envelope: McpObjectEnvelope) =>
@@ -265,12 +267,43 @@ describe('MCP server settings', () => {
     await expect(setting(viewId, 'agentsCanReconnect', false)).resolves.toMatchObject({ ok: false, code: 'conflict' });
     await expect(view()).resolves.toMatchObject({ agentsCanReconnect: true });
   });
+});
+
+describe('MCP tool classification', () => {
+  it('names the tool to the server only by its keyed reference and can return to the server label', async () => {
+    const { server, view, classify, writes } = setup(sealedServer());
+    await classify((await view()).viewId, 'zz-plain', 'read');
+    expect(writes[0]!.body).toMatchObject({ classificationChange: { toolRef: mcpToolRef(server.keys.catalogKey, SCOPE, 'zz-plain'), from: 'unknown', to: 'read' } });
+    expect(JSON.stringify(writes[0])).not.toContain('zz-plain');
+    const shown = await view();
+    expect(shown.tools![2]).toMatchObject({ access: 'read', classifiedByMember: true });
+    await classify(shown.viewId, 'zz-plain', null);
+    expect(writes[1]!.body).toMatchObject({ classificationChange: { from: 'read', to: 'unknown' } });
+    expect(openPolicy(server, '5', writes[1]!.body.policy!).classifications).toEqual([]);
+  });
+
+  it('reports no change to the audit log when the class stays the same', async () => {
+    const { view, classify, writes } = setup(sealedServer());
+    await classify((await view()).viewId, 'query-run', 'read');
+    expect(writes[0]!.body).not.toHaveProperty('classificationChange');
+  });
+
+  it('refuses a tool that is not in the shown catalog, a foreign view and a view from before a lock', async () => {
+    const { view, classify, send, actions, writes } = setup(sealedServer());
+    const { viewId } = await view();
+    await expect(classify(viewId, 'missing', 'read')).resolves.toMatchObject({ ok: false, code: 'invalid' });
+    await expect(send({ type: 'workspace/mcp-classify-tool', vaultId: SCOPE.vaultId, entryId: contract.ids.keyEntryId, viewId, tool: 'query-run', access: 'write' }))
+      .resolves.toMatchObject({ ok: false, code: 'conflict' });
+    actions.clear();
+    await expect(classify(viewId, 'query-run', 'write')).resolves.toMatchObject({ ok: false, code: 'conflict' });
+    expect(writes).toEqual([]);
+  });
 
   it('sends nothing when the Vault locks while the keys are opened', async () => {
-    const { view, setting, data, server, lock, writes } = setup(sealedServer());
+    const { view, classify, data, server, lock, writes } = setup(sealedServer());
     const { viewId } = await view();
     data.revealMcpServer.mockImplementationOnce(async () => { lock(); return { organizationId: SCOPE.organizationId, secret: structuredClone(server.secret) }; });
-    await expect(setting(viewId, 'agentsCanReconnect', false)).resolves.toEqual({ ok: false, code: 'locked' });
+    await expect(classify(viewId, 'query-run', 'write')).resolves.toEqual({ ok: false, code: 'locked' });
     expect(writes).toEqual([]);
   });
 });
@@ -282,7 +315,9 @@ describe('MCP popup commands', () => {
     { type: 'workspace/mcp-server', vaultId: '../agents', entryId: TARGET.entryId },
     { type: 'workspace/mcp-setting', ...TARGET, viewId, setting: 'stateKeyRotationRequired', enabled: true },
     { type: 'workspace/mcp-setting', ...TARGET, viewId, setting: 'agentsCanReconnect', enabled: 'yes' },
-    { type: 'workspace/mcp-setting', ...TARGET, setting: 'agentsCanReconnect', enabled: true },
+    { type: 'workspace/mcp-classify-tool', ...TARGET, viewId, tool: 'x', access: 'unknown' },
+    { type: 'workspace/mcp-classify-tool', ...TARGET, viewId, tool: 'x'.repeat(129), access: 'read' },
+    { type: 'workspace/mcp-classify-tool', ...TARGET, tool: 'x', access: 'read' },
   ])('rejects a malformed command before any work (%#)', async command => {
     const { service, request, data } = setup(sealedServer());
     expect(workspaceCommandSchema.safeParse(command).success).toBe(false);
@@ -311,14 +346,15 @@ describe('mcp-access v1 contract', () => {
   });
 
   it('writes the same fields as the published requests', async () => {
-    const { server, view, setting, writes } = setup(sealedServer());
+    const { server, view, setting, classify, writes } = setup(sealedServer());
+    await classify((await view()).viewId, 'zz-plain', 'read');
     await setting((await view()).viewId, 'autoApproveToolChanges', false);
     const at = '2026-12-16T10:00:00Z';
     server.state.proposal = { baseCatalogRevision: '5', proposal: sealMcpCatalogProposal(server.keys.catalogKey, { ...SCOPE, baseCatalogRevision: '5' },
       server.catalogOf([server.tool('added-tool', { change: { kind: 'added', at } })])) };
     await setting((await view()).viewId, 'autoApproveToolChanges', true);
-    const published = [routes['update-policy'].cases[1], undefined, routes['publish-catalog'].cases[0]];
+    const published = [routes['update-policy'].cases[0], routes['update-policy'].cases[1], undefined, routes['publish-catalog'].cases[0]];
     published.forEach((item, index) => { if (item) expect(fields(writes[index]!.body)).toEqual(fields(item.request)); });
-    expect(writes.map(({ path }) => path)).toEqual([...Array(2).fill(url(routes['update-policy'])), url(routes['publish-catalog'])]);
+    expect(writes.map(({ path }) => path)).toEqual([...Array(3).fill(url(routes['update-policy'])), url(routes['publish-catalog'])]);
   });
 });
