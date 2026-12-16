@@ -6,7 +6,7 @@ export interface McpServerChange {
   name?: string;
   description?: string;
   icon?: McpIconChoice;
-  color?: string | null;
+  color?: string | null | undefined;
   config?: Pick<McpServerConfig, 'url' | 'host' | 'auth' | 'extraHeaders'>;
   /** Saved in the same request; `config.auth` names it. */
   newKey?: { entryId: string; label: string; value: string };

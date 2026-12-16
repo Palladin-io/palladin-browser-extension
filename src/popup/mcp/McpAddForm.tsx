@@ -26,13 +26,13 @@ interface KeyDraft { headerName?: string; value?: string; mode: 'new' | 'existin
 const POLL_MS = 500;
 const ERRORS: Record<McpAddError, TranslationKey> = {
   'detect-failed': 'mcp.detectFailed', 'auth-not-required': 'mcp.authNotRequired', 'sign-in-unsupported': 'mcp.signInUnsupported', 'access-needed': 'mcp.accessNeeded',
-  'connect-failed': 'mcp.connectFailed', 'tools-failed': 'mcp.toolsFailed', 'tools-too-many': 'mcp.tooManyTools', 'save-failed': 'mcp.saveFailed',
+  'connect-failed': 'mcp.connectFailed', 'tools-failed': 'mcp.toolsFailed', 'tools-too-many': 'mcp.tooManyTools', 'save-failed': 'mcp.saveFailed', 'changed-meanwhile': 'mcp.changedMeanwhile', forbidden: 'mcp.editForbidden',
 };
 const isRunning = (view: McpAddView | null): boolean => view !== null && (view.busy !== null || view.step === 'waiting' || (view.step === 'detecting' && !view.error));
 
 /**
  * Adds an MCP server. The permission prompt and the sign-in window close the popup, so the worker holds the flow and
- * this form only shows its view; `resume` is the view of a flow that went on without the popup.
+ * this form only shows its view; `resume` is the view of a flow that went on without the popup, or of an edited server.
  */
 export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSaved }: {
   client: WorkspaceClient;
@@ -51,7 +51,8 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
   const [chosenIcon, setChosenIcon] = useState<{ icon?: string; color?: string } | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const running = isRunning(view);
-  const step = !view || (view.step === 'detecting' && view.error) ? 'url' : keyEdited && view.step.startsWith('apikey') ? 'apikey' : view.step;
+  // A stored server that could not be read stays on the same card; its address belongs to the edit form.
+  const step = !view || (view.step === 'detecting' && view.error && !view.editing) ? 'url' : keyEdited && view.step.startsWith('apikey') ? 'apikey' : view.step;
 
   useEffect(() => {
     if (!running) return;
@@ -130,7 +131,8 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
 
   const host = step === 'url' ? typed?.host ?? '' : view!.host;
   const serviceIcon = useMcpHostIcon(client, host || null);
-  const presentation = chosenIcon ?? (serviceIcon ? { icon: serviceIcon } : {});
+  const editing = view?.editing ?? null;
+  const presentation = chosenIcon ?? (editing?.icon ? { icon: editing.icon, ...(editing.color ? { color: editing.color } : {}) } : serviceIcon ? { icon: serviceIcon } : {});
   const name = nameDraft ?? view?.name ?? '';
   function save() {
     if (!view) return;
@@ -156,7 +158,7 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
     <div className="detail-fields mcp-server-card">
       <div className="detail-field"><span><small>{t('mcp.host')}</small><span className="detail-field-value">{host}</span></span>
         <EntryIcon name={host} type={ENTRY_TYPE_MCP} {...presentation} /></div>
-      {step === 'detecting' ? <div className="detail-field"><span><small>{t('mcp.signInMethod')}</small></span><Spinner /></div> : null}
+      {step === 'detecting' && running ? <div className="detail-field"><span><small>{t('mcp.signInMethod')}</small></span><Spinner /></div> : null}
       {step === 'connected' && connection ? <>
         {field('mcp.status', t('mcp.status.connected'))}
         {connection.account ? field('mcp.account', connection.account) : null}
@@ -177,13 +179,13 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
     <form className="entry-form" onSubmit={event => { event.preventDefault(); if (busy === null && step !== 'detecting') submit(); }}>
       <div className="entry-create-header">
         <button type="button" className="link-btn" disabled={busy === 'save'} onClick={leave}><PopupIcon name="back" />{t('common.back')}</button>
-        <FilterSelect aria-label={t('entry.type')} value="mcp" disabled={busy !== null} onValueChange={value => { if (value !== 'mcp') { void act('discard'); onTypeChange(value as EntryType); } }}>
+        {editing ? <strong>{editing.name}</strong> : <FilterSelect aria-label={t('entry.type')} value="mcp" disabled={busy !== null} onValueChange={value => { if (value !== 'mcp') { void act('discard'); onTypeChange(value as EntryType); } }}>
           <option value="credential">{t('entry.typeCredential')}</option>
           <option value="key">{t('entry.typeKey')}</option>
           <option value="script">{t('entry.typeScript')}</option>
           <option value="creditCard">{t('entry.typeCard')}</option>
           <option value="mcp">{t('mcp.server')}</option>
-        </FilterSelect>
+        </FilterSelect>}
       </div>
       <div className="entry-create-scroll"><div className="entry-create-fields"><div className="capture-more-contents"><div>
         {step === 'url' ? <>
@@ -236,7 +238,7 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
         {step === 'waiting' ? <Button variant="subtle" onClick={() => void act('cancel-sign-in')}>{t('common.cancel')}</Button>
           : step === 'signin' || step === 'denied' ? <Button variant="subtle" onClick={() => void act('use-key')}>{t('mcp.useApiKey')}</Button>
             : <Button variant="subtle" disabled={busy === 'save'} onClick={leave}>{t('common.cancel')}</Button>}
-        {step === 'url' || step === 'detecting' ? <Button type="submit" loading={step === 'detecting'}>{t('mcp.continue')}</Button>
+        {step === 'url' || step === 'detecting' ? <Button type="submit" loading={running} disabled={step === 'detecting'}>{t('mcp.continue')}</Button>
           : step === 'signin' ? <Button type="submit">{t(offered?.available ? 'mcp.connect' : 'vault.openWebPanel')}</Button>
             : step === 'waiting' ? <Button type="submit">{t('mcp.reopenWindow')}</Button>
               : step === 'denied' ? <Button type="submit">{t('mcp.tryAgain')}</Button>

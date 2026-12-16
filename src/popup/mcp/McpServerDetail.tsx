@@ -14,6 +14,7 @@ import { WorkspaceError } from '../workspace/WorkspaceError';
 import { Button } from '../components/Button';
 import { DangerNotice } from '../components/DangerNotice';
 import { McpChangeDialog } from './McpChangeDialog';
+import { McpEditDialog } from './McpEditDialog';
 import { McpServerIcon } from './McpServerRow';
 import { McpToolBrowser } from './McpToolBrowser';
 import { revealAlert } from './reveal-alert';
@@ -26,7 +27,7 @@ const RECONNECT_ERRORS: Record<McpReconnectError, TranslationKey> = {
   failed: 'mcp.reconnectFailed', denied: 'mcp.signInDenied', 'access-needed': 'mcp.accessNeeded', 'sign-in-unsupported': 'mcp.signInUnsupported', 'account-mismatch': 'mcp.account.other',
 };
 
-export function McpServerDetail({ entry, entries, client, vaultClient, onBack, onGrants, onLogs, onOpenEntry }: {
+export function McpServerDetail({ entry, entries, client, vaultClient, onBack, onGrants, onLogs, onOpenEntry, onEditConnection }: {
   entry: EntryMetadata;
   /** Names the linked API key and sign-in Entries. */
   entries: readonly EntryMetadata[];
@@ -36,8 +37,11 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
   onGrants(): void;
   onLogs(): void;
   onOpenEntry(entry: EntryMetadata): void;
+  /** The worker holds the changed connection; the add form goes on with it. */
+  onEditConnection(): void;
 }): React.JSX.Element {
   const { t } = useI18n();
+  const [editing, setEditing] = useState(false);
   const [server, setServer] = useState<McpServerView | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
@@ -112,10 +116,15 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
           <h2 title={entry.name}>{entry.name}</h2>
           <p>{entry.vaultName}</p>
         </div>
-        {server && server.connectionState !== 'connected' && server.signInOrigins
-          ? <Button variant="contrast" loading={reconnect?.phase === 'running'} disabled={reconnect?.phase === 'running'} onClick={startReconnect}>{t('mcp.reconnect')}</Button>
+        {/* A refused API key is replaced by another one, which is an edit. */}
+        {server && server.connectionState !== 'connected' && (server.signInOrigins || server.authKind === 'header')
+          ? <Button variant="contrast" loading={reconnect?.phase === 'running'} disabled={reconnect?.phase === 'running'}
+            onClick={server.authKind === 'header' ? () => setEditing(true) : startReconnect}>{t('mcp.reconnect')}</Button>
           : null}
+        {server ? <button type="button" className="toolbar-icon" aria-label={t('mcp.edit')} title={t('mcp.edit')} onClick={() => setEditing(true)}><PopupIcon name="edit" /></button> : null}
       </div>
+      {editing && server ? <McpEditDialog entry={entry} server={server} entries={entries} client={client} onClose={() => setEditing(false)} onConnect={onEditConnection}
+        onSaved={() => { setEditing(false); void load(); }} /> : null}
       {reconnect?.phase === 'account-mismatch' ? (
         <McpChangeDialog title={t('mcp.account.changeTitle', { name: entry.name })} confirmLabel={t('mcp.account.change')} busy={false}
           current={{ label: t('mcp.account.current'), value: reconnect.currentAccount ?? t('mcp.account.unknown') }}

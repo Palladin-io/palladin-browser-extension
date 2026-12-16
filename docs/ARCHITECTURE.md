@@ -414,6 +414,13 @@ in the details. Another account is stored only after the member confirms it; unt
 and after a refusal, its tokens exist in worker memory only and are then revoked. New
 tokens are the only copy, so a save that may still succeed is repeated for ten minutes.
 
+An edit applies to the Entry revision the member saw. A new address of a sign-in, or
+another kind of authentication, goes through the same steps as a new server: the Entry
+changes first and drops the stored tokens, so an old token never reaches a new address.
+A server with an API key is saved in place, but the same key goes to another host only
+after the member saw both hosts; the worker checks that answer too. The edit form shows
+the address without its query, which can carry a secret.
+
 After an unlock the worker does three things once, after a random delay of up to a minute:
 it replaces the state and policy keys a former Agent still knows, renews sign-ins that were
 not used for long, and tries one sign-in without a page where the metadata document is in

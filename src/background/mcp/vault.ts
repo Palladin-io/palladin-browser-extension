@@ -93,6 +93,13 @@ export class McpVault {
     return { detail, secret };
   }
 
+  /** An edit applies to the revision on the member's screen and to nothing newer. */
+  async readShownServer(entryId: string, revision: string): Promise<McpEntry> {
+    const current = await this.readServer(entryId);
+    if (current.detail.currentRevision !== revision) throw new WorkspaceError('conflict');
+    return current;
+  }
+
   async readKey(entryId: string): Promise<{ revision: string; secret: Extract<MemberSecret, { entryType: 'key' }> }> {
     const { detail, secret } = await this.read(entryId);
     if (secret.entryType !== 'key') throw new WorkspaceError('invalid');

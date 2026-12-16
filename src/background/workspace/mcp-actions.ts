@@ -1,6 +1,7 @@
 import { mcpToolAccess, type McpCatalogTool, type McpCatalogV1, type McpToolPolicyV1 } from '@palladin/crypto';
 import type { WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
 import type { McpServerView, McpToolAccess, McpToolClassification, McpToolView } from '../../shared/workspace/mcp';
+import { shownMcpUrl } from '../../shared/workspace/mcp-url';
 import { hasGrantManagePermission } from '../capture/permissions';
 import type { McpConnections } from '../mcp/connections';
 import { listMcpServers } from '../mcp/upkeep';
@@ -84,13 +85,14 @@ export class McpActions {
     const response = await operation.request(serverPath(scope), 'GET') as McpServerResponse;
     this.assertNotReplayed(scope, response.stateRevision);
     const canChangePolicy = hasGrantManagePermission(await this.deps.session.getAccessToken());
-    return this.withMaterial(scope, operation, (material, { description, signInEntryId }) => {
+    return this.withMaterial(scope, operation, (material, { description, signInEntryId, revision }) => {
       const policy = openMcpPolicy(material, response);
       const catalog = openCurrentMcpCatalog(material, response, policy);
       const { policyRevision, catalogRevision, proposal, lastRefreshedAt } = response;
       const { connections } = this.deps;
       return {
         viewId: this.remember({ vaultId: scope.vaultId, entryId: scope.entryId, policyRevision, policy, catalogRevision, catalog, proposal }),
+        revision, url: shownMcpUrl(material.serverUrl), headerName: material.auth.kind === 'header' ? material.auth.headerName : null,
         description, signInEntryId, lastRefreshedAt, canChangePolicy,
         connectionState: connections.stateOf(scope, response), reconnect: connections.view(scope),
         signInOrigins: material.auth.kind === 'oauth' ? connections.originsFor(scope, material.auth.issuer) : null,
@@ -156,13 +158,13 @@ export class McpActions {
   /** Opens the keys for one operation and always frees them. */
   private async withMaterial<T>(
     scope: McpScope, operation: WorkspaceOperation,
-    use: (material: McpServerMaterial, entry: { description: string | null; signInEntryId: string | null }) => T | Promise<T>,
+    use: (material: McpServerMaterial, entry: { description: string | null; signInEntryId: string | null; revision: string }) => T | Promise<T>,
   ): Promise<T> {
-    const { organizationId, secret } = await this.deps.data.revealMcpServer(scope.vaultId, scope.entryId);
+    const { organizationId, revision, secret } = await this.deps.data.revealMcpServer(scope.vaultId, scope.entryId);
     operation.assertCurrent();
     const material = takeMcpServerMaterial(secret, { organizationId, vaultId: scope.vaultId, entryId: scope.entryId });
     try {
-      return await use(material, { description: secret.description, signInEntryId: secret.content.signInEntryId });
+      return await use(material, { description: secret.description, signInEntryId: secret.content.signInEntryId, revision });
     } finally {
       material.release();
     }

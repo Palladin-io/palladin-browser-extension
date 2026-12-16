@@ -63,7 +63,7 @@ function setup(server: Sealed, { permissions = 8 | 32 } = {}) {
   const writes: { path: string; body: Record<string, never> }[] = [];
   const fail = { policy: 0, catalog: 0 };
   const data = {
-    revealMcpServer: vi.fn(async () => ({ organizationId: SCOPE.organizationId, secret: structuredClone(server.secret) })),
+    revealMcpServer: vi.fn(async () => ({ organizationId: SCOPE.organizationId, revision: '4', secret: structuredClone(server.secret) })),
     refreshAfterWrite: vi.fn(async () => []),
   };
   const request = vi.fn(async (path: string, init: RequestInit) => {
@@ -130,7 +130,7 @@ describe('MCP server view', () => {
     for (const secret of [content.stateKey.value, content.catalogKey.value, content.policyKey.value, ACCESS_TOKEN, REFRESH_TOKEN, content.server.url, 'tenant',
       'encodedSuitePayload', 'catalogRef', 'toolDigest', ...content.extraHeaders.map(header => header.name)]) expect(text).not.toContain(secret);
     expect(Object.keys(shown).sort()).toEqual(['agentsCanReconnect', 'apiKeyEntryId', 'authKind', 'autoApproveToolChanges', 'autoRefresh', 'canChangePolicy',
-      'connectionState', 'description', 'lastRefreshedAt', 'reconnect', 'signInEntryId', 'signInOrigins', 'skippedToolCount', 'tools', 'viewId']);
+      'connectionState', 'description', 'headerName', 'lastRefreshedAt', 'reconnect', 'revision', 'signInEntryId', 'signInOrigins', 'skippedToolCount', 'tools', 'url', 'viewId']);
     if (content.auth.kind === 'header') expect(shown).toMatchObject({ authKind: 'header', apiKeyEntryId: content.auth.keyEntryId, autoRefresh: null });
   });
 
@@ -181,7 +181,7 @@ describe('MCP server view', () => {
     const current = context.server.secret;
     const stale = structuredClone(current);
     Object.assign(stale.content, generateMcpKeys());
-    context.data.revealMcpServer.mockResolvedValueOnce({ organizationId: SCOPE.organizationId, secret: stale });
+    context.data.revealMcpServer.mockResolvedValueOnce({ organizationId: SCOPE.organizationId, revision: '4', secret: stale });
     await expect(context.view()).resolves.toMatchObject({ tools: [{}, {}, {}] });
     expect(context.data.refreshAfterWrite).toHaveBeenCalledOnce();
   });
@@ -303,7 +303,7 @@ describe('MCP tool classification', () => {
   it('sends nothing when the Vault locks while the keys are opened', async () => {
     const { view, classify, data, server, lock, writes } = setup(sealedServer());
     const { viewId } = await view();
-    data.revealMcpServer.mockImplementationOnce(async () => { lock(); return { organizationId: SCOPE.organizationId, secret: structuredClone(server.secret) }; });
+    data.revealMcpServer.mockImplementationOnce(async () => { lock(); return { organizationId: SCOPE.organizationId, revision: '4', secret: structuredClone(server.secret) }; });
     await expect(classify(viewId, 'query-run', 'write')).resolves.toEqual({ ok: false, code: 'locked' });
     expect(writes).toEqual([]);
   });

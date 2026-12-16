@@ -64,7 +64,7 @@ export class FakeMcpVault {
   readonly data = {
     sharedCopyVaults: async () => [{ id: VAULT, name: 'Work', isDefault: true }],
     refreshAfterWrite: async () => [],
-    revealMcpServer: async (_vaultId: string, entryId: string) => ({ organizationId: ORG, secret: await this.open(entryId) as McpMemberSecret }),
+    revealMcpServer: async (_vaultId: string, entryId: string) => ({ organizationId: ORG, revision: String(this.entries.get(entryId)!.revision), secret: await this.open(entryId) as McpMemberSecret }),
   };
 
   constructor(actions: NonNullable<WorkspaceDependencies['actions']>) {

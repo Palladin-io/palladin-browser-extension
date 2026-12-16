@@ -36,6 +36,12 @@ export type McpReconnectView =
 export interface McpServerView extends Record<McpSetting, boolean> {
   /** Names the exact policy and catalog on the screen; a change applies to these and nothing newer. */
   viewId: string;
+  /** The Entry revision an edit of this view replaces. */
+  revision: string;
+  /** Without its query; see `shownMcpUrl`. */
+  url: string;
+  /** The header that carries the API key; null for a sign-in. */
+  headerName: string | null;
   description: string | null;
   authKind: 'oauth' | 'header';
   connectionState: McpConnectionState;

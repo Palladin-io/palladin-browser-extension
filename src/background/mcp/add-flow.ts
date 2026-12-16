@@ -2,22 +2,29 @@
 import { mcpServerOrigin, type McpAuth, type McpTokenStateV1 } from '@palladin/crypto';
 import type { McpAddError, McpAddStep, McpAddView } from '../../shared/workspace/mcp-add';
 import { isMcpHeaderName, keyAuth, readMcpSource, type McpHeader } from '../../shared/workspace/mcp-source';
-import { takeMcpServerMaterial } from '../workspace/mcp-server';
+import { hidesMcpQuery } from '../../shared/workspace/mcp-url';
+import { openCurrentMcpCatalog, openMcpPolicy, takeMcpServerMaterial, type McpServerMaterial, type McpServerResponse } from '../workspace/mcp-server';
 import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
 import { waitForAccess } from './access';
 import { draftToolViews, readToolPages, type McpToolListing } from './catalog';
+import type { McpConnections } from './connections';
 import { McpUpstreamError, publicHttpsUrl } from './http';
-import { exchangeCode, findAuthorizationServer, findSignIn, McpAccessError, requestCode, revokeSignIn, signInOrigins, tokenStateOf } from './oauth-client';
+import { exchangeCode, findAuthorizationServer, findSignIn, McpAccessError, requestCode, revokeSignIn, signInOrigins, tokenStateOf, wholeSeconds } from './oauth-client';
 import { accountOf, challengeParameter, chooseClient, McpOAuthError, requestedScopes, type AuthorizationServer, type ResourceMetadata } from './oauth-rules';
 import { detachedOAuth, oauthFor, type McpPlatform } from './platform';
+import { updateMcpServer } from './server-update';
 import { listUpstreamTools, probeUpstream } from './tools-list';
-import { newKeySecret, newServerSecret, sealFirstObjects, type McpServerConfig, type McpVaults } from './vault';
+import { mcpServerPath, newKeySecret, newServerSecret, sealFirstObjects, sealNextCatalog, type McpServerConfig, type McpVaults } from './vault';
 
 const DEFAULT_KEY_HEADER = 'Authorization';
 
 interface FlowSignIn { document: ResourceMetadata; challengeScope: string | null; offered: string[]; origins: string[] }
 interface FlowConnection { tokens: McpTokenStateV1; accountLabel: string | null; server: AuthorizationServer }
 interface FlowKey { headerName: string; prefix: string; source: { kind: 'new'; value: string } | { kind: 'existing'; entryId: string } }
+/** The stored server an edit continues, at the revision the member saw. */
+export interface McpEditTarget {
+  vaultId: string; entryId: string; revision: string; name: string; description: string; icon?: string | null | undefined; color?: string | null | undefined;
+}
 interface Flow {
   id: string;
   step: McpAddStep;
@@ -41,6 +48,7 @@ interface Flow {
   /** The exact request of a save with an unknown outcome: only an identical one can be repeated safely. */
   sealed: { input: string; body: object; entryId: string } | null;
   saved: McpAddView['saved'];
+  editing: McpEditTarget | null;
   attempt: AbortController | null;
 }
 type Change = Partial<Pick<Flow, 'step' | 'error' | 'signIn' | 'connection' | 'key' | 'listing' | 'headerOptions' | 'saved'>>;
@@ -52,6 +60,8 @@ export interface McpAddDeps {
   /** Runs work that outlives the command which started it; a lock or a server change aborts it. */
   run(work: (operation: WorkspaceOperation) => Promise<void>): Promise<void>;
   saved(): void;
+  /** Stores the tokens of an edited server and frees `material`. */
+  connect: McpConnections['connect'];
   randomUUID(): string;
 }
 
@@ -71,9 +81,9 @@ export class McpAddFlow {
   view(): McpAddView | null {
     const { flow } = this;
     if (!flow) return null;
-    const { id, step, busy, error, host, name, vaultId, signIn, connection, key, keyHint, headerOptions, listing, saved } = flow;
+    const { id, step, busy, error, host, name, vaultId, signIn, connection, key, keyHint, headerOptions, listing, saved, editing } = flow;
     return {
-      flowId: id, step, busy, error, host, name, vaultId, headerOptions, saved,
+      flowId: id, editing: editing && { name: editing.name, ...(editing.icon ? { icon: editing.icon } : {}), ...(editing.color ? { color: editing.color } : {}) }, step, busy, error, host, name, vaultId, headerOptions, saved,
       signIn: signIn && {
         authorizationServer: new URL(signIn.document.issuer).host, origins: signIn.origins,
         scopes: scopesOf(signIn)(signIn.offered), available: this.deps.platform.identity() !== null,
@@ -97,18 +107,35 @@ export class McpAddFlow {
     const vaults = await this.deps.data.sharedCopyVaults();
     const vaultId = (vaults.find(vault => vault.isDefault) ?? vaults[0])?.id;
     if (!vaultId) throw new WorkspaceError('invalid');
-    this.discard();
     const { auth, keyHeaderCandidates } = server;
-    const flow: Flow = this.flow = {
-      id: this.deps.randomUUID(), step: 'detecting', busy: null, error: null, url, serverUrl: server.url, host: server.host, vaultId,
+    this.begin({
+      url, serverUrl: server.url, host: server.host, vaultId, editing: null,
       name: server.name?.trim().slice(0, 256) || serverName(server.host), headers: server.extraHeaders,
-      headerOptions: keyHeaderCandidates.length ? keyHeaderCandidates : null, signIn: null, connection: null, listing: null,
+      headerOptions: keyHeaderCandidates.length ? keyHeaderCandidates : null,
       key: auth?.secret ? { headerName: auth.headerName, prefix: auth.prefix, source: { kind: 'new', value: auth.secret } } : null,
-      keyHint: auth ?? { headerName: DEFAULT_KEY_HEADER, prefix: '' }, grantedOrigins: new Set(), sealed: null, saved: null, attempt: null,
+      keyHint: auth ?? { headerName: DEFAULT_KEY_HEADER, prefix: '' },
+    }, auth !== null || keyHeaderCandidates.length > 0);
+  }
+
+  /** A new address or sign-in for a stored server. The Entry changes only when the member saves the last step. */
+  async startEdit(editing: McpEditTarget, { url: text, headers, method }: { url: string; headers: McpHeader[]; method: 'oauth' | 'header' }): Promise<void> {
+    const url = publicHttpsUrl(text);
+    if (!url || hidesMcpQuery(text)) throw new WorkspaceError('invalid');
+    this.begin({ url, serverUrl: text, host: url.hostname, vaultId: editing.vaultId, editing, name: editing.name, headers, headerOptions: null, key: null,
+      keyHint: { headerName: DEFAULT_KEY_HEADER, prefix: '' } }, method === 'header');
+  }
+
+  private begin(
+    server: Pick<Flow, 'url' | 'serverUrl' | 'host' | 'vaultId' | 'editing' | 'name' | 'headers' | 'headerOptions' | 'key' | 'keyHint'>, usesKey: boolean,
+  ): void {
+    this.discard();
+    const flow: Flow = this.flow = {
+      ...server, id: this.deps.randomUUID(), step: 'detecting', busy: null, error: null, signIn: null, connection: null, listing: null,
+      grantedOrigins: new Set(), sealed: null, saved: null, attempt: null,
     };
     this.attempt(flow, 'detecting', null, async (operation, signal) => {
-      await this.allow(flow, [url.origin], signal);
-      return auth || flow.headerOptions ? { step: 'apikey' } : this.detect(flow, operation, signal);
+      await this.allow(flow, [flow.url.origin], signal);
+      return usesKey ? { step: 'apikey' } : this.detect(flow, operation, signal);
     }, error => {
       // Nothing is known about the server, so there is nothing to go on with; the view stays to show the reason.
       flow.error = error instanceof WorkspaceError && error.code === 'access-needed' ? 'access-needed'
@@ -203,11 +230,11 @@ export class McpAddFlow {
     const flow = this.current(flowId);
     if (flow.busy || flow.step !== 'tools') throw new WorkspaceError('invalid');
     this.attempt(flow, 'tools', 'save', async operation => {
-      const entryId = await this.create(flow, operation, input);
+      const entryId = flow.editing ? await this.update(flow, flow.editing, operation, input) : await this.create(flow, operation, input);
       await this.deps.data.refreshAfterWrite().catch(() => undefined);
       this.deps.saved();
       return { saved: { vaultId: flow.vaultId, entryId }, connection: null, key: null, listing: null };
-    }, () => { flow.error = 'save-failed'; });
+    }, error => { flow.error = flow.editing ? editFailure(error) : 'save-failed'; });
   }
 
   private async create(flow: Flow, operation: WorkspaceOperation, input: McpSaveInput): Promise<string> {
@@ -225,16 +252,52 @@ export class McpAddFlow {
     }
   }
 
+  /**
+   * The Entry changes first and drops the old tokens; only then are the new ones stored. What fails after that
+   * leaves a server that needs a new sign-in or a catalog update, which its details show.
+   */
+  private async update(flow: Flow, editing: McpEditTarget, operation: WorkspaceOperation, { name, keyLabel, icon, color }: McpSaveInput): Promise<string> {
+    const target = { vaultId: flow.vaultId, entryId: editing.entryId };
+    const { connection } = flow;
+    const material = await this.deps.vaults.open(flow.vaultId, operation, async vault => {
+      const current = await vault.readShownServer(editing.entryId, editing.revision);
+      const newKey = flow.key?.source.kind === 'new' ? { entryId: await vault.newEntryId(), label: keyLabel, value: flow.key.source.value } : undefined;
+      const secret = await updateMcpServer(vault, operation, current, {
+        name, description: editing.description, icon: icon ?? editing.icon, color: color ?? editing.color, resetConnection: true,
+        config: configOf(flow, newKey?.entryId ?? null), ...(newKey ? { newKey } : {}),
+      });
+      return takeMcpServerMaterial(secret, vault.scope(editing.entryId));
+    });
+    // From here on the tokens belong to a stored server.
+    flow.sealed = { input: '', body: {}, entryId: editing.entryId };
+    await this.publishTools(flow, target, material, operation).catch(() => undefined);
+    if (connection) await this.deps.connect(target, material, operation, connection).catch(() => undefined);
+    else material.release();
+    operation.assertCurrent();
+    return editing.entryId;
+  }
+
+  /** The member has just seen these tools. Where changes need an approval, the Agent runtime proposes them instead. */
+  private async publishTools(flow: Flow, { vaultId, entryId }: { vaultId: string; entryId: string }, material: McpServerMaterial, operation: WorkspaceOperation): Promise<void> {
+    const path = mcpServerPath(vaultId, entryId);
+    const sealed = await operation.request(path, 'GET') as McpServerResponse;
+    const policy = openMcpPolicy(material, sealed);
+    if (!sealed.autoApproveToolChanges || !policy.autoApproveToolChanges) return;
+    const stored = openCurrentMcpCatalog(material, sealed, policy);
+    if (!stored) return;
+    const { draft, listed } = flow.listing!;
+    const next = sealNextCatalog(material, stored, sealed.catalogRevision, draft, listed, wholeSeconds(this.deps.platform.clock.now()));
+    if (next.catalogRef === stored.catalogRef) return;
+    await operation.request(`${path}/catalog`, 'PUT', { expectedCatalogRevision: sealed.catalogRevision, ...next });
+  }
+
   private seal(flow: Flow, operation: WorkspaceOperation, { name, keyLabel, icon, color }: McpSaveInput): Promise<{ body: object; entryId: string }> {
-    const { connection, key, listing, signIn } = flow;
+    const { connection, key, listing } = flow;
     return this.deps.vaults.open(flow.vaultId, operation, async vault => {
       const entryId = await vault.newEntryId();
       const newKey = key?.source.kind === 'new' ? { entryId: await vault.newEntryId(), secret: newKeySecret(keyLabel, key.source.value) } : null;
-      const auth: McpAuth = connection
-        ? { kind: 'oauth', issuer: connection.tokens.issuer, resource: signIn!.document.resource, scopes: connection.tokens.scopes, preRegisteredClient: null,
-          subject: connection.tokens.subject, accountLabel: connection.accountLabel }
-        : { kind: 'header', headerName: key!.headerName, prefix: key!.prefix, keyEntryId: newKey?.entryId ?? (key!.source as { entryId: string }).entryId };
-      const config: McpServerConfig = { url: flow.serverUrl, host: flow.host, auth, extraHeaders: extraHeaders(flow) };
+      const config = configOf(flow, newKey?.entryId ?? null);
+      const { auth } = config;
       const secret = newServerSecret(name, config, (await vault.chooseIcon(icon, flow.host)).icon, color ?? null);
       const material = takeMcpServerMaterial(secret, vault.scope(entryId));
       try {
@@ -299,6 +362,20 @@ export class McpAddFlow {
     void revokeSignIn(detachedOAuth(this.deps.platform), server, tokens);
   }
 }
+
+function configOf(flow: Flow, newKeyEntryId: string | null): McpServerConfig {
+  const { connection, key, signIn, serverUrl: url, host } = flow;
+  const auth: McpAuth = connection
+    ? { kind: 'oauth', issuer: connection.tokens.issuer, resource: signIn!.document.resource, scopes: connection.tokens.scopes, preRegisteredClient: null,
+      subject: connection.tokens.subject, accountLabel: connection.accountLabel }
+    : { kind: 'header', headerName: key!.headerName, prefix: key!.prefix, keyEntryId: newKeyEntryId ?? (key!.source as { entryId: string }).entryId };
+  return { url, host, auth, extraHeaders: extraHeaders(flow) };
+}
+
+const editFailure = (error: unknown): McpAddError => {
+  const code = error instanceof WorkspaceError ? error.code : null;
+  return code === 'conflict' ? 'changed-meanwhile' : code === 'forbidden' ? 'forbidden' : 'save-failed';
+};
 
 const isTooLarge = (error: unknown): boolean => error instanceof McpUpstreamError && error.code === 'too-large';
 

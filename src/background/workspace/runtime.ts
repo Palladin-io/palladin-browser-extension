@@ -5,6 +5,7 @@ import { EntryActions } from './entry-actions';
 import { McpActions } from './mcp-actions';
 import { handleMcpAdd } from '../mcp/add-actions';
 import { McpAddFlow } from '../mcp/add-flow';
+import { handleMcpEdit } from '../mcp/edit-actions';
 import { McpConnections } from '../mcp/connections';
 import { McpUpkeep } from '../mcp/upkeep';
 import { browserMcpPlatform } from '../mcp/platform';
@@ -51,9 +52,9 @@ const submissionActions = new SubmissionActions({
 
 const mcpPlatform = browserMcpPlatform('Palladin');
 const mcpVaults = new McpVaults({ client: vaultClient, session, keyEpochFloor, writer: credentialWriter });
-const mcpAdd = new McpAddFlow({
+const mcpAdd: McpAddFlow = new McpAddFlow({
   platform: mcpPlatform, vaults: mcpVaults, data: vaultData, run: work => workspaceService.run(work),
-  saved: () => publishVaultChanged(), randomUUID: () => crypto.randomUUID(),
+  saved: () => publishVaultChanged(), connect: (...args) => mcpConnections.connect(...args), randomUUID: () => crypto.randomUUID(),
 });
 
 const mcpConnections = new McpConnections({
@@ -70,6 +71,7 @@ export const workspaceService: WorkspaceService = new WorkspaceService({
     handle: async (command, operation) =>
       (await submissionActions.handle(command, operation)) ?? (await mcpActions.handle(command, operation))
         ?? (await handleMcpAdd(mcpAdd, mcpVaults, command, operation))
+        ?? (await handleMcpEdit({ vaults: mcpVaults, flow: mcpAdd, data: vaultData, changed: publishVaultChanged }, command, operation))
         ?? entryActions.handle(command, operation),
     attachAuditReasons: (page, operation) => entryActions.attachAuditReasons(page, operation),
     clear: () => {

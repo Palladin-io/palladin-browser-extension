@@ -427,11 +427,11 @@ export class Protocol2VaultDataService implements VaultDataSource {
    * The only way to the content of an MCP server, which holds its keys. An unreadable server is an
    * error of that Entry alone: the Vault cache that the list and autofill use stays.
    */
-  revealMcpServer(vaultId: string, entryId: string): Promise<{ organizationId: string; secret: McpMemberSecret }> {
+  revealMcpServer(vaultId: string, entryId: string): Promise<{ organizationId: string; revision: string; secret: McpMemberSecret }> {
     return this.enqueueSync(() => this.revealEntryNow(vaultId, entryId, async (entryKey, memberSecret, vaultKey, expected) => {
       const secret = await openCurrentMemberSecret(entryKey, memberSecret, vaultKey, expected)
       if (secret.entryType !== 'mcp') throw new Error('MemberSecret and MemberIndex disagree on the Entry type')
-      return { organizationId: expected.organizationId, secret }
+      return { organizationId: expected.organizationId, revision: expected.revision, secret }
     }, true))
   }
 

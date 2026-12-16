@@ -17,7 +17,7 @@ const tool = (name: string, extra: Partial<McpToolView> = {}): McpToolView => ({
   name, description: `About ${name}`, access: 'read', serverAccess: 'read', classifiedByMember: false, recentChange: null, descriptionShortened: false, ...extra,
 });
 const view = (extra: Partial<McpServerView> = {}): McpServerView => ({
-  viewId: 'view-1', description: null, authKind: 'oauth', connectionState: 'connected', lastRefreshedAt: null, reconnect: null, signInOrigins: ['https://auth.example.com'], autoRefresh: true, apiKeyEntryId: null, signInEntryId: null,
+  viewId: 'view-1', revision: '4', url: 'https://mcp.example.com/mcp', headerName: null, description: null, authKind: 'oauth', connectionState: 'connected', lastRefreshedAt: null, reconnect: null, signInOrigins: ['https://auth.example.com'], autoRefresh: true, apiKeyEntryId: null, signInEntryId: null,
   agentsCanReconnect: true, autoApproveToolChanges: true, canChangePolicy: true, tools: [tool('query-run')], skippedToolCount: 0, ...extra,
 });
 
@@ -34,7 +34,7 @@ function setup(first: McpServerView) {
     };
     return { ok: true, data: null };
   });
-  const handlers = { onBack: vi.fn(), onGrants: vi.fn(), onLogs: vi.fn(), onOpenEntry: vi.fn() };
+  const handlers = { onBack: vi.fn(), onGrants: vi.fn(), onLogs: vi.fn(), onOpenEntry: vi.fn(), onEditConnection: vi.fn() };
   render(<McpServerDetail entry={entry} entries={[entry, key]} client={createWorkspaceClient(send)} vaultClient={{} as VaultClient} {...handlers} />);
   return { server, send, user: userEvent.setup(), ...handlers };
 }
@@ -96,7 +96,7 @@ describe('McpServerDetail', () => {
   it('keeps the Entry usable and deletable when the server cannot be loaded', async () => {
     const deleteEntry = vi.fn(async () => undefined);
     render(<McpServerDetail entry={entry} entries={[]} client={createWorkspaceClient(async () => ({ ok: false, code: 'internal' }))}
-      vaultClient={{ deleteEntry } as unknown as VaultClient} onBack={vi.fn()} onGrants={vi.fn()} onLogs={vi.fn()} onOpenEntry={vi.fn()} />);
+      vaultClient={{ deleteEntry } as unknown as VaultClient} onBack={vi.fn()} onGrants={vi.fn()} onLogs={vi.fn()} onOpenEntry={vi.fn()} onEditConnection={vi.fn()} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('[internal]');
     expect(screen.queryByRole('button', { name: /^Tools/ })).not.toBeInTheDocument();
     const user = userEvent.setup();

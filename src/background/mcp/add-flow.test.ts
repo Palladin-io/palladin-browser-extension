@@ -38,7 +38,7 @@ beforeEach(() => {
     },
   };
   vault = new FakeMcpVault({ handle: (command, operation) => handleMcpAdd(flow, vault.vaults, command, operation), clear: () => flow.clear() });
-  flow = new McpAddFlow({ platform, vaults: vault.vaults, data: vault.data, run: work => vault.service.run(work), saved, randomUUID: () => crypto.randomUUID() });
+  flow = new McpAddFlow({ platform, vaults: vault.vaults, data: vault.data, run: work => vault.service.run(work), saved, connect: async () => undefined, randomUUID: () => crypto.randomUUID() });
 });
 afterEach(() => { vi.useRealTimers(); });
 

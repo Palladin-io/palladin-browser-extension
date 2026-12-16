@@ -2,7 +2,7 @@ import type { McpToolView } from './mcp';
 
 export type McpAddStep = 'detecting' | 'signin' | 'waiting' | 'denied' | 'connected' | 'apikey' | 'apikey-ok' | 'apikey-failed' | 'tools';
 export type McpAddError =
-  | 'detect-failed' | 'auth-not-required' | 'sign-in-unsupported' | 'access-needed' | 'connect-failed' | 'tools-failed' | 'tools-too-many' | 'save-failed';
+  | 'detect-failed' | 'auth-not-required' | 'sign-in-unsupported' | 'access-needed' | 'connect-failed' | 'tools-failed' | 'tools-too-many' | 'save-failed' | 'changed-meanwhile' | 'forbidden';
 
 /**
  * What the popup may know about a server that is being added. The browser closes the popup when a permission or
@@ -11,6 +11,8 @@ export type McpAddError =
  */
 export interface McpAddView {
   flowId: string;
+  /** A stored server whose address or sign-in changes; null when one is added. */
+  editing: { name: string; icon?: string; color?: string } | null;
   step: McpAddStep;
   /** Work on the shown step; the popup reads the view again until it is null. */
   busy: 'test' | 'tools' | 'save' | null;

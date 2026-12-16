@@ -35,6 +35,11 @@ const protection = {
 
 export const MAX_MCP_SOURCE = 65_536;
 const presentation = { icon: z.string().min(1).max(2048).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() };
+const mcpEdit = {
+  revision: z.string().regex(/^[1-9][0-9]{0,19}$/), name: z.string().trim().min(1).max(256), description: z.string().max(500),
+  /** Left out when the member did not touch it; null returns to the icon of the service. */
+  icon: presentation.icon.nullable(), color: presentation.color.nullable(),
+};
 
 // This is a browser-message boundary, not validation of first-party API state.
 export const workspaceCommandSchema = z.discriminatedUnion('type', [
@@ -174,6 +179,12 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('workspace/mcp-server'), ...scope }).strict(),
   z.object({ type: z.literal('workspace/mcp-servers') }).strict(),
   z.object({ type: z.literal('workspace/mcp-reconnect'), ...scope, action: z.enum(MCP_RECONNECT_ACTIONS) }).strict(),
+  z.object({
+    type: z.literal('workspace/mcp-edit'), ...scope, ...mcpEdit,
+    /** The connection of a server with an API key. `confirmedHost` is the member's answer about the same key on a new host. */
+    header: z.object({ url: z.string().min(1).max(2048), name: z.string().min(1).max(128), keyEntryId: id, confirmedHost: z.string().max(253).optional() }).strict().optional(),
+  }).strict(),
+  z.object({ type: z.literal('workspace/mcp-edit-connect'), ...scope, ...mcpEdit, url: z.string().min(1).max(2048), authKind: z.enum(['oauth', 'header']) }).strict(),
   z.object({ type: z.literal('workspace/mcp-add-state') }).strict(),
   z.object({ type: z.literal('workspace/mcp-add-start'), source: z.string().min(1).max(MAX_MCP_SOURCE) }).strict(),
   z.object({ type: z.literal('workspace/mcp-add-step'), flowId: id, action: z.enum(['sign-in', 'cancel-sign-in', 'use-key', 'tools', 'discard']) }).strict(),
@@ -306,6 +317,8 @@ export interface WorkspaceResults {
   'workspace/mcp-server': McpServerView;
   'workspace/mcp-servers': { reconnectRequired: { vaultId: string; entryId: string }[] };
   'workspace/mcp-reconnect': McpReconnectView | null;
+  'workspace/mcp-edit': null;
+  'workspace/mcp-edit-connect': McpAddView | null;
   'workspace/mcp-add-state': McpAddView | null;
   'workspace/mcp-add-start': McpAddView | null;
   'workspace/mcp-add-step': McpAddView | null;

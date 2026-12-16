@@ -1072,5 +1072,14 @@
   "common.dangerZone": "Strefa zagrożenia",
   "mcp.account.cancelWarning": "Po anulowaniu {name} będzie wymagać ponownego logowania.",
   "mcp.account.unknown": "Nieznane konto",
-  "mcp.account.other": "Zalogowano na inne konto"
+  "mcp.account.other": "Zalogowano na inne konto",
+  "mcp.edit": "Edytuj serwer MCP",
+  "mcp.url": "Adres URL serwera",
+  "mcp.hostChange.changeTitle": "Zmienić host dla {name}?",
+  "mcp.hostChange.current": "Obecny host",
+  "mcp.hostChange.new": "Nowy host",
+  "mcp.hostChange.keyWarning": "Klucz API zostanie wysłany do {host}.",
+  "mcp.urlInvalid": "Wpisz pełny adres HTTPS",
+  "mcp.changedMeanwhile": "Ktoś zmienił ten serwer w międzyczasie. Otwórz go ponownie.",
+  "mcp.editForbidden": "Nie masz uprawnień do zmiany tego serwera"
 }

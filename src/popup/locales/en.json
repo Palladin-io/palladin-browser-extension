@@ -1072,5 +1072,14 @@
   "common.dangerZone": "Danger Zone",
   "mcp.account.cancelWarning": "If you cancel, {name} needs a new sign-in.",
   "mcp.account.unknown": "Unknown account",
-  "mcp.account.other": "You signed in with another account"
+  "mcp.account.other": "You signed in with another account",
+  "mcp.edit": "Edit MCP server",
+  "mcp.url": "Server URL",
+  "mcp.hostChange.changeTitle": "Change the host for {name}?",
+  "mcp.hostChange.current": "Current host",
+  "mcp.hostChange.new": "New host",
+  "mcp.hostChange.keyWarning": "The API key will be sent to {host}.",
+  "mcp.urlInvalid": "Enter the full HTTPS address",
+  "mcp.changedMeanwhile": "Someone changed this server in the meantime. Open it again.",
+  "mcp.editForbidden": "You do not have permission to change this server"
 }

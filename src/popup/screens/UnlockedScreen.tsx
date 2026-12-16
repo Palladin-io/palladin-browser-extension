@@ -346,6 +346,7 @@ function UnlockedContent({
                     key={`${current.vaultId}:${current.id}`}
                     entry={current}
                     entries={list.all}
+                    onEditConnection={() => setView('add-entry')}
                     client={workspaceClient}
                     vaultClient={client}
                     onGrants={() => { setScope(current); setView('grants'); }}
