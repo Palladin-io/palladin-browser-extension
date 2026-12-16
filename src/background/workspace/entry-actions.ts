@@ -293,7 +293,7 @@ export class EntryActions {
     if (grant.id !== grantId || grant.vaultId !== vaultId) throw new WorkspaceError('invalid');
     if (!grant.encryptedReason) return { grant, reason: null };
     const envelope = encryptedReasonEnvelopeSchema.safeParse(grant.encryptedReason);
-    if (!envelope.success || !grant.agentId || !grant.agentSigningPublicKey || !grant.agentSigningKeyVersion || !grant.agentSigningKeyFingerprint) throw new WorkspaceError('reason-contract');
+    if (!envelope.success || !grant.agentId || !grant.agentSigningPublicKey || !grant.agentSigningKeyVersion || !grant.agentSigningKeyFingerprint || !grant.agentSigningKey) throw new WorkspaceError('reason-contract');
     const memberKey = this.deps.session.getMemberKey();
     const userId = await this.deps.session.getUserId();
     operation.assertCurrent();
@@ -315,6 +315,9 @@ export class EntryActions {
         publicKey: grant.agentSigningPublicKey,
         keyVersion: grant.agentSigningKeyVersion,
         keyFingerprint: grant.agentSigningKeyFingerprint,
+        current: grant.agentSigningKey,
+        // Display only: a reason accepted before the Agent's key rotation stays readable. Approval never sets this.
+        acceptFrozenAfterRotation: true,
       }, {
         organizationId: vault.organizationId,
         vaultId,
@@ -381,6 +384,7 @@ export class EntryActions {
           !grant.agentSigningPublicKey ||
           !grant.agentSigningKeyVersion ||
           !grant.agentSigningKeyFingerprint ||
+          !grant.agentSigningKey ||
           reasonEnvelope.data.descriptor.binding.requestedMethods !==
             requestedMethods ||
           reasonEnvelope.data.descriptor.binding.recipientKeyVersion !==
@@ -395,6 +399,7 @@ export class EntryActions {
             publicKey: grant.agentSigningPublicKey,
             keyVersion: grant.agentSigningKeyVersion,
             keyFingerprint: grant.agentSigningKeyFingerprint,
+            current: grant.agentSigningKey,
           },
           {
             organizationId: vault.organizationId,

@@ -1,3 +1,5 @@
+import type { SigningKeyPublication } from '@palladin/crypto';
+
 export interface OrgGrant {
   id: string;
   vaultId: string;
@@ -39,6 +41,7 @@ export interface OrgGrant {
   agentSigningPublicKey?: string | null;
   agentSigningKeyVersion?: number | null;
   agentSigningKeyFingerprint?: string | null;
+  agentSigningKey?: SigningKeyPublication | null;
   methods?: string | null;
   entryId?: string | null;
   scriptEntryId?: string | null;

@@ -116,6 +116,8 @@ function setup() {
   return { actions, operation, request, client, detail, webUrl, session, keyEpochFloor };
 }
 
+const agentSigningKey = { signatureSuiteId: 'palladin-ed25519-mldsa65-v1', keyKind: 2, keyVersion: 2, publicKey: 'synthetic-hybrid-key' };
+
 function mockGrantRequests(request: ReturnType<typeof setup>['request']) {
   const scope = {
     organizationId,
@@ -143,6 +145,8 @@ function mockGrantRequests(request: ReturnType<typeof setup>['request']) {
     },
     encodedSuitePayload: 'AA',
     agentSignature: 'AA',
+    signatureSuiteId: agentSigningKey.signatureSuiteId,
+    agentSigningKeyVersion: agentSigningKey.keyVersion,
     wrappedReasonDek: {
       descriptor: {
         protocolVersion: 2,
@@ -175,6 +179,7 @@ function mockGrantRequests(request: ReturnType<typeof setup>['request']) {
           agentSigningPublicKey: 'AA',
           agentSigningKeyVersion: 1,
           agentSigningKeyFingerprint: 'AA',
+          agentSigningKey,
         }
       : path.endsWith(`/agents/${agentId}`)
         ? { agentId, publicKey: 'AA', keySuiteId: KEY_WRAPPER_SUITE.active, recipientKeyVersion: 3, accessEpoch: 2 }
@@ -386,6 +391,22 @@ describe('encrypted workspace operations', () => {
     });
   });
 
+  it.each([
+    ['the authenticated signing key', undefined, { agentSigningKey: null }],
+    ['a complete signing key declaration', 'agentSigningKeyVersion', {}],
+  ])('refuses a reason without %s', async (_name, omitted, grantChange) => {
+    const { actions, operation, request } = setup();
+    const encryptedReason = Object.fromEntries(Object.entries(mockGrantRequests(request)).filter(([key]) => key !== omitted));
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (path, ...rest) => {
+      const value = await respond(path, ...rest);
+      return path.endsWith(`/grants/${grantId}`) ? { ...value as object, encryptedReason, ...grantChange } : value;
+    });
+    await expect(actions.handle({ type: 'workspace/grant-reason', vaultId, grantId }, operation)).rejects.toThrow('reason-contract');
+    await expect(actions.handle({ type: 'workspace/review-grant', vaultId, grantId }, operation)).rejects.toThrow('invalid');
+    expect(cryptoMocks.openEncryptedReason).not.toHaveBeenCalled();
+  });
+
   it('binds reason reads and approval to authenticated scope, reviewed revision, fields, methods and policy', async () => {
     const { actions, operation, request, client } = setup();
     const reason = mockGrantRequests(request);
@@ -393,6 +414,8 @@ describe('encrypted workspace operations', () => {
       ok: true, data: { reason: 'Synthetic approved purpose' },
     });
     expect(client.getEntry).not.toHaveBeenCalled();
+    expect(cryptoMocks.openEncryptedReason.mock.calls[0]?.[3]).toEqual({ publicKey: 'AA', keyVersion: 1, keyFingerprint: 'AA',
+      current: agentSigningKey, acceptFrozenAfterRotation: true });
     expect(cryptoMocks.openEncryptedReason.mock.calls[0]?.[4]).toEqual({ organizationId, vaultId, entryId, grantId, agentId,
       vaultAgentMessageKeySuiteId: KEY_WRAPPER_SUITE.active });
     request.mockResolvedValueOnce({ id: 'different-grant', vaultId, encryptedReason: reason });
@@ -416,6 +439,8 @@ describe('encrypted workspace operations', () => {
       ok: true,
       data: null,
     });
+    expect(cryptoMocks.openEncryptedReason.mock.calls[0]?.[3]).toEqual({ publicKey: 'AA', keyVersion: 1, keyFingerprint: 'AA',
+      current: agentSigningKey });
     expect(cryptoMocks.openEncryptedReason.mock.calls[0]?.[4]).toEqual({
       organizationId,
       vaultId,
