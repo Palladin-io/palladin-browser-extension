@@ -265,3 +265,32 @@ it('lists agent submissions above grant requests and filters them with the same 
   expect(screen.queryByRole('button', { name: /Code assistant/ })).toBeNull();
   expect(screen.getByRole('button', { name: /Test runner/ })).toBeInTheDocument();
 });
+
+it('shows a passkey request like any other, with its account, Inject only and the danger sentence in the decision bar', async () => {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-12-10T10:00:00Z' };
+  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
+    ? { grant, entryId: 'entry', revision: '1', methods: 4, fields: [{ id: 'passkey.privateKey', label: '' }] }
+    : { items: command.type === 'workspace/grants' ? [grant] : [], nextCursor: null } }));
+  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'GitHub', vaultName: 'Work', type: 4, username: 'alice-dev', updatedAt: '' }]} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
+  expect(await screen.findByRole('checkbox', { name: 'Inject - sign in on the website' })).toBeChecked();
+  expect(screen.getByTitle('GitHub · alice-dev')).toHaveTextContent('GitHub · alice-dev');
+  expect(screen.getByText('Passkey · alice-dev', { selector: '.grant-account' })).toBeInTheDocument();
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  expect(screen.queryByText('Other operations')).not.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('Danger ZoneThe agent can sign in without further prompts while access is valid.');
+  expect(screen.getByRole('button', { name: 'Approve access' }).parentElement).toContainElement(screen.getByRole('alert'));
+});
+
+it('lets an Agent request for an unsupported Entry be denied but not approved', async () => {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
+  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/deny' ? null : { items: [grant], nextCursor: null } }));
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'Company VPN', vaultName: 'Work', type: -1, updatedAt: '' }]} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
+  expect(await screen.findByText('Update the extension to open this Entry.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Approve access' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
+  await screen.findByText('Select a request to review access.');
+  expect(send.mock.calls.map(([command]) => command.type)).not.toContain('workspace/review-grant');
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'workspace/deny', grantId: 'pending' }));
+});

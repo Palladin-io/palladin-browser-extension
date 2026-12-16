@@ -6,6 +6,8 @@ import { LoginCapturePrompt } from '../popup/capture/LoginCapturePrompt';
 import { SecretCapturePrompt } from '../popup/capture/SecretCapturePrompt';
 import { TotpCapturePrompt } from '../popup/capture/TotpCapturePrompt';
 import { CaptureReview } from '../popup/capture/CaptureReview';
+import { PasskeyCapturePrompt } from '../popup/capture/PasskeyCapturePrompt';
+import { PASSKEY_CAPTURE_CHANNEL, type PasskeySaveReview } from '../shared/messaging/passkey-capture';
 import { createVaultClient } from '../popup/vault/client';
 import { useI18n } from '../popup/i18n';
 import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY } from '../background/vault/entry-metadata';
@@ -17,7 +19,8 @@ import type { CaptureFrameConnection } from './frame-connection';
 type LoginProps = ComponentProps<typeof LoginCapturePrompt>;
 type SecretProps = ComponentProps<typeof SecretCapturePrompt>;
 type TotpProps = ComponentProps<typeof TotpCapturePrompt>;
-type Review = { kind: 'login'; value: LoginProps['review'] } | { kind: 'secret'; value: SecretProps['review'] } | { kind: 'totp'; value: TotpProps['review'] };
+type Review = { kind: 'login'; value: LoginProps['review'] } | { kind: 'secret'; value: SecretProps['review'] } | { kind: 'totp'; value: TotpProps['review'] }
+  | { kind: 'passkey'; value: PasskeySaveReview };
 type SavedSecret = Parameters<NonNullable<SecretProps['onSaved']>>[0];
 // Shared editors use their injected capture onSave. Any accidental generic Vault call fails closed.
 const noVaultCommands = createVaultClient(async () => { throw new Error('Capture-only surface'); });
@@ -30,6 +33,14 @@ export function CaptureFrameApp({ connection }: { connection: CaptureFrameConnec
   const hasContent = review !== null || savedSecret !== null;
   useEffect(() => {
     let current = true;
+    if (connection.kind === 'passkey') {
+      void connection.passkey?.({ channel: PASSKEY_CAPTURE_CHANNEL, type: 'get' }).then(result => {
+        if (!current) return;
+        if (result.status === 'passkey') setReview({ kind: 'passkey', value: result.review });
+        else connection.close();
+      }).catch(() => { if (current) connection.failed(); });
+      return () => { current = false; };
+    }
     const channel = connection.kind === 'login' ? NATIVE_LOGIN_CAPTURE_CHANNEL : connection.kind === 'secret' ? SECRET_CAPTURE_CHANNEL : TOTP_CAPTURE_CHANNEL;
     void connection.send({ channel, type: 'get' }).then(result => {
       if (!current) return;
@@ -74,6 +85,8 @@ export function CaptureFrameApp({ connection }: { connection: CaptureFrameConnec
       onSaved={summary => { setReview(null); setSavedSecret(summary); }} /> : null}
     {review?.kind === 'totp' ? <TotpCapturePrompt initialExpanded onOpenCapture={openCapture} review={review.value}
       send={command => connection.send(command) as ReturnType<NonNullable<TotpProps['send']>>} onDone={connection.close} /> : null}
+    {review?.kind === 'passkey' && connection.passkey ? <PasskeyCapturePrompt review={review.value} send={connection.passkey}
+      onDone={connection.close} onOpenSaved={() => openCapture(true)} /> : null}
     {savedSecret ? <CaptureReview title="" updated={savedSecret.updated}
       stage="saved" origin={savedSecret.origin} name={savedSecret.name} detail={savedSecret.detail} vault={savedSecret.vault}
       identity={{ name: savedSecret.name, type: savedSecret.card ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_KEY, ...(savedSecret.icon ? { icon: savedSecret.icon } : {}) }}

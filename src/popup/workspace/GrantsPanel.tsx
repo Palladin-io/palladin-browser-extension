@@ -18,6 +18,8 @@ import type {
 } from '../../shared/workspace/commands';
 import { WorkspaceClientError, type WorkspaceClient } from './client';
 import { Button } from '../components/Button';
+import { DangerZone } from '../components/DangerZone';
+import { ENTRY_PASSKEY, ENTRY_UNSUPPORTED } from '../vault/entry-type';
 import { useI18n, type TranslationKey } from '../i18n';
 import { AgentIcon } from '../components/AgentIcon';
 import { SubmissionDetail } from './SubmissionDetail';
@@ -157,6 +159,8 @@ export function GrantsPanel({
   }, [client, status, agentId, entryId, vaultId, revision, listRevision]);
   const visibleSubmissions = submissions.filter(item => !status.length
     || status.includes(item.state === 'trashed' ? 'denied' : 'pending'));
+  const requestedEntry = (grant: OrgGrant) => entries.find(entry =>
+    entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId);
   async function select(grant: OrgGrant) {
     setSelected(grant);
     setReview(null);
@@ -170,7 +174,7 @@ export function GrantsPanel({
       .then(data => { if (mounted.current && run === reasonRun.current) setAccessReason(data.reason); })
       .catch(error => { if (mounted.current && run === reasonRun.current) setReasonFailure(error instanceof WorkspaceClientError ? error.code : 'worker'); })
       .finally(() => { if (mounted.current && run === reasonRun.current) setReasonLoading(false); });
-    if (grant.status !== 'pending') return;
+    if (grant.status !== 'pending' || requestedEntry(grant)?.type === ENTRY_UNSUPPORTED) return;
     setBusy(true);
     try {
       const data = await client.send({
@@ -249,13 +253,9 @@ export function GrantsPanel({
       if (mounted.current) setBusy(false);
     }
   }
-  const entry = selected
-    ? entries.find(
-        (entry) =>
-          entry.id === (selected.entryId ?? selected.scriptEntryId) &&
-          entry.vaultId === selected.vaultId,
-      )
-    : null;
+  const entry = selected ? requestedEntry(selected) : null;
+  // A passkey can only sign in through Inject: no other operation or field choice exists for it.
+  const passkey = entry?.type === ENTRY_PASSKEY;
   const selectedVaultName = entry?.vaultName ?? entries.find(item => item.vaultId === selected?.vaultId)?.vaultName ?? selected?.vaultName;
   return (
     <section
@@ -303,7 +303,10 @@ export function GrantsPanel({
               </button>
             );
           })}
-          {items.map((grant) => (
+          {items.map((grant) => {
+            const requested = requestedEntry(grant);
+            const resource = [requested?.name ?? t('grant.entry'), requested?.type === ENTRY_PASSKEY ? requested.username : null].filter(Boolean).join(' · ');
+            return (
             <button
               key={grant.id}
               disabled={busy}
@@ -315,12 +318,13 @@ export function GrantsPanel({
               <span className="grant-row-content">
                 <strong title={grant.agentName ?? (grant.agentId ? shortId(grant.agentId) : t('grant.agent'))}>{grant.agentName ?? (grant.agentId ? shortId(grant.agentId) : t('grant.agent'))}</strong>
                 <span className="grant-list-resource">
-                  <small title={entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId)?.name ?? t('grant.entry')}>{entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId)?.name ?? t('grant.entry')}</small>
+                  <small title={resource}>{resource}</small>
                   <span className="grant-status" data-status={grant.status} data-pending={grant.status === 'pending'}>{states[grant.status] ? t(states[grant.status]!) : grant.status}</span>
                 </span>
               </span>
             </button>
-          ))}
+            );
+          })}
           {busy && !items.length && !visibleSubmissions.length ? <LoadingSkeleton /> : !error && !items.length && !visibleSubmissions.length ? <p className="workspace-empty">{t('grant.empty')}</p> : null}
           {cursor ? (
             <Button
@@ -349,6 +353,7 @@ export function GrantsPanel({
 <div className="grant-identity-column"><h4>{t('grant.resource')}</h4>            <div className="detail-heading grant-detail-heading">
               {entry ? <EntryIcon name={entry.name} type={entry.type} {...(entry.icon ? { icon: entry.icon } : {})} {...(entry.color ? { color: entry.color } : {})} /> : <span className="grant-avatar"><PopupIcon name={selected.type === 'full' ? 'vault' : 'key'} /></span>}
               <div className="detail-identity"><h2 title={entry?.name ?? selected.entryLabel ?? (selected.type === 'full' ? t('grant.wholeVault') : t('grant.entry'))}>{entry?.name ?? selected.entryLabel ?? (selected.type === 'full' ? t('grant.wholeVault') : t('grant.entry'))}</h2>
+                {passkey ? <p className="grant-account">{[t('entry.typePasskey'), entry.username].filter(Boolean).join(' · ')}</p> : null}
                 <p title={selectedVaultName ?? shortId(selected.vaultId)}><PopupIcon name="vault" />{selectedVaultName ?? shortId(selected.vaultId)}</p>
               </div>
             </div>
@@ -453,11 +458,11 @@ export function GrantsPanel({
                                 ? 'grant.get'
                                 : bit === 2
                                   ? 'grant.exec'
-                                  : 'grant.inject',
+                                  : passkey ? 'passkey.inject' : 'grant.inject',
                             )}
                           </label>
                         ))}
-                      {([1, 2, 4] as const).some(bit => !(review.methods & bit)) ? (
+                      {!passkey && ([1, 2, 4] as const).some(bit => !(review.methods & bit)) ? (
                         <details className="grant-other-methods">
                           <summary>{t('grant.otherMethods')}<PopupIcon name="chevron" /></summary>
                           <div className="grant-other-method-options">
@@ -475,7 +480,7 @@ export function GrantsPanel({
                         <p className="grant-reason">{t('grant.getWarning')}</p>
                       ) : null}
                       </div>
-                      {review.grant.type === 'granular' ? (
+                      {!passkey && review.grant.type === 'granular' ? (
                         <div className="grant-control-section">
                           <p className="field-label">{t('grant.fieldsLabel')}</p>
                           <label className="workspace-check">
@@ -515,6 +520,8 @@ export function GrantsPanel({
                       ) : null}
                     </fieldset>
                   </>
+                ) : entry?.type === ENTRY_UNSUPPORTED ? (
+                  <p className="grant-reason">{t('entry.unsupportedUpdate')}</p>
                 ) : (
                   <Button
                     variant="subtle"
@@ -549,6 +556,7 @@ export function GrantsPanel({
               onViewAll={() => onShowLogs?.({ kind: 'grant', id: selected.id, vaultId: selected.vaultId, entryId: selected.entryId ?? undefined })} /> : null}
             {selected.status === 'pending' ? (
               <PinnedActions>
+                {passkey ? <DangerZone>{t('passkey.agentWarning')}</DangerZone> : null}
                 <Button type="button" variant="danger" disabled={busy} onClick={() => void decide('deny')}>
                   {t('grant.deny')}
                 </Button>

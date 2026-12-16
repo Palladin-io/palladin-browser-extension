@@ -1492,7 +1492,7 @@ html[data-extension-surface='side-panel'] .popup-header {
 .capture-review-heading p { margin: 6px 0 0; color: var(--cv-t3); font-size: 12px; overflow-wrap: anywhere; }
 .capture-review-heading-wrap { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows .24s ease,opacity .2s ease; }
 .capture-review-heading-wrap > div { min-height:0; overflow:hidden; }
-.capture-review[data-stage='review'] .capture-review-heading-wrap { grid-template-rows:0fr; opacity:0; }
+.capture-review[data-stage='review']:not([data-titled='true']) .capture-review-heading-wrap { grid-template-rows:0fr; opacity:0; }
 .capture-review-identity { display:flex; align-items:center; gap:10px; margin:16px 20px; padding:12px; border:1px solid var(--cv-border); border-radius:8px; background:var(--cv-surface); }
 .capture-review-identity strong, .capture-review-identity small { display: block; overflow-wrap: anywhere; }
 .capture-review-identity strong { font-size: 13px; }
@@ -1557,6 +1557,9 @@ html[data-extension-surface='side-panel'] .popup-header {
 .totp-scan-content > .capture-prompt { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .totp-scan-content > .totp-capture-feedback { padding: 0; }
 .detail-navigation .totp-scan-content + .detail-link { border-top: 1px solid var(--cv-divider); }
+.danger-zone { padding: 14px 16px; border: 1px solid var(--cv-primary); border-radius: 12px; background: var(--cv-surface); }
+.danger-zone h3 { margin: 0; color: var(--cv-primary); font-size: 13px; font-weight: 600; }
+.danger-zone p { margin: 8px 0 0; color: var(--cv-t2); font-size: 12px; line-height: 1.5; }
 .totp-scan-content .totp-domain-warning { margin: 0 0 12px; padding: 16px; border: 1px solid var(--cv-pending); border-radius: 12px; background: var(--cv-surface); }
 .totp-scan-content .totp-domain-warning h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--cv-t1); font-size: 13px; font-weight: 600; }
 .totp-warning-label { color: var(--cv-pending); }
@@ -1793,3 +1796,21 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 }
 .pinned-actions--single { grid-template-columns: minmax(0, 1fr); }
 .pinned-actions .btn { min-width: 0; }
+
+/* Entry type filter under the Vault filter; both keep the same trigger and one shared divider. */
+.vault-filter { border-bottom: 0; padding-bottom: 0; margin-bottom: 8px; }
+.vault-type-filter { padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--cv-border); }
+.vault-type-filter .filter-select { display: flex; width: 100%; }
+.vault-type-filter .filter-options { left: 0; right: 0; max-width: none; }
+
+.detail-unsupported { margin: 0; padding: 16px; font-size: 13px; line-height: 1.5; color: var(--cv-t1); }
+
+.detail-fields > .danger-zone { margin: 0 16px 16px; }
+
+/* The account identifies what is approved, so it wraps instead of being cut. */
+.grant-identity-column .detail-identity .grant-account { white-space: normal; overflow: visible; }
+
+/* Pinned with the decision, so it stays compact: the request above it must remain readable. */
+.pinned-actions > .danger-zone { grid-column: 1 / -1; padding: 8px 12px; border-radius: 8px; }
+.pinned-actions > .danger-zone h3 { font-size: 12px; line-height: 16px; }
+.pinned-actions > .danger-zone p { margin: 2px 0 0; font-size: 11px; line-height: 16px; }

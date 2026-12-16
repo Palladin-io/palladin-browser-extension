@@ -27,8 +27,6 @@ html:has(.capture-frame) { background:var(--cv-surface)!important; }
 
 .capture-frame .popup-header > .toolbar-icon svg { display:block; width:16px; height:16px; pointer-events:none; }
 
-/* Room for an account list to open downward; the host follows the frame height. */
-.capture-frame:has([role="combobox"][aria-expanded="true"]) { min-height:580px; }
 .capture-frame .capture-review-identity strong { font-size:15px; }
 .capture-frame .capture-review-identity small { font-size:13px; line-height:18px; }
 /* Selects and buttons in capture fields match the 38px / 13px text inputs and the Dismiss treatment. */
@@ -49,3 +47,4 @@ html:has(.capture-frame) { background:var(--cv-surface)!important; }
   .capture-frame:hover .capture-countdown, .capture-frame:has(:focus-visible) .capture-countdown, .capture-frame:has([role='menu']) .capture-countdown { animation-play-state:paused!important; }
 }
 @keyframes capture-countdown { to { transform:scaleX(1); } }
+.capture-frame .capture-review[data-titled='true'] .capture-review-error { padding:0 20px 16px; }
