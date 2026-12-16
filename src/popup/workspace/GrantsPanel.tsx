@@ -19,7 +19,7 @@ import type {
 import { WorkspaceClientError, type WorkspaceClient } from './client';
 import { Button } from '../components/Button';
 import { DangerZone } from '../components/DangerZone';
-import { ENTRY_PASSKEY } from '../vault/entry-type';
+import { ENTRY_PASSKEY, ENTRY_UNSUPPORTED } from '../vault/entry-type';
 import { useI18n, type TranslationKey } from '../i18n';
 import { AgentIcon } from '../components/AgentIcon';
 import { SubmissionDetail } from './SubmissionDetail';
@@ -159,6 +159,8 @@ export function GrantsPanel({
   }, [client, status, agentId, entryId, vaultId, revision, listRevision]);
   const visibleSubmissions = submissions.filter(item => !status.length
     || status.includes(item.state === 'trashed' ? 'denied' : 'pending'));
+  const requestedEntry = (grant: OrgGrant) => entries.find(entry =>
+    entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId);
   async function select(grant: OrgGrant) {
     setSelected(grant);
     setReview(null);
@@ -172,7 +174,7 @@ export function GrantsPanel({
       .then(data => { if (mounted.current && run === reasonRun.current) setAccessReason(data.reason); })
       .catch(error => { if (mounted.current && run === reasonRun.current) setReasonFailure(error instanceof WorkspaceClientError ? error.code : 'worker'); })
       .finally(() => { if (mounted.current && run === reasonRun.current) setReasonLoading(false); });
-    if (grant.status !== 'pending') return;
+    if (grant.status !== 'pending' || requestedEntry(grant)?.type === ENTRY_UNSUPPORTED) return;
     setBusy(true);
     try {
       const data = await client.send({
@@ -251,13 +253,7 @@ export function GrantsPanel({
       if (mounted.current) setBusy(false);
     }
   }
-  const entry = selected
-    ? entries.find(
-        (entry) =>
-          entry.id === (selected.entryId ?? selected.scriptEntryId) &&
-          entry.vaultId === selected.vaultId,
-      )
-    : null;
+  const entry = selected ? requestedEntry(selected) : null;
   // A passkey can only sign in through Inject: no other operation or field choice exists for it.
   const passkey = entry?.type === ENTRY_PASSKEY;
   const selectedVaultName = entry?.vaultName ?? entries.find(item => item.vaultId === selected?.vaultId)?.vaultName ?? selected?.vaultName;
@@ -308,7 +304,7 @@ export function GrantsPanel({
             );
           })}
           {items.map((grant) => {
-            const requested = entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId);
+            const requested = requestedEntry(grant);
             const resource = [requested?.name ?? t('grant.entry'), requested?.type === ENTRY_PASSKEY ? requested.username : null].filter(Boolean).join(' · ');
             return (
             <button
@@ -524,6 +520,8 @@ export function GrantsPanel({
                       ) : null}
                     </fieldset>
                   </>
+                ) : entry?.type === ENTRY_UNSUPPORTED ? (
+                  <p className="grant-reason">{t('entry.unsupportedUpdate')}</p>
                 ) : (
                   <Button
                     variant="subtle"
