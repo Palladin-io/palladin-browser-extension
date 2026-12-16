@@ -46,7 +46,7 @@ describe('McpServerDetail', () => {
     expect(await screen.findByText('API key', { selector: 'small + *' })).toBeInTheDocument();
     expect(field('Host')).toHaveTextContent('mcp.example.com');
     expect(within(field('Status')).getByText('Reconnect required')).toHaveAttribute('data-attention', 'true');
-    expect(field('Last refresh')).toHaveTextContent('Never');
+    expect(screen.queryByText('Last refresh')).not.toBeInTheDocument();
     expect(screen.queryByText('No automatic refresh')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Analytics key' }));
     expect(onOpenEntry).toHaveBeenCalledWith(key);
@@ -60,6 +60,7 @@ describe('McpServerDetail', () => {
     setup(view({ signInEntryId: '3a5e0000-0000-4000-8000-0000000000a7', autoRefresh: false }));
     expect(await screen.findByText('3a5e0000…0000a7')).toBeInTheDocument();
     expect(screen.getByText('No automatic refresh')).toBeInTheDocument();
+    expect(field('Last refresh')).toHaveTextContent('Never');
   });
 
   it('saves a setting at once for the state on the screen', async () => {

@@ -64,10 +64,13 @@ const updateEntryResponseSchema = z.object({
   currentRevision: z.string().regex(/^(0|[1-9][0-9]{0,19})$/),
 }).strict()
 
+/** `callOnly` marks an MCP server, which has its own create and update endpoints. */
+export type EntryDeliveryPolicy = 'standard' | 'execOnly' | 'injectOnly' | 'callOnly'
+
 export interface CreateCanonicalEntryRequest extends CanonicalEntryEnvelopes {
   readonly vaultId: string
   readonly entryId: string
-  readonly deliveryPolicy: 'standard' | 'execOnly' | 'injectOnly'
+  readonly deliveryPolicy: EntryDeliveryPolicy
 }
 
 export interface UpdateCanonicalEntryRequest {
@@ -79,7 +82,7 @@ export interface UpdateCanonicalEntryRequest {
   readonly memberIndex: CanonicalEntryEnvelopes['memberIndex']
   readonly agentDiscoveryChanged: boolean
   readonly agentDiscovery: CanonicalEntryEnvelopes['agentDiscovery']
-  readonly deliveryPolicy: 'standard' | 'execOnly' | 'injectOnly'
+  readonly deliveryPolicy: EntryDeliveryPolicy
   readonly grantEnvelopes: readonly Awaited<ReturnType<typeof buildCanonicalGrantEnvelope>>[]
   readonly scriptGrantPackages?: readonly ScriptExecutionEncryptedPackageV1[]
 }

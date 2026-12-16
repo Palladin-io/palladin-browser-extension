@@ -484,6 +484,7 @@ export class EntryActions {
         } else {
           const selected = new Set(command.fields);
           if (
+            detail.deliveryPolicy === 'callOnly' ||
             !selected.size ||
             selected.size !== command.fields.length ||
             command.fields.some((id) => !fieldIds.includes(id)) ||

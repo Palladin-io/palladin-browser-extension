@@ -510,6 +510,7 @@ export class Protocol2CredentialWriter {
     for (const grant of grants) {
       if (grant.vaultId !== vault.id) throw new Error('Grant Vault scope mismatch')
       if (grant.type === 'granular' && grant.entryId === detail.id) {
+        if (detail.deliveryPolicy === 'callOnly') throw new Error('An MCP server has no per-field grant')
         const scope = grant.entryScopes.find((scope) => scope.entryId === detail.id)
         if (!scope?.grantEnvelopeRevision || !scope.grantKeyVersion || !scope.fieldIds.length
           || !grant.agentId || !grant.agentPublicKey || !grant.agentKeySuiteId || !grant.recipientAgentKeyVersion) throw new Error('Incomplete grant context')

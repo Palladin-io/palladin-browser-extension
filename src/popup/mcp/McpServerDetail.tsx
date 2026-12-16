@@ -113,7 +113,7 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
           {linked('mcp.apiKey', server.apiKeyEntryId)}
           <div className="detail-field"><span><small>{t('mcp.status')}</small>
             <span className="detail-field-value" data-attention={server.connectionState === 'reconnectRequired' || undefined}>{t(`mcp.status.${server.connectionState}`)}</span></span></div>
-          <Field label={t('mcp.lastRefresh')}>{server.lastRefreshedAt ? <RelativeTime value={server.lastRefreshedAt} /> : t('mcp.never')}</Field>
+          {server.authKind === 'oauth' ? <Field label={t('mcp.lastRefresh')}>{server.lastRefreshedAt ? <RelativeTime value={server.lastRefreshedAt} /> : t('mcp.never')}</Field> : null}
           {server.autoRefresh === false ? <Field label={t('mcp.refresh')}>{t('mcp.noAutoRefresh')}</Field> : null}
           {linked('mcp.signInCredential', server.signInEntryId)}
           {(['agentsCanReconnect', 'autoApproveToolChanges'] as const).map(setting => (
