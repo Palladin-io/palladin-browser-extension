@@ -116,11 +116,13 @@ const STATUS_SELECTOR = '[role="status"], [role="alert"], [aria-live="polite"], 
 const SUCCESS_TEXT = /(?:password\s+(?:(?:has\s+been|was)\s+)?(?:successfully\s+)?(?:changed|updated)|(?:changed|updated)\s+(?:your\s+)?password\s+successfully|hasło\s+(?:(?:zostało|zosta[lł]o\s+pomyślnie|pomyślnie)\s+)?(?:zmienione|zaktualizowane)|(?:zmieniono|zaktualizowano)\s+(?:pomyślnie\s+)?hasło|successfully\s+(?:signed\s+in|logged\s+in|registered)|account\s+(?:successfully\s+)?created|zalogowano\s+pomyślnie|konto\s+(?:zostało\s+)?utworzone)/i;
 const NEGATED_SUCCESS = /\b(?:not|cannot|couldn't|failed|unable|nie|błąd|błędne|niepoprawne)\b/i;
 
-function errorElements(doc: Document): Element[] {
-  return queryOpenElements(doc, ERROR_SELECTOR).filter((element) => isCaptureVisible(element)
+function isError(element: Element): boolean {
+  return element.matches(ERROR_SELECTOR) && isCaptureVisible(element)
     && (element.getAttribute("aria-invalid") === "true"
-      || ((element.textContent ?? "").trim().length > 0 && !isSuccess(element))));
+      || ((element.textContent ?? "").trim().length > 0 && !isSuccess(element)));
 }
+
+function errorElements(doc: Document): Element[] { return queryOpenElements(doc, ERROR_SELECTOR).filter(isError); }
 
 export function capturePageHasError(doc: Document): boolean { return errorElements(doc).length > 0; }
 
@@ -181,6 +183,7 @@ export class CredentialSubmissionObserver {
       for (const record of records) for (const node of record.addedNodes) {
         if (node instanceof view.Element) this.observeRoots(node);
       }
+      this.forgetClearedErrors();
       this.scheduleOutcome();
     });
     this.observeRoots(this.doc);
@@ -305,6 +308,12 @@ export class CredentialSubmissionObserver {
   // The worker retains a bounded submission across same-origin top-frame navigation.
   private readonly onPageHide = (): void => this.stop();
 
+  /** Runs on every mutation: the same message may return before the outcome settles. */
+  private forgetClearedErrors(): void {
+    const errors = this.pending?.initialErrorText;
+    if (errors) for (const element of errors.keys()) if (!isError(element)) errors.delete(element);
+  }
+
   private scheduleOutcome(): void {
     if (!this.pending || this.settleTimer !== null) return;
     this.settleTimer = setTimeout(() => this.inspectOutcome(), SETTLE_MS);
@@ -316,11 +325,7 @@ export class CredentialSubmissionObserver {
     if (!pending) return;
     if (this.now() - pending.submittedAt > SUBMISSION_TTL_MS) { this.clearPending(); return; }
     let outcome: Extract<CredentialCaptureCommand, { type: "outcome" }>["outcome"] | null = null;
-    const errors = errorElements(this.doc);
-    for (const element of pending.initialErrorText.keys()) {
-      if (!errors.includes(element)) pending.initialErrorText.delete(element);
-    }
-    if (errors.some((element) => pending.initialErrorText.get(element) !== (element.textContent ?? ""))) outcome = "rejected";
+    if (errorElements(this.doc).some((element) => pending.initialErrorText.get(element) !== (element.textContent ?? ""))) outcome = "rejected";
     else if (pending.identifierOnly) return;
     else if (successElements(this.doc).some((element) =>
       pending.initialSuccessText.get(element) !== (element.textContent ?? ""))) outcome = "success-message";

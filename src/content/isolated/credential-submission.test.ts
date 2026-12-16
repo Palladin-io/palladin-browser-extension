@@ -131,7 +131,7 @@ describe("submission outcome observation", () => {
     await vi.advanceTimersByTimeAsync(800);
     expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ type: "outcome", outcome: "form-dismissed" }));
   });
-  it.each(["replaced", "changed", "cleared and repeated"])("still rejects a corrected attempt whose error is %s", async (scenario) => {
+  it.each(["replaced", "changed", "cleared and repeated", "quickly repeated"])("still rejects a corrected attempt whose error is %s", async (scenario) => {
     const target = form(username + current);
     document.body.insertAdjacentHTML("afterbegin", '<div id="previous" role="alert">Your password is incorrect</div>');
     observer.capture(target);
@@ -142,6 +142,11 @@ describe("submission outcome observation", () => {
       previous.textContent = "";
       await vi.advanceTimersByTimeAsync(800);
       expect(send).toHaveBeenCalledTimes(1);
+      previous.textContent = "Your password is incorrect";
+    }
+    if (scenario === "quickly repeated") {
+      previous.textContent = "";
+      await vi.advanceTimersByTimeAsync(100);
       previous.textContent = "Your password is incorrect";
     }
     await vi.advanceTimersByTimeAsync(800);
