@@ -26,6 +26,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   type EntryMetadata,
@@ -382,7 +383,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
               throw new VaultDataError('decrypt-failed', 'member-index')
             }
             const icon = index.icon ? presentationIconReference(index.icon) : undefined
-            const type = entryTypeCode(index.entryType)
+            const type = ENTRY_TYPE_CODES[index.entryType]
             // Without a site or account an unsupported Entry cannot match any autofill or capture rule.
             const supported = type !== ENTRY_TYPE_UNSUPPORTED
             metadata.push({
@@ -725,7 +726,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
             vaultId: vault.id,
             entryId,
             ...material,
-            deliveryPolicy: entry.secret.entryType === 'creditCard' ? 'injectOnly' : 'standard',
+            deliveryPolicy: ['creditCard', 'passkey'].includes(entry.secret.entryType) ? 'injectOnly' : 'standard',
           })
         })
       } catch (error) {
@@ -1698,12 +1699,14 @@ function customFieldAccess(
   return access
 }
 
-function entryTypeCode(entryType: ReadVaultEntryTypeName): EntryTypeCode {
-  if (entryType === 'unsupported') return ENTRY_TYPE_UNSUPPORTED
-  if (entryType === 'key') return ENTRY_TYPE_KEY
-  if (entryType === 'script') return ENTRY_TYPE_SCRIPT
-  if (entryType === 'creditCard') return ENTRY_TYPE_CREDIT_CARD
-  return ENTRY_TYPE_CREDENTIAL
+/** A type the crypto package adds must be mapped here explicitly: no default may make it a Credential. */
+const ENTRY_TYPE_CODES: Record<ReadVaultEntryTypeName, EntryTypeCode> = {
+  key: ENTRY_TYPE_KEY,
+  credential: ENTRY_TYPE_CREDENTIAL,
+  script: ENTRY_TYPE_SCRIPT,
+  creditCard: ENTRY_TYPE_CREDIT_CARD,
+  passkey: ENTRY_TYPE_PASSKEY,
+  unsupported: ENTRY_TYPE_UNSUPPORTED,
 }
 
 function parseSecureSite(url: string): { origin: string; site: string; host: string } | null {

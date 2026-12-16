@@ -67,7 +67,8 @@ and worker permission boundaries remain unchanged.
 Master lists (Vault, Inbox, Sharing) share 12px row padding, 8px gaps, 38px
 identity icons, 13px titles and 11px secondary text. Inbox and Sharing put status
 beside the secondary text; dates remain in details. Vault's multi-select trigger
-matches the other filters (36px height, 6px corners, neutral input surface).
+matches the other filters (36px height, 6px corners, neutral input surface). The
+Entry type filter sits directly under it with the same trigger.
 Inbox detail identities use 40px icons beside names. Card padding, inter-card gaps
 and form-group gaps are 16px; label-to-control gaps are 8px.
 

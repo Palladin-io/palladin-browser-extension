@@ -133,6 +133,10 @@ provider's own sign-in page in that tab or its popup. It promotes exactly one
 exact-host candidate with the same username; it never adds a host, overwrites a
 value or submits. See [FEDERATED-SIGNIN.md](FEDERATED-SIGNIN.md).
 
+Passkey Entries never take part in autofill, capture, TOTP, one-click sign-in or
+Agent Inject. The popup list alone may place one first on an HTTPS page whose host
+is its rpId or a subdomain of it; this is display only and releases nothing.
+
 ## Non-negotiable gates
 
 - top-frame origin and browser-authored sender identity; only Apple's

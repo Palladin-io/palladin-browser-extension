@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   ENTRY_TYPE_CREDENTIAL,
+  ENTRY_TYPE_PASSKEY,
   entriesForTab,
+  popupEntriesForTab,
   relatedEntriesForTab,
   searchEntries,
   type EntryMetadata,
@@ -43,6 +45,32 @@ describe("entriesForTab", () => {
       .toEqual(["a"]);
     expect(relatedEntriesForTab(related, "https://www.example.com/login").map((entry) => entry.id))
       .toEqual(["sibling"]);
+  });
+});
+
+describe("popupEntriesForTab", () => {
+  const entries = [
+    meta({ id: "login", name: "Login", urlDomain: "example.com" }),
+    meta({ id: "passkey", name: "Passkey", type: ENTRY_TYPE_PASSKEY, urlDomain: "example.com" }),
+    meta({ id: "suffix", name: "Public suffix", type: ENTRY_TYPE_PASSKEY, urlDomain: "github.io" }),
+  ];
+
+  it.each([
+    ["https://example.com/login", ["login", "passkey"]],
+    ["https://accounts.example.com/login", ["passkey"]],
+    ["http://accounts.example.com/login", []],
+    ["https://notexample.com/", []],
+    ["https://example.com.evil.net/", []],
+    ["https://tenant.github.io/", []],
+    [null, []],
+  ])("on %s lists %j", (url, ids) => {
+    expect(popupEntriesForTab(entries, url).map((entry) => entry.id)).toEqual(ids);
+  });
+
+  it("does not widen a passkey to a parent of its rpId", () => {
+    const passkey = meta({ id: "p", name: "P", type: ENTRY_TYPE_PASSKEY, urlDomain: "accounts.example.com" });
+    expect(popupEntriesForTab([passkey], "https://example.com/")).toEqual([]);
+    expect(popupEntriesForTab([passkey], "https://www.example.com/")).toEqual([]);
   });
 });
 
