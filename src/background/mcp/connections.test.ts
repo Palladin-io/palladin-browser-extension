@@ -1,4 +1,4 @@
-import { mcpKeyHandles, openMcpTokenState, sealMcpTokenState, type McpTokenStateV1 } from '@palladin/crypto';
+import { mcpKeyHandles, openMcpTokenState, sealMcpTokenState, type McpAuth, type McpTokenStateV1 } from '@palladin/crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLIENT_DOCUMENT, FakeMcpProvider, ISSUER, MCP_URL } from '../../test/fake-mcp-provider';
 import { FakeMcpVault } from '../../test/fake-mcp-vault';
@@ -11,7 +11,7 @@ import { McpConnections } from './connections';
 import { wholeSeconds } from './oauth-client';
 import type { McpPlatform } from './platform';
 import { McpUpkeep } from './upkeep';
-import { newServerSecret, sealFirstObjects } from './vault';
+import { newKeySecret, newServerSecret, sealFirstObjects } from './vault';
 
 vi.mock('../../shared/crypto/member-key', async () => (await import('../../test/fake-vault-keys')).memberKeyModule);
 vi.mock('../vault/protocol2/vault-keys', async () => (await import('../../test/fake-vault-keys')).vaultKeysModule);
@@ -49,16 +49,16 @@ beforeEach(() => {
 });
 
 /** A stored server whose session is alive at the provider. */
-async function stored({ subject = 'synthetic-user-1' as string | null, tokens = {} as Partial<McpTokenStateV1> } = {}) {
-  const secret = newServerSecret('Analytics', { url: MCP_URL, host: 'mcp.example.com', extraHeaders: [], auth: {
+async function stored({ subject = 'synthetic-user-1' as string | null, tokens = {} as Partial<McpTokenStateV1>, auth = null as McpAuth | null } = {}) {
+  const secret = newServerSecret('Analytics', { url: MCP_URL, host: 'mcp.example.com', extraHeaders: [], auth: auth ?? {
     kind: 'oauth', issuer: ISSUER, resource: MCP_URL, scopes: SCOPES, preRegisteredClient: null, subject, accountLabel: subject && 'old@example.invalid' } }, null, null);
   const entryId = await vault.addEntry(secret);
   const state: McpTokenStateV1 = { schema: 'palladin.mcp-token-state.v1', issuer: ISSUER, serverOrigin: 'https://mcp.example.com', clientId: 'old-client', clientSecret: null,
     accessToken: 'old-access', accessTokenExpiresAt: wholeSeconds(START + 3_600_000), refreshToken: 'old-refresh', refreshTokenExpiresAt: null, obtainedAt: wholeSeconds(START), scopes: SCOPES, subject, ...tokens };
   provider.startSession(state.clientId, state.accessToken, state.refreshToken);
-  const objects = sealFirstObjects(takeMcpServerMaterial(secret, { organizationId: ORG, vaultId: VAULT, entryId }), { protocolVersion: '2026-07-28', tools: [], skippedToolCount: 0 }, state) as Record<string, never>;
+  const objects = sealFirstObjects(takeMcpServerMaterial(secret, { organizationId: ORG, vaultId: VAULT, entryId }), { protocolVersion: '2026-07-28', tools: [], skippedToolCount: 0 }, auth ? null : state) as Record<string, never>;
   vault.servers.set(entryId, { connectionState: 'reconnectRequired', connectionReason: 'invalidGrant', lastRefreshedAt: null, autoApproveToolChanges: true, agentsCanReconnect: true,
-    policyRevision: '1', policy: objects.policy!, catalogRevision: '1', catalog: objects.catalog!, proposal: null, stateRevision: '1', tokenState: objects.tokenState!, keyEntryId: null,
+    policyRevision: '1', policy: objects.policy!, catalogRevision: '1', catalog: objects.catalog!, proposal: null, stateRevision: auth ? null : '1', tokenState: objects.tokenState ?? null, keyEntryId: auth?.kind === 'header' ? auth.keyEntryId : null,
     stateKeyVersion: 1, stateKeyRotationRequired: false, lease: null });
   return { target: { vaultId: VAULT, entryId }, server: vault.servers.get(entryId)!, secret };
 }
@@ -134,6 +134,15 @@ describe('reconnecting', () => {
     await expect(reconnect(target)).resolves.toMatchObject({ phase: 'connected' });
     expect(provider.sent('/token')).toHaveLength(1);
     expect(server.stateRevision).toBe('2');
+  });
+
+  it('opens no sign-in from an answer that names another revision than the local copy', async () => {
+    const { target } = await stored();
+    vault.replayed.set(target.entryId, vault.detail(target.entryId));
+    vault.entries.get(target.entryId)!.revision = 2n;
+    await expect(reconnect(target)).resolves.toEqual({ phase: 'failed', error: 'failed' });
+    expect(provider.launched).toEqual([]);
+    expect(provider.requests).toEqual([]);
   });
 
   it('gives up the code when the server was edited while the window was open', async () => {
@@ -313,6 +322,37 @@ describe('upkeep after an unlock', () => {
     vault.before('POST', '/state-key-rotation', () => { server.policyRevision = '9'; return undefined; });
     await run();
     expect(server.stateKeyRotationRequired).toBe(true);
+  });
+
+  it('brings the local copy up to date before it signs anything', async () => {
+    const { target, server } = await connected({});
+    server.stateKeyRotationRequired = true;
+    vault.localRevisions.set(target.entryId, '0');
+    vault.data.refreshAfterWrite = async () => { vault.localRevisions.clear(); return []; };
+    await run();
+    expect(server.stateKeyRotationRequired).toBe(false);
+  });
+
+  it('rotates nothing from an answer that names an older server revision than the local copy', async () => {
+    const keyEntryId = await vault.addEntry(newKeySecret('Key', 'first-value'));
+    const { target, server } = await stored({ auth: { kind: 'header', headerName: 'X-Api-Key', prefix: '', keyEntryId } });
+    const grant = await vault.addGrant(target.entryId);
+    vault.replayed.set(target.entryId, vault.detail(target.entryId));
+    vault.entries.get(target.entryId)!.revision = 2n;
+    vault.entries.get(keyEntryId)!.revision = 2n;
+    server.stateKeyRotationRequired = true;
+    await run();
+    expect(vault.sent('POST', '/state-key-rotation')).toEqual([]);
+    expect(grant.package).toBeNull();
+  });
+
+  it('signs nothing unattended when the API and the local copy disagree about a revision', async () => {
+    const { target, server } = await connected({});
+    await vault.addGrant(target.entryId);
+    server.stateKeyRotationRequired = true;
+    vault.localRevisions.set(target.entryId, '2');
+    await run();
+    expect(vault.sent('POST', '/state-key-rotation')).toEqual([]);
   });
 
   it('does not rotate a token state that belongs to another sign-in', async () => {

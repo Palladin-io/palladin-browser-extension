@@ -51,7 +51,7 @@ const submissionActions = new SubmissionActions({
 });
 
 const mcpPlatform = browserMcpPlatform('Palladin');
-const mcpVaults = new McpVaults({ client: vaultClient, session, keyEpochFloor, writer: credentialWriter });
+const mcpVaults = new McpVaults({ client: vaultClient, session, keyEpochFloor, writer: credentialWriter, data: vaultData });
 const mcpAdd: McpAddFlow = new McpAddFlow({
   platform: mcpPlatform, vaults: mcpVaults, data: vaultData, run: work => workspaceService.run(work),
   saved: () => publishVaultChanged(), connect: (...args) => mcpConnections.connect(...args), randomUUID: () => crypto.randomUUID(),

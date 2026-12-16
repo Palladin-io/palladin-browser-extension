@@ -206,3 +206,45 @@ describe('an address with a query', () => {
     await expect(reply(edit(entryId, { revision: '3', header: { url: 'https://mcp.example.com/other?…', name: 'X-Api-Key', keyEntryId } }))).resolves.toMatchObject({ ok: false, code: 'invalid' });
   });
 });
+
+describe('an answer with another revision than the local copy', () => {
+  async function replayed() {
+    const entryId = await add('header');
+    const keyEntryId = await keyOf(entryId);
+    const old = vault.detail(entryId);
+    await vault.addGrant(entryId);
+    await send(edit(entryId, { header: { url: NEW_URL, name: 'Authorization', keyEntryId, confirmedHost: 'new.example.com' } }));
+    vault.replayed.set(entryId, old);
+    vault.requests.length = 0;
+    return { entryId, keyEntryId };
+  }
+
+  it('is refused before anything is sealed', async () => {
+    const { entryId } = await replayed();
+    await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false, code: 'conflict' });
+    expect(vault.sent('PUT', entryId)).toEqual([]);
+  });
+
+  it('is refused also when the local copy goes back', async () => {
+    const { entryId } = await replayed();
+    vault.localRevisions.set(entryId, '1');
+    await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false, code: 'conflict' });
+    expect(vault.sent('PUT', entryId)).toEqual([]);
+  });
+
+  it('is refused for the key as well', async () => {
+    const entryId = await add('header');
+    const keyEntryId = await keyOf(entryId);
+    await vault.addGrant(entryId);
+    vault.localRevisions.set(keyEntryId, '2');
+    await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false, code: 'conflict' });
+    expect(vault.sent('PUT', entryId)).toEqual([]);
+  });
+
+  it('brings a local copy that is behind up to date for an action of the member', async () => {
+    const entryId = await add('oauth');
+    vault.localRevisions.set(entryId, '0');
+    vault.data.refreshAfterWrite = async () => { vault.localRevisions.clear(); return []; };
+    await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: true });
+  });
+});

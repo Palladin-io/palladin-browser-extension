@@ -373,6 +373,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
           for (const item of page.items) {
             if (item.kind !== 'head' || item.state !== 'active') continue
             validateCompleteItem(item, page.active)
+            this.noteEntryRevision(vaultId, item.entryId, item.currentRevision)
             let index: Awaited<ReturnType<typeof openMemberIndex>>
             try {
               index = await openMemberIndex(item.entryKey, item.memberIndex, vaultKey, {
@@ -427,6 +428,27 @@ export class Protocol2VaultDataService implements VaultDataSource {
    * The only way to the content of an MCP server, which holds its keys. An unreadable server is an
    * error of that Entry alone: the Vault cache that the list and autofill use stays.
    */
+  private readonly revisionFloor = new Map<string, bigint>()
+
+  /** Entries never go back behind a revision this unlock session has read or written. */
+  noteEntryRevision(vaultId: string, entryId: string, revision: string): void {
+    const key = `${vaultId}:${entryId}`
+    if (BigInt(revision) > (this.revisionFloor.get(key) ?? 0n)) this.revisionFloor.set(key, BigInt(revision))
+  }
+
+  clearRevisionFloor(): void { this.revisionFloor.clear() }
+
+  /** The current revision in the verified local copy; null when the Entry is not active or that copy went back. */
+  async localEntryRevision(vaultId: string, entryId: string): Promise<string | null> {
+    const userId = await this.deps.session.getUserId()
+    if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
+    const persistent = await this.deps.cache.readActiveEntry(userId, vaultId, entryId, this.now())
+    const volatile = this.volatileDisabledVaults.get(vaultId)
+    const item = persistent?.item ?? (this.connected ? volatile?.items.get(entryId) : undefined)
+    if (item?.kind !== 'head' || item.state !== 'active') return null
+    return BigInt(item.currentRevision) >= (this.revisionFloor.get(`${vaultId}:${entryId}`) ?? 0n) ? item.currentRevision : null
+  }
+
   revealMcpServer(vaultId: string, entryId: string): Promise<{ organizationId: string; revision: string; secret: McpMemberSecret }> {
     return this.enqueueSync(() => this.revealEntryNow(vaultId, entryId, async (entryKey, memberSecret, vaultKey, expected) => {
       const secret = await openCurrentMemberSecret(entryKey, memberSecret, vaultKey, expected)

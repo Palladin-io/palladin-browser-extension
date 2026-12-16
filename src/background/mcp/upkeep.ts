@@ -52,6 +52,8 @@ export class McpUpkeep {
   async run(operation: WorkspaceOperation): Promise<void> {
     const { platform: { clock }, connections, random } = this.deps;
     await clock.sleep(random() * MAX_START_DELAY_MS, operation.signal);
+    // Work without a click signs only what the fresh local copy confirms.
+    await this.deps.data.refreshAfterWrite();
     const token = await this.deps.accessToken();
     if (!hasVaultManagePermission(token)) return;
     const mayRotate = hasGrantManagePermission(token);
@@ -92,11 +94,12 @@ export class McpUpkeep {
         await operation.request(`${path}/state-key-rotation`, 'POST', {
           update, newStateKeyVersion: after.stateKeyVersion, expectedPolicyRevision: sealed.policyRevision, policy, ...state,
         });
+        vault.noteSaved(current);
       } finally {
         before.release();
         after.release();
       }
-    });
+    }, { unattended: true });
     await data.refreshAfterWrite().catch(() => undefined);
     changed();
   }
@@ -116,7 +119,7 @@ export class McpUpkeep {
     const { vaults, platform, connections, changed } = this.deps;
     const path = mcpServerPath(target.vaultId, target.entryId);
     const material = await vaults.open(target.vaultId, operation, async vault =>
-      takeMcpServerMaterial((await vault.readServer(target.entryId)).secret, vault.scope(target.entryId)));
+      takeMcpServerMaterial((await vault.readServer(target.entryId)).secret, vault.scope(target.entryId)), { unattended: true });
     try {
       const { auth } = material;
       if (auth.kind !== 'oauth') return;

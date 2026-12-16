@@ -34,5 +34,6 @@ export async function updateMcpServer(vault: McpVault, operation: WorkspaceOpera
   };
   vault.assertCurrent();
   await operation.request(mcpServerPath(detail.vaultId, detail.id), 'PUT', body);
+  vault.noteSaved(current);
   return secret;
 }

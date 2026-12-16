@@ -10,7 +10,7 @@ import type { Protocol2VaultClient } from '../vault/protocol2/client';
 import type { EncryptedVaultSummary } from '../vault/protocol2/contracts';
 import type { Protocol2CredentialWriter } from '../vault/protocol2/credential-writer';
 import type { VaultKeyEpochFloor } from '../vault/protocol2/key-epoch-floor';
-import type { McpMemberSecret, Protocol2SessionAccessor } from '../vault/protocol2/service';
+import type { McpMemberSecret, Protocol2SessionAccessor, Protocol2VaultDataService } from '../vault/protocol2/service';
 import { openVaultDiscoveryKey, openVaultManifestSigningKey } from '../vault/protocol2/vault-keys';
 import { authenticated } from '../workspace/authenticated';
 import { mcpAuditToolRef, takeMcpServerMaterial, type McpCatalogChanges, type McpServerMaterial } from '../workspace/mcp-server';
@@ -41,13 +41,17 @@ export interface McpVaultDeps {
   session: Protocol2SessionAccessor;
   keyEpochFloor: VaultKeyEpochFloor;
   writer: Pick<Protocol2CredentialWriter, 'prepareEntryUpdate'>;
+  data: Pick<Protocol2VaultDataService, 'localEntryRevision' | 'noteEntryRevision' | 'refreshAfterWrite'>;
 }
 
 export class McpVaults {
   constructor(private readonly deps: McpVaultDeps) {}
 
-  /** Opens the Vault for one write and frees its keys afterwards. */
-  async open<T>(vaultId: string, operation: WorkspaceOperation, use: (vault: McpVault) => Promise<T>): Promise<T> {
+  /**
+   * Opens the Vault for one write and frees its keys afterwards. `unattended` work signs nothing that differs from
+   * the local copy; a member's action may first bring that copy up to date.
+   */
+  async open<T>(vaultId: string, operation: WorkspaceOperation, use: (vault: McpVault) => Promise<T>, { unattended = false } = {}): Promise<T> {
     const { session, client, keyEpochFloor } = this.deps;
     const memberKey = session.getMemberKey();
     const userId = await session.getUserId();
@@ -62,7 +66,7 @@ export class McpVaults {
       return await use(new McpVault(this.deps, vault, vaultKey, discoveryKey, operation, () => {
         operation.assertCurrent();
         keyEpochFloor.assertCurrent(userId, vault);
-      }));
+      }, unattended));
     } finally {
       discoveryKey?.free();
       vaultKey.free();
@@ -83,6 +87,7 @@ export class McpVault {
     private readonly discoveryKey: SecretKeyHandle,
     private readonly operation: WorkspaceOperation,
     readonly assertCurrent: () => void,
+    private readonly unattended: boolean,
   ) {}
 
   scope(entryId: string) { return { organizationId: this.vault.organizationId, vaultId: this.vault.id, entryId }; }
@@ -109,9 +114,25 @@ export class McpVault {
   private async read(entryId: string): Promise<{ detail: EntryDetail; secret: MemberSecret }> {
     const detail = await authenticated(this.deps.session, this.operation, token => this.deps.client.getEntry(token, this.vault.id, entryId, this.operation.signal));
     if (detail.vaultId !== this.vault.id || detail.id !== entryId || detail.organizationId !== this.vault.organizationId) throw new WorkspaceError('invalid');
+    await this.assertRevision(entryId, detail.currentRevision);
     const secret = await openCurrentMemberSecret(detail.entryKey, detail.memberSecret, this.vaultKey, { ...this.scope(entryId), revision: detail.currentRevision });
     return { detail, secret };
   }
+
+  /** The verified local copy says which revision is current, never the answer that brings it. */
+  private async assertRevision(entryId: string, claimed: string): Promise<void> {
+    const isCurrent = async () => {
+      const local = await this.deps.data.localEntryRevision(this.vault.id, entryId);
+      this.operation.assertCurrent();
+      return local === claimed;
+    };
+    if (await isCurrent()) return;
+    if (!this.unattended) await this.deps.data.refreshAfterWrite();
+    if (this.unattended || !await isCurrent()) throw new WorkspaceError('conflict');
+  }
+
+  /** The replaced revision must not come back. */
+  noteSaved({ detail }: McpEntry): void { this.deps.data.noteEntryRevision(this.vault.id, detail.id, next(detail.currentRevision)); }
 
   newEntryId(): Promise<string> {
     return authenticated(this.deps.session, this.operation, token => this.deps.client.issueEntryCreationChallenge(token, this.vault.id, this.operation.signal));

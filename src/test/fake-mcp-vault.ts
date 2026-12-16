@@ -61,7 +61,17 @@ export class FakeMcpVault {
     getMemberKey: () => this.unlocked as MemberKey | null, getUserId: async () => USER,
     getAccessToken: async () => this.unlocked ? permissionsToken(this.permissions) : null, refreshAccessToken: async () => null,
   };
+  /** A local copy that lags behind or runs ahead of the API, by Entry. */
+  readonly localRevisions = new Map<string, string>();
+  /** The API answers with this older detail of an Entry. */
+  readonly replayed = new Map<string, object>();
+  private readonly floor = new Map<string, bigint>();
   readonly data = {
+    localEntryRevision: async (_vaultId: string, entryId: string) => {
+      const local = this.localRevisions.get(entryId) ?? (this.entries.has(entryId) ? String(this.entries.get(entryId)!.revision) : null);
+      return local !== null && BigInt(local) >= (this.floor.get(entryId) ?? 0n) ? local : null;
+    },
+    noteEntryRevision: (_vaultId: string, entryId: string, revision: string) => { this.floor.set(entryId, BigInt(revision)); },
     sharedCopyVaults: async () => [{ id: VAULT, name: 'Work', isDefault: true }],
     refreshAfterWrite: async () => [],
     revealMcpServer: async (_vaultId: string, entryId: string) => ({ organizationId: ORG, revision: String(this.entries.get(entryId)!.revision), secret: await this.open(entryId) as McpMemberSecret }),
@@ -70,12 +80,12 @@ export class FakeMcpVault {
   constructor(actions: NonNullable<WorkspaceDependencies['actions']>) {
     const client = {
       getVault: async () => this.vaultRow, issueEntryCreationChallenge: async () => randomUUID(), getActiveGrants: async () => [],
-      getEntry: async (_token: string, _vaultId: string, entryId: string) => this.detail(entryId),
+      getEntry: async (_token: string, _vaultId: string, entryId: string) => this.replayed.get(entryId) ?? this.detail(entryId),
       resolveWebsiteIcon: async (_token: string, host: string) => this.icon(this.icons.get(host)),
       getCatalogIcon: async (_token: string, assetId: string) => this.icon(assetId),
     };
     const writer = new Protocol2CredentialWriter({ client, session: this.session, keyEpochFloor: new VaultKeyEpochFloor() } as never);
-    this.vaults = new McpVaults({ client: client as never, session: this.session, keyEpochFloor: new VaultKeyEpochFloor(), writer });
+    this.vaults = new McpVaults({ client: client as never, session: this.session, keyEpochFloor: new VaultKeyEpochFloor(), writer, data: this.data });
     this.service = new WorkspaceService({
       session: { getKeys: () => this.unlocked as never, getAccessToken: () => this.session.getAccessToken(), refreshAccessToken: async () => null },
       apiUrl: () => 'https://api.example.test', fetch: this.fetch, actions,
@@ -93,7 +103,7 @@ export class FakeMcpVault {
     return assetId ? { kind: 'publicAsset', assetId, revision: 1, url: `https://assets.example.test/${assetId}.png` } : null;
   }
 
-  private detail(entryId: string) {
+  detail(entryId: string) {
     const entry = this.entries.get(entryId);
     if (!entry) throw new Error('entry not found');
     const revision = String(entry.revision);
