@@ -58,6 +58,8 @@ import type {
 } from './contracts'
 import type { VaultKeyEpochFloor } from './key-epoch-floor'
 
+export type McpMemberSecret = Extract<currentVaultPlaintext.MemberSecretV1, { entryType: 'mcp' }>
+
 const CACHE_PAGE_SIZE = 200
 const MAXIMUM_CLOCK_ROLLBACK_MS = 5 * 60_000
 
@@ -421,7 +423,21 @@ export class Protocol2VaultDataService implements VaultDataSource {
     return this.enqueueSync(() => this.revealEntryNow(vaultId, entryId, openCurrentMemberSecret))
   }
 
-  private async revealEntryNow<T>(vaultId: string, entryId: string, open: (...args: Parameters<typeof openMemberSecret>) => Promise<T>): Promise<T> {
+  /**
+   * The only way to the content of an MCP server, which holds its keys. An unreadable server is an
+   * error of that Entry alone: the Vault cache that the list and autofill use stays.
+   */
+  revealMcpServer(vaultId: string, entryId: string): Promise<{ organizationId: string; secret: McpMemberSecret }> {
+    return this.enqueueSync(() => this.revealEntryNow(vaultId, entryId, async (entryKey, memberSecret, vaultKey, expected) => {
+      const secret = await openCurrentMemberSecret(entryKey, memberSecret, vaultKey, expected)
+      if (secret.entryType !== 'mcp') throw new Error('MemberSecret and MemberIndex disagree on the Entry type')
+      return { organizationId: expected.organizationId, secret }
+    }, true))
+  }
+
+  private async revealEntryNow<T>(
+    vaultId: string, entryId: string, open: (...args: Parameters<typeof openMemberSecret>) => Promise<T>, mcp = false,
+  ): Promise<T> {
     const memberKey = this.deps.session.getMemberKey()
     if (memberKey === null) throw new VaultDataError('locked', 'Session is locked')
     const userId = await this.deps.session.getUserId()
@@ -438,6 +454,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       throw new VaultDataError('decrypt-failed', 'Current entry is unavailable')
     }
     let vaultKey: SecretKeyHandle | null = null
+    let openingMcpContent = false
     try {
       this.validateActiveState(cached.active, userId, this.now())
       validateCompleteItem(cached.item, cached.active)
@@ -452,13 +469,14 @@ export class Protocol2VaultDataService implements VaultDataSource {
         revision: cached.item.currentRevision,
       }
       const index = await openMemberIndex(cached.item.entryKey, cached.item.memberIndex, vaultKey, expected)
-      if (index.entryType === 'unsupported' || index.entryType === 'mcp') {
+      if (index.entryType === 'unsupported' || (index.entryType === 'mcp') !== mcp) {
         throw new VaultDataError('unsupported-type', 'Entry type is not supported')
       }
+      openingMcpContent = mcp
       return await open(cached.item.entryKey, cached.item.memberSecret, vaultKey, expected)
     } catch (error) {
       if (error instanceof VaultDataError && error.code === 'unsupported-type') throw error
-      await this.purgeVault(userId, vaultId)
+      if (!openingMcpContent) await this.purgeVault(userId, vaultId)
       if (error instanceof VaultDataError) throw error
       throw new VaultDataError('decrypt-failed', 'Failed to decrypt entry')
     } finally {

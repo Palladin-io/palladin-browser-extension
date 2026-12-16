@@ -272,6 +272,21 @@ describe('an MCP server', () => {
     ])
   })
 
+  it('opens only through its own path, in the organization of the authenticated Vault', async () => {
+    const { data, cache } = setup([mcpHead(), loginHead()])
+    await expect(data.revealMcpServer(VAULT, FUTURE)).resolves.toMatchObject({ organizationId: USER, secret: { entryType: 'mcp', content: mcpSecret.content } })
+    await expect(data.revealMcpServer(VAULT, LOGIN)).rejects.toMatchObject({ code: 'unsupported-type' })
+    expect(cache.removeVault).not.toHaveBeenCalled()
+  })
+
+  it('keeps the Vault readable when its own content is damaged', async () => {
+    const { data, cache } = setup([mcpHead({ ...mcpSecret, content: { server: null } }), loginHead()])
+    await expect(data.revealMcpServer(VAULT, FUTURE)).rejects.toMatchObject({ code: 'decrypt-failed' })
+    expect(cache.removeVault).not.toHaveBeenCalled()
+    await expect(data.getMetadata()).resolves.toHaveLength(2)
+    await expect(data.revealEntry(VAULT, LOGIN)).resolves.toMatchObject({ content: { password: PASSWORD } })
+  })
+
   it('moves to Recently Deleted with the keys that open its tools and sign-in', async () => {
     projection.discoveryKey.mockReturnValue(discoveryKey)
     const { data, client } = setup([mcpHead(), loginHead()])

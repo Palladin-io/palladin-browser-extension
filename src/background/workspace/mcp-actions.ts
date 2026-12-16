@@ -1,0 +1,180 @@
+import { mcpToolAccess, type McpCatalogTool, type McpCatalogV1, type McpToolPolicyV1 } from '@palladin/crypto';
+import type { WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
+import type { McpServerView, McpToolView } from '../../shared/workspace/mcp';
+import { hasGrantManagePermission } from '../capture/permissions';
+import type { Protocol2SessionAccessor, Protocol2VaultDataService } from '../vault/protocol2/service';
+import {
+  mcpRefreshesItself, openCurrentMcpCatalog, openMcpPolicy, sealMcpProposalAsCatalog, sealNextMcpPolicy,
+  takeMcpServerMaterial, withAutoApproveToolChanges,
+  type McpProposalResponse, type McpServerMaterial, type McpServerResponse,
+} from './mcp-server';
+import { WorkspaceError, type WorkspaceOperation } from './service';
+
+type McpCommand = Extract<WorkspaceCommand, { type: 'workspace/mcp-server' | 'workspace/mcp-setting' }>;
+interface McpScope { vaultId: string; entryId: string }
+
+/** The exact state on a member's screen, which the next policy write replaces. It holds no key or token. */
+interface ShownServer extends McpScope {
+  policyRevision: string;
+  policy: McpToolPolicyV1;
+  catalogRevision: string;
+  catalog: McpCatalogV1 | null;
+  proposal: McpProposalResponse | null;
+}
+
+const MAX_SHOWN_SERVERS = 10;
+const RECENT_CHANGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export class McpActions {
+  private readonly shown = new Map<string, ShownServer>();
+  /** Highest token state revision seen per server in this unlock session; an older answer is a replay. */
+  private readonly seenStateRevisions = new Map<string, bigint>();
+
+  constructor(private readonly deps: {
+    data: Pick<Protocol2VaultDataService, 'revealMcpServer' | 'refreshAfterWrite'>;
+    session: Pick<Protocol2SessionAccessor, 'getAccessToken'>;
+    randomUUID(): string;
+  }) {}
+
+  clear(): void {
+    this.shown.clear();
+    this.seenStateRevisions.clear();
+  }
+
+  async handle(command: WorkspaceCommand, operation: WorkspaceOperation): Promise<WorkspaceReply | null> {
+    switch (command.type) {
+      case 'workspace/mcp-server':
+        return { ok: true, data: await this.load(command, operation) };
+      case 'workspace/mcp-setting':
+        await this.changeSetting(command, operation);
+        return { ok: true, data: null };
+      default:
+        return null;
+    }
+  }
+
+  private async load(scope: McpScope, operation: WorkspaceOperation): Promise<McpServerView> {
+    try {
+      return await this.open(scope, operation);
+    } catch (error) {
+      if (error instanceof WorkspaceError) throw error;
+      // The local ciphertext can be behind the server, for example after another client rotated the keys.
+      await this.deps.data.refreshAfterWrite();
+      operation.assertCurrent();
+      return this.open(scope, operation);
+    }
+  }
+
+  private async open(scope: McpScope, operation: WorkspaceOperation): Promise<McpServerView> {
+    const response = await operation.request(serverPath(scope), 'GET') as McpServerResponse;
+    this.assertNotReplayed(scope, response.stateRevision);
+    const canChangePolicy = hasGrantManagePermission(await this.deps.session.getAccessToken());
+    return this.withMaterial(scope, operation, (material, { description, signInEntryId }) => {
+      const policy = openMcpPolicy(material, response);
+      const catalog = openCurrentMcpCatalog(material, response, policy);
+      const { policyRevision, catalogRevision, proposal, connectionState, lastRefreshedAt } = response;
+      return {
+        viewId: this.remember({ vaultId: scope.vaultId, entryId: scope.entryId, policyRevision, policy, catalogRevision, catalog, proposal }),
+        description, signInEntryId, connectionState, lastRefreshedAt, canChangePolicy,
+        authKind: material.auth.kind,
+        apiKeyEntryId: material.auth.kind === 'header' ? material.auth.keyEntryId : null,
+        autoRefresh: mcpRefreshesItself(material, response),
+        // The stricter of the two values applies, as in the Agent runtime.
+        agentsCanReconnect: response.agentsCanReconnect && policy.agentsCanReconnect,
+        autoApproveToolChanges: response.autoApproveToolChanges && policy.autoApproveToolChanges,
+        tools: catalog && toolViews(catalog, policy),
+        skippedToolCount: catalog?.skippedToolCount ?? 0,
+      };
+    });
+  }
+
+  private async changeSetting(command: Extract<McpCommand, { type: 'workspace/mcp-setting' }>, operation: WorkspaceOperation): Promise<void> {
+    const { setting, enabled } = command;
+    const shown = this.shownTo(command);
+    await this.withMaterial(command, operation, async material => {
+      if (setting === 'agentsCanReconnect') {
+        await this.savePolicy(command, material, { ...shown.policy, agentsCanReconnect: enabled }, operation);
+        return;
+      }
+      const policy = withAutoApproveToolChanges(shown.policy, enabled, shown.catalog);
+      // Sealed first, because saving the policy deletes the proposal. One made for an older catalog is left to the Agent runtime.
+      const publication = enabled && shown.catalog && shown.proposal?.baseCatalogRevision === shown.catalogRevision
+        ? sealMcpProposalAsCatalog(material, shown.catalog, shown.proposal) : null;
+      await this.savePolicy(command, material, policy, operation, enabled ? {} : { expectedCatalogRevision: shown.catalogRevision });
+      // The setting is already saved. When this fails, for example because an Agent was faster, the Agent runtime publishes the same tools.
+      if (publication) await operation.request(`${serverPath(command)}/catalog`, 'PUT', { expectedCatalogRevision: shown.catalogRevision, ...publication })
+        .catch(() => undefined);
+    });
+  }
+
+  private async savePolicy(
+    view: McpScope & { viewId: string }, material: McpServerMaterial, policy: McpToolPolicyV1, operation: WorkspaceOperation,
+    extra: { expectedCatalogRevision?: string } = {},
+  ): Promise<void> {
+    const { policyRevision } = this.shownTo(view);
+    await operation.request(`${serverPath(view)}/policy`, 'PUT', {
+      expectedPolicyRevision: policyRevision,
+      policy: sealNextMcpPolicy(material, policyRevision, policy),
+      autoApproveToolChanges: policy.autoApproveToolChanges,
+      agentsCanReconnect: policy.agentsCanReconnect,
+      ...extra,
+    });
+    this.shown.delete(view.viewId);
+  }
+
+  /** Opens the keys for one operation and always frees them. */
+  private async withMaterial<T>(
+    scope: McpScope, operation: WorkspaceOperation,
+    use: (material: McpServerMaterial, entry: { description: string | null; signInEntryId: string | null }) => T | Promise<T>,
+  ): Promise<T> {
+    const { organizationId, secret } = await this.deps.data.revealMcpServer(scope.vaultId, scope.entryId);
+    operation.assertCurrent();
+    const material = takeMcpServerMaterial(secret, { organizationId, vaultId: scope.vaultId, entryId: scope.entryId });
+    try {
+      return await use(material, { description: secret.description, signInEntryId: secret.content.signInEntryId });
+    } finally {
+      material.release();
+    }
+  }
+
+  private remember(server: ShownServer): string {
+    while (this.shown.size >= MAX_SHOWN_SERVERS) this.shown.delete(this.shown.keys().next().value!);
+    const viewId = this.deps.randomUUID();
+    this.shown.set(viewId, server);
+    return viewId;
+  }
+
+  private shownTo({ viewId, vaultId, entryId }: McpScope & { viewId: string }): ShownServer {
+    const shown = this.shown.get(viewId);
+    if (!shown || shown.vaultId !== vaultId || shown.entryId !== entryId) throw new WorkspaceError('conflict');
+    return shown;
+  }
+
+  private assertNotReplayed({ vaultId, entryId }: McpScope, stateRevision: string | null): void {
+    if (stateRevision === null) return;
+    const key = `${vaultId}:${entryId}`;
+    const revision = BigInt(stateRevision);
+    const seen = this.seenStateRevisions.get(key);
+    if (seen !== undefined && revision < seen) throw new WorkspaceError('response');
+    this.seenStateRevisions.set(key, revision);
+  }
+}
+
+const serverPath = ({ vaultId, entryId }: McpScope): string => `/api/vaults/${vaultId}/mcp-servers/${entryId}`;
+
+function toolViews(catalog: McpCatalogV1, policy: McpToolPolicyV1): McpToolView[] {
+  const classifications = new Map(policy.classifications.map(({ tool, access }) => [tool, access]));
+  const recentSince = Date.now() - RECENT_CHANGE_MS;
+  return catalog.tools.map((tool: McpCatalogTool) => {
+    const classification = classifications.get(tool.name) ?? null;
+    return {
+      name: tool.name,
+      description: tool.description,
+      access: mcpToolAccess(tool.annotations, classification),
+      serverAccess: mcpToolAccess(tool.annotations),
+      classifiedByMember: classification !== null,
+      recentChange: tool.change && Date.parse(tool.change.at) >= recentSince ? tool.change.kind : null,
+      descriptionShortened: tool.reduced?.description !== undefined,
+    };
+  });
+}

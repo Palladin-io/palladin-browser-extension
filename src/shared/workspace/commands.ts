@@ -9,6 +9,7 @@ import type {
   OrgGrant,
   Page,
 } from './contracts';
+import { MCP_SETTINGS, type McpServerView } from './mcp';
 
 const id = z.string().uuid();
 const cursor = z.string().max(4096).optional();
@@ -165,6 +166,8 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('workspace/shares'), ...scope, cursor }).strict(),
+  z.object({ type: z.literal('workspace/mcp-server'), ...scope }).strict(),
+  z.object({ type: z.literal('workspace/mcp-setting'), ...scope, viewId: id, setting: z.enum(MCP_SETTINGS), enabled: z.boolean() }).strict(),
   z
     .object({
       type: z.literal('workspace/revoke-share'),
@@ -272,6 +275,8 @@ export interface WorkspaceResults {
   'workspace/shares': EntrySharesPage;
   'workspace/revoke-share': null;
   'workspace/protect-share': null;
+  'workspace/mcp-server': McpServerView;
+  'workspace/mcp-setting': null;
 }
 export type WorkspaceErrorCode =
   'reason-contract' | 'reason-key' | 'reason-proof'

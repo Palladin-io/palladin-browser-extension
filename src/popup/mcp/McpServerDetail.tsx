@@ -1,0 +1,135 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { configuredPanelUrl } from '@shared/config/web-app';
+import type { EntryMetadata } from '../../background/vault/entry-metadata';
+import type { McpServerView, McpSetting } from '../../shared/workspace/mcp';
+import { DeleteEntryAction } from '../components/DeleteEntryAction';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { PopupIcon } from '../components/PopupIcon';
+import { RelativeTime } from '../components/RelativeTime';
+import { useI18n, type TranslationKey } from '../i18n';
+import type { VaultClient } from '../vault/client';
+import type { WorkspaceClient } from '../workspace/client';
+import { WorkspaceError } from '../workspace/WorkspaceError';
+import { McpServerIcon } from './McpServerRow';
+
+export function McpServerDetail({ entry, entries, client, vaultClient, onBack, onGrants, onLogs, onOpenEntry }: {
+  entry: EntryMetadata;
+  /** Names the linked API key and sign-in Entries. */
+  entries: readonly EntryMetadata[];
+  client: WorkspaceClient;
+  vaultClient: VaultClient;
+  onBack(): void;
+  onGrants(): void;
+  onLogs(): void;
+  onOpenEntry(entry: EntryMetadata): void;
+}): React.JSX.Element {
+  const { t } = useI18n();
+  const [server, setServer] = useState<McpServerView | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState<'mcp.settingFailed' | null>(null);
+  const [deleted, setDeleted] = useState(false);
+  const loadRun = useRef(0);
+  const { vaultId, id: entryId, updatedAt } = entry;
+
+  const load = useCallback(async () => {
+    const run = ++loadRun.current;
+    try {
+      const view = await client.send({ type: 'workspace/mcp-server', vaultId, entryId });
+      if (run === loadRun.current) { setServer(view); setError(null); }
+    } catch (cause) {
+      if (run === loadRun.current) setError(cause);
+    }
+  }, [client, vaultId, entryId]);
+  useEffect(() => { void load(); return () => { loadRun.current += 1; }; }, [load, updatedAt]);
+
+  async function setSetting(viewId: string, setting: McpSetting, enabled: boolean) {
+    setActionError(null); setSaving(true);
+    try { await client.send({ type: 'workspace/mcp-setting', vaultId, entryId, viewId, setting, enabled }); }
+    catch { setActionError('mcp.settingFailed'); }
+    // Also after a failure: another member may have changed the server, and the next write needs the current revision.
+    await load();
+    setSaving(false);
+  }
+  if (deleted) return <p className="entry-status" role="status">{t('vault.deleted')}</p>;
+
+  const linked = (label: TranslationKey, linkedId: string | null) => linkedId
+    ? <LinkedEntryField label={t(label)} entryId={linkedId} entry={entries.find(item => item.id === linkedId && item.vaultId === vaultId)} onOpen={onOpenEntry} /> : null;
+  return (
+    <section className="entry-detail" aria-label={t('detail.title')}>
+      <button className="link-btn detail-back" onClick={onBack}><PopupIcon name="back" />{t('common.back')}</button>
+      <div className="detail-heading entry-identity-card">
+        <McpServerIcon entry={entry} />
+        <div className="detail-identity">
+          <h2 title={entry.name}>{entry.name}</h2>
+          <p>{entry.vaultName}</p>
+        </div>
+      </div>
+      {error ? <WorkspaceError error={error} /> : null}
+      {actionError ? <ActionError>{t(actionError)}</ActionError> : null}
+      <div className="detail-fields">
+        {server?.description ? <Field label={t('field.description')}>{server.description}</Field> : null}
+        {entry.host ? <Field label={t('mcp.host')}>{entry.host}</Field> : null}
+        {server ? <>
+          <Field label={t('mcp.authentication')}>{t(`mcp.auth.${server.authKind}`)}</Field>
+          {linked('mcp.apiKey', server.apiKeyEntryId)}
+          <div className="detail-field"><span><small>{t('mcp.status')}</small>
+            <span className="detail-field-value" data-attention={server.connectionState === 'reconnectRequired' || undefined}>{t(`mcp.status.${server.connectionState}`)}</span></span></div>
+          <Field label={t('mcp.lastRefresh')}>{server.lastRefreshedAt ? <RelativeTime value={server.lastRefreshedAt} /> : t('mcp.never')}</Field>
+          {server.autoRefresh === false ? <Field label={t('mcp.refresh')}>{t('mcp.noAutoRefresh')}</Field> : null}
+          {linked('mcp.signInCredential', server.signInEntryId)}
+          {(['agentsCanReconnect', 'autoApproveToolChanges'] as const).map(setting => (
+            <SettingToggle key={setting} label={t(`mcp.${setting}`)} checked={server[setting]} disabled={saving || !server.canChangePolicy}
+              onChange={enabled => void setSetting(server.viewId, setting, enabled)} />
+          ))}
+        </> : null}
+      </div>
+      {!server && !error ? <LoadingSkeleton /> : null}
+      <div className="detail-navigation">
+        <button className="detail-link" onClick={onGrants}><PopupIcon name="agent" />{t('workspace.grants')}<PopupIcon name="chevron" /></button>
+        <button className="detail-link" onClick={onLogs}><PopupIcon name="logs" />{t('workspace.logs')}<PopupIcon name="chevron" /></button>
+        <button className="detail-link" onClick={() => void configuredPanelUrl(`/vaults/${encodeURIComponent(vaultId)}/entries/${encodeURIComponent(entryId)}`)
+          .then(url => chrome.tabs.create({ url })).catch(() => {})}>
+          <PopupIcon name="external" />{t('vault.openWebPanel')}<PopupIcon name="chevron" />
+        </button>
+        <DeleteEntryAction entry={entry} client={vaultClient} onDeleted={() => setDeleted(true)} />
+      </div>
+    </section>
+  );
+}
+
+/** Above the fields, so it comes into view when the member acted further down. */
+function ActionError({ children }: { children: string }): React.JSX.Element {
+  return <p ref={revealAlert} className="entry-status vault-error" role="alert">{children}</p>;
+}
+const revealAlert = (node: HTMLElement | null): void => node?.scrollIntoView?.({ block: 'nearest' });
+
+function Field({ label, children }: { label: string; children: React.ReactNode }): React.JSX.Element {
+  return <div className="detail-field"><span><small>{label}</small><span className="detail-field-value">{children}</span></span></div>;
+}
+
+function LinkedEntryField({ label, entryId, entry, onOpen }: {
+  label: string; entryId: string; entry: EntryMetadata | undefined; onOpen(entry: EntryMetadata): void;
+}): React.JSX.Element {
+  if (!entry) return <Field label={label}>{`${entryId.slice(0, 8)}…${entryId.slice(-6)}`}</Field>;
+  return (
+    <div className="detail-field"><span><small>{label}</small>
+      <button type="button" className="link-btn detail-field-value" onClick={() => onOpen(entry)}>{entry.name}</button></span></div>
+  );
+}
+
+function SettingToggle({ label, checked, disabled, onChange }: {
+  label: string; checked: boolean; disabled: boolean; onChange(enabled: boolean): void;
+}): React.JSX.Element {
+  const { t } = useI18n();
+  return (
+    <div className="detail-field"><span><small>{label}</small>
+      <span className="detail-field-value">{t(checked ? 'mcp.on' : 'mcp.off')}</span></span>
+      <span className="field-actions">
+        <button type="button" className="shared-unlock-toggle" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}>
+          <span aria-hidden="true" />
+        </button>
+      </span>
+    </div>
+  );
+}

@@ -27,7 +27,8 @@ The root `design/workbench/COMPONENTS.md` routes the offline mockup workflow.
 | TOTP badge | `components/TotpBadge.tsx` | Existing TOTP affordance; keep secret handling in its owner. |
 | UI glyph | `components/PopupIcon.tsx` | Central glyph map; no remote icon fonts. |
 | Entry list and row | `components/EntryList.tsx`, `components/EntryRow.tsx` | Existing selection, truncation and icon geometry. |
-| MCP server | `mcp/McpServerRow.tsx` | List row: host as subtitle, `dns` glyph without a service icon. Never pass an MCP server to the generic fields, sharing or per-field grant components. |
+| Delete Entry | `components/DeleteEntryAction.tsx` | Last `detail-navigation` row with its inline confirmation; shared by every Entry detail. |
+| MCP server | `mcp/McpServerRow.tsx`, `mcp/McpServerDetail.tsx` | List row (host as subtitle, `dns` glyph without a service icon) and details with the two settings. Never pass an MCP server to the generic fields, sharing or per-field grant components. |
 | Entry detail / fields | `components/EntryDetail.tsx`, `workspace/EntryFields.tsx`, `workspace/EntryTotpField.tsx` | Original identity/data/navigation cards; do not fork a read-only form. |
 | Scoped navigation | `components/EntryScopeHeader.tsx` | `ScopeHeader` (icon, name, Back) and its Entry form `EntryScopeHeader`; Inbox narrowed to one Agent from Logs uses `ScopeHeader` with the Agent icon. |
 | Relative dates | `components/RelativeTime.tsx` | Localized relative value and exact timestamp title. |

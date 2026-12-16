@@ -1,5 +1,11 @@
-// Presentation filter only: the backend authorizes VaultManage and membership on every write.
-export function hasVaultManagePermission(accessToken: string | null): boolean {
+const VAULT_MANAGE = 8n;
+const GRANT_MANAGE = 32n;
+
+export const hasVaultManagePermission = (accessToken: string | null): boolean => hasPermission(accessToken, VAULT_MANAGE);
+export const hasGrantManagePermission = (accessToken: string | null): boolean => hasPermission(accessToken, GRANT_MANAGE);
+
+// Presentation filter only: the backend authorizes permissions and membership on every write.
+function hasPermission(accessToken: string | null, permission: bigint): boolean {
   if (!accessToken) return false;
   try {
     const payload = accessToken.split('.')[1];
@@ -8,9 +14,9 @@ export function hasVaultManagePermission(accessToken: string | null): boolean {
     if (decoded === null || typeof decoded !== 'object') return false;
     const permissions = (decoded as Record<string, unknown>).permissions;
     if (typeof permissions === 'number' && Number.isSafeInteger(permissions) && permissions >= 0) {
-      return (BigInt(permissions) & 8n) !== 0n;
+      return (BigInt(permissions) & permission) !== 0n;
     }
     return typeof permissions === 'string' && /^[0-9]{1,20}$/.test(permissions)
-      && (BigInt(permissions) & 8n) !== 0n;
+      && (BigInt(permissions) & permission) !== 0n;
   } catch { return false; }
 }

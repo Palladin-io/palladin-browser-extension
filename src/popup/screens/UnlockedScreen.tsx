@@ -17,6 +17,8 @@ import type { AgentIdentity } from '../../shared/workspace/contracts';
 import { Header } from '../components/Header';
 import { PopupIcon } from '../components/PopupIcon';
 import { EntryDetail } from '../components/EntryDetail';
+import { McpServerDetail } from '../mcp/McpServerDetail';
+import { ENTRY_MCP } from '../vault/entry-type';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { AddEntryForm } from '../entries/AddEntryForm';
@@ -309,7 +311,19 @@ function UnlockedContent({
                     )}
                   </ListSection>
                 </div>
-                {current ? (
+                {current?.type === ENTRY_MCP ? (
+                  <McpServerDetail
+                    key={`${current.vaultId}:${current.id}`}
+                    entry={current}
+                    entries={list.all}
+                    client={workspaceClient}
+                    vaultClient={client}
+                    onGrants={() => { setScope(current); setView('grants'); }}
+                    onLogs={() => { setScope(current); setView('logs'); }}
+                    onOpenEntry={setSelected}
+                    onBack={() => setSelected(null)}
+                  />
+                ) : current ? (
                   <EntryDetail
                     key={`${current.vaultId}:${current.id}:${current.updatedAt}`}
                     entry={current}

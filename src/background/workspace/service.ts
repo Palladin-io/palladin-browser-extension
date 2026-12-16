@@ -155,6 +155,8 @@ export class WorkspaceService {
       case 'workspace/field':
       case 'workspace/create-share':
       case 'workspace/discard-share':
+      case 'workspace/mcp-server':
+      case 'workspace/mcp-setting':
         throw new WorkspaceError('invalid');
       case 'workspace/grants':
         return {

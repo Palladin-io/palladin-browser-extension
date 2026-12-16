@@ -69,6 +69,7 @@ export function createWorkspaceClient(
           invalidate(['workspace/grants', 'workspace/audit']);
         if (['workspace/create-share', 'workspace/revoke-share', 'workspace/protect-share'].includes(command.type))
           invalidate(['workspace/shares', 'workspace/my-shares', 'workspace/audit']);
+        if (command.type === 'workspace/mcp-setting') invalidate(['workspace/audit']);
         return response.data as WorkspaceResults[C['type']];
       };
       if (!cacheable) return request();
