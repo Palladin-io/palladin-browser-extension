@@ -11,7 +11,7 @@ import { configuredPanelUrl } from '@shared/config/web-app';
 import { fillMessage } from '../vault/messages';
 import { EntryIcon } from './EntryIcon';
 import { Button } from './Button';
-import { ENTRY_UNSUPPORTED } from '../vault/entry-type';
+import { isGenericEntryType } from '../vault/entry-type';
 import { PopupIcon } from './PopupIcon';
 
 export function EntryDetail({
@@ -75,7 +75,7 @@ export function EntryDetail({
     }
   }
   if (deleted) return <p className="entry-status" role="status">{t('vault.deleted')}</p>;
-  const supported = entry.type !== ENTRY_UNSUPPORTED;
+  const supported = isGenericEntryType(entry.type);
   const identity = <>
         {sharing ? <button className="toolbar-icon" aria-label={t('common.back')} title={t('common.back')} onClick={() => setSharing(false)}><PopupIcon name="back" /></button> : null}
         <EntryIcon

@@ -26,6 +26,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_MCP,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   type EntryMetadata,
@@ -382,9 +383,9 @@ export class Protocol2VaultDataService implements VaultDataSource {
               throw new VaultDataError('decrypt-failed', 'member-index')
             }
             const icon = index.icon ? presentationIconReference(index.icon) : undefined
-            const type = entryTypeCode(index.entryType)
-            // Without a site or account an unsupported Entry cannot match any autofill or capture rule.
-            const supported = type !== ENTRY_TYPE_UNSUPPORTED
+            const type = ENTRY_TYPE_CODES[index.entryType]
+            // Without a site or account an MCP server or unsupported Entry cannot match any autofill or capture rule.
+            const generic = type !== ENTRY_TYPE_MCP && type !== ENTRY_TYPE_UNSUPPORTED
             metadata.push({
               id: item.entryId,
               vaultId,
@@ -392,8 +393,9 @@ export class Protocol2VaultDataService implements VaultDataSource {
               name: index.memberLabel,
               type,
               updatedAt: item.updatedAt,
-              ...(supported && index.username !== null ? { username: index.username } : {}),
-              ...(supported && index.urlDomain ? { urlDomain: index.urlDomain } : {}),
+              ...(generic && index.username !== null ? { username: index.username } : {}),
+              ...(generic && index.urlDomain ? { urlDomain: index.urlDomain } : {}),
+              ...(type === ENTRY_TYPE_MCP && index.urlDomain ? { host: index.urlDomain } : {}),
               ...(icon ? { icon } : {}),
               ...(index.color ? { color: index.color } : {}),
             })
@@ -450,7 +452,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
         revision: cached.item.currentRevision,
       }
       const index = await openMemberIndex(cached.item.entryKey, cached.item.memberIndex, vaultKey, expected)
-      if (index.entryType === 'unsupported') {
+      if (index.entryType === 'unsupported' || index.entryType === 'mcp') {
         throw new VaultDataError('unsupported-type', 'Entry type is not supported')
       }
       return await open(cached.item.entryKey, cached.item.memberSecret, vaultKey, expected)
@@ -1698,12 +1700,14 @@ function customFieldAccess(
   return access
 }
 
-function entryTypeCode(entryType: ReadVaultEntryTypeName): EntryTypeCode {
-  if (entryType === 'unsupported') return ENTRY_TYPE_UNSUPPORTED
-  if (entryType === 'key') return ENTRY_TYPE_KEY
-  if (entryType === 'script') return ENTRY_TYPE_SCRIPT
-  if (entryType === 'creditCard') return ENTRY_TYPE_CREDIT_CARD
-  return ENTRY_TYPE_CREDENTIAL
+// Exhaustive, so a type added to the crypto package cannot pass for a Credential with a site.
+const ENTRY_TYPE_CODES: Record<ReadVaultEntryTypeName, EntryTypeCode> = {
+  credential: ENTRY_TYPE_CREDENTIAL,
+  key: ENTRY_TYPE_KEY,
+  script: ENTRY_TYPE_SCRIPT,
+  creditCard: ENTRY_TYPE_CREDIT_CARD,
+  mcp: ENTRY_TYPE_MCP,
+  unsupported: ENTRY_TYPE_UNSUPPORTED,
 }
 
 function parseSecureSite(url: string): { origin: string; site: string; host: string } | null {

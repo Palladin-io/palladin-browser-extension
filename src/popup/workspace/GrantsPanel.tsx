@@ -18,7 +18,7 @@ import type {
 } from '../../shared/workspace/commands';
 import { WorkspaceClientError, type WorkspaceClient } from './client';
 import { Button } from '../components/Button';
-import { ENTRY_UNSUPPORTED } from '../vault/entry-type';
+import { isGenericEntryType } from '../vault/entry-type';
 import { useI18n, type TranslationKey } from '../i18n';
 import { AgentIcon } from '../components/AgentIcon';
 import { SubmissionDetail } from './SubmissionDetail';
@@ -173,7 +173,8 @@ export function GrantsPanel({
       .then(data => { if (mounted.current && run === reasonRun.current) setAccessReason(data.reason); })
       .catch(error => { if (mounted.current && run === reasonRun.current) setReasonFailure(error instanceof WorkspaceClientError ? error.code : 'worker'); })
       .finally(() => { if (mounted.current && run === reasonRun.current) setReasonLoading(false); });
-    if (grant.status !== 'pending' || requestedEntry(grant)?.type === ENTRY_UNSUPPORTED) return;
+    const requested = requestedEntry(grant);
+    if (grant.status !== 'pending' || (requested && !isGenericEntryType(requested.type))) return;
     setBusy(true);
     try {
       const data = await client.send({
@@ -512,7 +513,7 @@ export function GrantsPanel({
                       ) : null}
                     </fieldset>
                   </>
-                ) : entry?.type === ENTRY_UNSUPPORTED ? (
+                ) : entry && !isGenericEntryType(entry.type) ? (
                   <p className="grant-reason">{t('entry.unsupportedUpdate')}</p>
                 ) : (
                   <Button

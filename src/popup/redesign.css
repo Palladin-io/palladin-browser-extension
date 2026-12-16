@@ -1301,7 +1301,7 @@ html[data-extension-surface='side-panel'] .popup-header {
 }
 .entry-head > .entry-icon svg, .grant-row > .grant-avatar svg, .sharing-overview .grant-row > .entry-icon svg { width: 22px; height: 22px; }
 .entry-name, .grant-row strong { font-size: 13px; font-weight: 600; line-height: 18px; }
-.entry-sub, .grant-row small { font-size: 11px; line-height: 16px; }
+.entry-sub, .entry-sub small, .grant-row small { font-size: 11px; line-height: 16px; }
 .entry-head[aria-pressed='true'], .grant-row[aria-pressed='true'], .sharing-overview .shared-entry-row[aria-pressed='true'] { border-color: var(--cv-t1); background: var(--cv-selection); }
 .vault-filter { border: 0; padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--cv-border); }
 .vault-filter summary { box-sizing: border-box; height: 36px; min-height: 36px; border-radius: 6px; padding: 0 12px; font-size: 12px; color: var(--cv-t2); background: var(--cv-input-bg); }

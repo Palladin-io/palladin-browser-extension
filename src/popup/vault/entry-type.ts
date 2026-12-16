@@ -9,4 +9,10 @@ export const ENTRY_KEY = 0;
 export const ENTRY_CREDENTIAL = 1;
 export const ENTRY_SCRIPT = 2;
 export const ENTRY_CREDIT_CARD = 3;
+export const ENTRY_MCP = 5;
 export const ENTRY_UNSUPPORTED = -1;
+
+/** Whether the generic Entry flows apply: field view, reveal, copy, share and per-field grant. */
+export function isGenericEntryType(type: number): boolean {
+  return type !== ENTRY_MCP && type !== ENTRY_UNSUPPORTED;
+}

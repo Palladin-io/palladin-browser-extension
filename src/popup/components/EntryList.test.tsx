@@ -19,3 +19,16 @@ it('shows accounts on the same host as separate selectable rows, with current-si
   fireEvent.click(screen.getByRole('button', { name: /Alpha/ }));
   expect(onSelect).toHaveBeenCalledWith(entries[0]);
 });
+
+it('shows an MCP server by its host, without a state chip or a secret action', () => {
+  const server: EntryMetadata = { id: 'mcp', vaultId: 'vault', vaultName: 'Team', name: 'Analytics', type: 5, host: 'mcp.example.com', updatedAt: '' };
+  const onSelect = vi.fn();
+  render(<EntryList client={{} as VaultClient} entries={[server]} selectedId="vault:mcp" onSelect={onSelect} />);
+  const row = screen.getByRole('button');
+  expect(row).toHaveTextContent('Analyticsmcp.example.com');
+  expect(row).toHaveAttribute('aria-pressed', 'true');
+  expect(row.querySelector('.lucide-server')).not.toBeNull();
+  expect(row.querySelector('.grant-status')).toBeNull();
+  fireEvent.click(row);
+  expect(onSelect).toHaveBeenCalledWith(server);
+});

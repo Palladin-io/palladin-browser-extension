@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clipboardCopyAvailable } from '@shared/config/build-target';
 import type { EntryMetadata } from '../../background/vault/entry-metadata';
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY, ENTRY_TYPE_UNSUPPORTED } from '../../background/vault/entry-metadata';
+import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_KEY } from '../../background/vault/entry-metadata';
+import { isGenericEntryType } from '../vault/entry-type';
 import type { AgentIdentity } from '../../shared/workspace/contracts';
 import type { SubmissionListItem, SubmissionReview } from '../../shared/workspace/commands';
 import { AgentIcon } from '../components/AgentIcon';
@@ -88,7 +89,7 @@ export function SubmissionDetail({ client, vaultClient, item, agent, entries, on
   const duplicate = isNew && review?.entryType === 'credential' && content?.urlDomain && content.username
     ? entries.find(entry => entry.type === ENTRY_TYPE_CREDENTIAL && entry.urlDomain === content.urlDomain && entry.username === content.username)
     : undefined;
-  const unsupportedTarget = !isNew && target?.type === ENTRY_TYPE_UNSUPPORTED;
+  const unsupportedTarget = !isNew && target !== undefined && !isGenericEntryType(target.type);
   const canApprove = Boolean(review) && !busy && !conflict && (isNew ? Boolean(label.trim() && vaultId) && review!.canCreate : !unsupportedTarget);
 
   async function decide(action: 'approve' | 'deny' | 'restore') {

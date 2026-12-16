@@ -629,6 +629,8 @@ export class EntryActions {
         },
       );
       operation.assertCurrent();
+      // An MCP server holds its own keys and is never shared, granted per field or referenced by a Script.
+      if (secret.entryType === 'mcp') throw new WorkspaceError('invalid');
       return await use({ vault, detail, secret, vaultKey: opened.vaultKey,
         assertEpoch: () => this.deps.keyEpochFloor.assertCurrent(userId, vault) });
     } finally {

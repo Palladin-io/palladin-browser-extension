@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { EntryMetadata } from "../../background/vault/entry-metadata";
 import type { VaultClient } from "../vault/client";
+import { McpServerRow } from "../mcp/McpServerRow";
+import { ENTRY_MCP } from "../vault/entry-type";
 import { EntryRow } from "./EntryRow";
 import { useI18n } from "../i18n";
 
@@ -53,7 +55,9 @@ export function EntryList({ client, entries, priorityEntries, selectedId, onSele
 
   return (
     <div className="entry-list">
-      {visible.map((entry) => (
+      {visible.map((entry) => entry.type === ENTRY_MCP ? (
+        <McpServerRow key={`${entry.vaultId}:${entry.id}`} entry={entry} selected={selectedId === `${entry.vaultId}:${entry.id}`} onSelect={onSelect} />
+      ) : (
         <EntryRow key={`${entry.vaultId}:${entry.id}`} client={client} entry={entry} selected={selectedId === `${entry.vaultId}:${entry.id}`} onSelect={onSelect} />
       ))}
       {hidden > 0 ? (
