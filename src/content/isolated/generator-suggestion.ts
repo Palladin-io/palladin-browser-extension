@@ -4,6 +4,7 @@ import en from '../../popup/locales/en.json';
 import pl from '../../popup/locales/pl.json';
 import brandLogoUrl from '../../../icons/logo-source.png?inline';
 import { createClosedSurface } from './closed-surface';
+import { trailingLauncherLeft } from './launcher-position';
 import { INLINE_AUTOFILL_CHANNEL } from '@shared/messaging/inline-autofill';
 import type { PasswordCaptureController } from './capture';
 
@@ -27,7 +28,7 @@ export function startGeneratorSuggestion(doc: Document, documentId: string, capt
     const launcher = surface.shadow.querySelector<HTMLElement>('.generator-launcher');
     surface.host.style.setProperty('pointer-events', 'auto', 'important');
     if (panel.hidden) {
-      surface.host.style.setProperty('left', `${box.right - 36}px`, 'important');
+      surface.host.style.setProperty('left', `${trailingLauncherLeft(selected, 32, 4)}px`, 'important');
       surface.host.style.setProperty('top', `${box.top}px`, 'important');
       surface.host.style.setProperty('width', '32px', 'important');
       surface.host.style.setProperty('height', `${box.height}px`, 'important');

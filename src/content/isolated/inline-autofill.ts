@@ -24,6 +24,7 @@ import {
 import { bindTotpTarget, discoverTotpTargets, fillTotp, isCurrentTotpTarget, type TotpBinding } from './totp-target';
 import { matchesTab } from '@shared/security/domain';
 import { composedForm, queryOpenElements } from "./open-dom";
+import { trailingLauncherLeft } from "./launcher-position";
 import { extensionBuildTarget, type ExtensionBuildTarget } from "@shared/config/build-target";
 import {
   performBoundFill,
@@ -656,7 +657,7 @@ class InlineAutofillController {
       surface.host.style.setProperty('display', 'none', 'important'); return;
     }
     const edgeGap = Math.min(18, Math.max(8, (rect.height - 26) / 2));
-    const left = Math.max(4, rect.right - 26 - edgeGap);
+    const left = Math.max(4, trailingLauncherLeft(surface.target[0]!, 26, edgeGap));
     surface.host.style.setProperty('display', 'block', 'important');
     surface.host.style.setProperty('left', `${left}px`, 'important');
     surface.host.style.setProperty('top', `${Math.max(4, rect.top + (rect.height - 26) / 2)}px`, 'important');
@@ -948,7 +949,7 @@ class InlineWidget {
     // quiet trailing gap from the live control height instead of trusting page
     // padding, which often reserves space for unrelated validation widgets.
     const edgeGap = Math.min(18, Math.max(8, (rect.height - 26) / 2));
-    const hostLeft = Math.max(4, rect.right - 26 - edgeGap);
+    const hostLeft = Math.max(4, trailingLauncherLeft(this.options.input, 26, edgeGap));
     this.host.style.setProperty("display", "block", "important");
     this.host.style.setProperty("left", `${hostLeft}px`, "important");
     this.host.style.setProperty("top", `${Math.max(4, rect.top + (rect.height - 26) / 2)}px`, "important");

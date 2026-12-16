@@ -80,7 +80,8 @@ idle/absolute limits. Invalidated extension contexts do not reconnect.
   renders the launcher inside a
   closed Shadow DOM. Page CSS/DOM cannot traverse or restyle its internal
   controls; a hostile page can remove or cover the host, which only makes the
-  affordance unavailable. Before selection it contains the entry label,
+  affordance unavailable. The launcher sits before the page's own controls at the
+  trailing end of the field, such as a password visibility toggle. Before selection it contains the entry label,
   username display value, normalized domain, and Vault name, but never the
   password, TOTP seed, notes, or arbitrary fields. Exact-host entries are listed
   first. Sibling hosts under the same registrable domain may be presented as
