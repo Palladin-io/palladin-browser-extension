@@ -225,10 +225,15 @@ src/
 ## Manifest & Permissions
 
 - **Least privilege.** Shared permissions are `storage`, `activeTab`, `alarms`,
-  and `scripting`; Chromium adds `nativeMessaging`, `offscreen`, `sidePanel`, and `webNavigation`.
+  and `scripting`; Chromium adds `nativeMessaging`, `offscreen`, `sidePanel`, and `webNavigation`;
+  Chromium and Firefox add `identity`.
   `webNavigation` is used for on-demand Agent login, shared-unlock, extension connect and
   capture frame/document identity checks; the Agent path installs no navigation
   listeners or history collection.
+  `identity` only opens the sign-in window of an MCP server's provider
+  (`launchWebAuthFlow`); it never reads a browser account. Access to the server and
+  its provider is an optional host permission, requested per host from the member's
+  click. See "MCP servers" in `docs/ARCHITECTURE.md` before touching `src/background/mcp/`.
   Firefox and Safari must not request `nativeMessaging` until their own reviewed
   native bridge adapters exist. Required hosts retain the packaged API origins;
   optional API/panel origins are granted only through extension-owned settings.

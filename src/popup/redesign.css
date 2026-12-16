@@ -1828,3 +1828,8 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .filter-select--chip > button > .grant-status { transition: background 0.15s; }
 .filter-select--chip > button:hover > .grant-status, .filter-select--chip > button[aria-expanded='true'] > .grant-status { background: var(--cv-card-hover, color-mix(in srgb, var(--cv-t1) 5%, transparent)); }
 .filter-select--chip > button:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: 2px; }
+/* Add MCP: two-way key choice on the duration-button styles; the server card carries the service icon. */
+.entry-create-fields .mcp-section { margin-top: 16px; }
+.entry-create-fields .detail-field > span > small:only-child { margin-bottom: 0; }
+.mcp-key-mode { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mcp-server-card .entry-icon { width: 40px; height: 40px; flex-shrink: 0; margin: -4px 0; }

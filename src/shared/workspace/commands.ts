@@ -9,6 +9,8 @@ import type {
   OrgGrant,
   Page,
 } from './contracts';
+import type { McpAddView } from './mcp-add';
+import { isMcpHeaderName } from './mcp-source';
 import { MCP_SETTINGS, MCP_TOOL_CLASSIFICATIONS, type McpServerView } from './mcp';
 
 const id = z.string().uuid();
@@ -30,6 +32,9 @@ const protection = {
   protection: z.enum(['none', 'password', 'pin']),
   protectionSecret: z.string().max(128).nullable(),
 };
+
+export const MAX_MCP_SOURCE = 65_536;
+const presentation = { icon: z.string().min(1).max(2048).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() };
 
 // This is a browser-message boundary, not validation of first-party API state.
 export const workspaceCommandSchema = z.discriminatedUnion('type', [
@@ -167,6 +172,17 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
     .strict(),
   z.object({ type: z.literal('workspace/shares'), ...scope, cursor }).strict(),
   z.object({ type: z.literal('workspace/mcp-server'), ...scope }).strict(),
+  z.object({ type: z.literal('workspace/mcp-add-state') }).strict(),
+  z.object({ type: z.literal('workspace/mcp-add-start'), source: z.string().min(1).max(MAX_MCP_SOURCE) }).strict(),
+  z.object({ type: z.literal('workspace/mcp-add-step'), flowId: id, action: z.enum(['sign-in', 'cancel-sign-in', 'use-key', 'tools', 'discard']) }).strict(),
+  z.object({
+    type: z.literal('workspace/mcp-add-test'), flowId: id, headerName: z.string().refine(isMcpHeaderName),
+    value: z.string().min(1).max(8192).optional(), keyEntryId: id.optional(),
+  }).strict(),
+  z.object({
+    type: z.literal('workspace/mcp-add-save'), flowId: id, name: z.string().trim().min(1).max(256), keyLabel: z.string().trim().min(1).max(256), ...presentation,
+  }).strict(),
+  z.object({ type: z.literal('workspace/mcp-host-icon'), host: z.string().min(1).max(253) }).strict(),
   z.object({ type: z.literal('workspace/mcp-setting'), ...scope, viewId: id, setting: z.enum(MCP_SETTINGS), enabled: z.boolean() }).strict(),
   z
     .object({
@@ -286,12 +302,19 @@ export interface WorkspaceResults {
   'workspace/revoke-share': null;
   'workspace/protect-share': null;
   'workspace/mcp-server': McpServerView;
+  'workspace/mcp-add-state': McpAddView | null;
+  'workspace/mcp-add-start': McpAddView | null;
+  'workspace/mcp-add-step': McpAddView | null;
+  'workspace/mcp-add-test': McpAddView | null;
+  'workspace/mcp-add-save': McpAddView | null;
+  'workspace/mcp-host-icon': { icon: string | null };
   'workspace/mcp-setting': null;
   'workspace/mcp-classify-tool': null;
 }
 export type WorkspaceErrorCode =
   'reason-contract' | 'reason-key' | 'reason-proof'
   | 'approver-keys' | 'unverified' | 'stale-target' | 'type-mismatch' | 'secret-not-nfc' | 'submission-decided' | 'agent-has-access'
+  | 'access-needed' | 'auth-not-required'
   | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
 export type WorkspaceReply =
   | { ok: true; data: WorkspaceResults[keyof WorkspaceResults] }

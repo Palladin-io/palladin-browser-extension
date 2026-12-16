@@ -369,6 +369,43 @@ the new URL, and only then reopens admission. Server-origin optional permission
 cleanup runs inside the same serialized transition; popup contexts never remove
 host permissions from stale pre-change state.
 
+### MCP servers
+
+Adding an MCP server is the only feature whose requests go to hosts a member types.
+`src/background/mcp/` holds all of it, in the worker. The popup gets display data
+(`McpAddView`); it never gets a token, a key, a header value or the full URL back.
+
+Why `identity`: an OAuth sign-in needs a page of the provider and a redirect address
+that only this extension receives. `launchWebAuthFlow` gives both without a tab the
+extension would have to read. `getAuthToken` and `getProfileUserInfo` are not used, and
+the code asks for no `identity.email`. Safari has no confirmed equivalent, so the form
+refers to the web panel or the CLI.
+
+Why optional hosts: without access to a host the browser may send a request but hide
+its answer. A token or code must never be spent like that, so the worker checks access
+before every such request. The popup asks for exactly the hosts of the next step, from
+the click. A match pattern has no port, so the permission covers every port of a host.
+Access granted for a server that is not saved in the end is given back.
+
+Rules the code enforces, each with a test against a hostile provider:
+
+- Only `https:` addresses with a public host name, decided by the crypto core. A browser
+  does not show what a name resolves to, so a public name that points to a private
+  address is not detected.
+- A request with a token, key, code or extra header follows no redirect, sends no
+  cookies, and has a size and a time limit. A token goes to the origin of the server only.
+- `issuer` and `resource` must match exactly; `state`, PKCE S256 and `iss` are checked
+  before the code is sent. A provider that does not name itself in its answer may use
+  only endpoints of its own origin.
+- The public metadata document identifies this client only where the provider returns
+  `iss`. Otherwise each sign-in registers its own client. The address of the document
+  comes from the connected backend; a build has no default.
+- The flow lives in worker memory. A lock, a server change or a stopped worker ends it.
+  Nothing of it is written to `chrome.storage`, and errors carry codes only. Tokens that
+  will not be used are revoked at the provider.
+- The server, its new key, tokens, policy and tool list are sealed and stored in one
+  request. A request with an unknown outcome is repeated with the same bytes.
+
 Password-manager coexistence is guidance, not discovery. No target declares
 `management`, reads the installed-extension list, or infers that a built-in or
 third-party manager is enabled. The full-page onboarding tab opened on a fresh

@@ -3,11 +3,16 @@ import { webAppUrl } from '../../shared/config/web-app';
 import { Protocol2VaultClient } from '../vault/protocol2/client';
 import { EntryActions } from './entry-actions';
 import { McpActions } from './mcp-actions';
+import { handleMcpAdd } from '../mcp/add-actions';
+import { McpAddFlow } from '../mcp/add-flow';
+import { browserMcpPlatform } from '../mcp/platform';
+import { McpVaults } from '../mcp/vault';
 import { SubmissionActions } from './submission-actions';
 import { serverConfig } from '../config/server-runtime';
 import { sessionManager } from '../session/runtime';
 import { WorkspaceError, WorkspaceService } from './service';
 import { env } from '../config/env';
+import { vaultChanged } from '../../shared/messaging/surface-state';
 
 const vaultClient = new Protocol2VaultClient(
   (...args) => fetch(...args),
@@ -43,20 +48,33 @@ const submissionActions = new SubmissionActions({
 });
 const mcpActions = new McpActions({ data: vaultData, session, randomUUID: () => crypto.randomUUID() });
 
-export const workspaceService = new WorkspaceService({
+const mcpPlatform = browserMcpPlatform('Palladin');
+const mcpVaults = new McpVaults({ client: vaultClient, session, keyEpochFloor, writer: credentialWriter });
+const mcpAdd = new McpAddFlow({
+  platform: mcpPlatform, vaults: mcpVaults, data: vaultData, run: work => workspaceService.run(work),
+  saved: () => publishVaultChanged(), randomUUID: () => crypto.randomUUID(),
+});
+
+export const workspaceService: WorkspaceService = new WorkspaceService({
   session: sessionManager,
   actions: {
     handle: async (command, operation) =>
       (await submissionActions.handle(command, operation)) ?? (await mcpActions.handle(command, operation))
+        ?? (await handleMcpAdd(mcpAdd, mcpVaults, command, operation))
         ?? entryActions.handle(command, operation),
     attachAuditReasons: (page, operation) => entryActions.attachAuditReasons(page, operation),
     clear: () => {
       entryActions.clear();
       submissionActions.clear();
       mcpActions.clear();
+      mcpAdd.clear();
     },
   },
   apiUrl: () => serverConfig.networkApiUrl,
   fetch: (...args) => fetch(...args),
 });
+/** The same notice as after any other Vault change of the worker. */
+function publishVaultChanged(): void {
+  void chrome.runtime.sendMessage(vaultChanged()).catch(() => undefined);
+}
 sessionManager.hooks.onLocked(() => workspaceService.lock());

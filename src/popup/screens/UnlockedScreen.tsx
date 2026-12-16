@@ -21,7 +21,9 @@ import { McpServerDetail } from '../mcp/McpServerDetail';
 import { ENTRY_MCP } from '../vault/entry-type';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { AddEntryForm } from '../entries/AddEntryForm';
+import { AddEntryForm, type EntryType } from '../entries/AddEntryForm';
+import { McpAddForm } from '../mcp/McpAddForm';
+import type { McpAddView } from '../../shared/workspace/mcp-add';
 import { createCaptureClient, type CaptureClient } from '../capture/client';
 import { useCapturePrompt } from '../capture/useCapturePrompt';
 import { Button } from '../components/Button';
@@ -90,6 +92,17 @@ function UnlockedContent({
   const list = useVaultList(client, viewRevision);
   const navigation = usePopupView()!;
   const { query, vaultFilter, view, selected, scope } = navigation.state;
+  const [addType, setAddType] = useState<EntryType | 'mcp'>('credential');
+  const [mcpResume, setMcpResume] = useState<McpAddView | null>(null);
+  useEffect(() => {
+    if (view !== 'add-entry') { setAddType('credential'); setMcpResume(null); return; }
+    let active = true;
+    // A permission or sign-in window closes the popup; the worker still has the server being added.
+    workspaceClient.send({ type: 'workspace/mcp-add-state' })
+      .then(state => { if (active && state) { setMcpResume(state); setAddType('mcp'); } })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [view, workspaceClient]);
   useEffect(() => { if (view === 'grants') markInboxSeen(); }, [view, pendingGrants.revision]);
   useEffect(() => { if (view !== 'grants') setGrantAgent(null); }, [view]);
   const setQuery = (query: string) => navigation.update({ query, scrollTop: 0, visibleCount: 100 });
@@ -250,7 +263,12 @@ function UnlockedContent({
             vaultId={auditTarget?.vaultId ?? scope?.vaultId}
           />
         ) : view === 'add-entry' ? (
-          <AddEntryForm client={client} onBack={() => setView('vault')} />
+          addType === 'mcp' ? (
+            <McpAddForm key={mcpResume?.flowId ?? 'new'} client={workspaceClient} resume={mcpResume} entries={list.all} onBack={() => setView('vault')} onTypeChange={setAddType}
+              onSaved={saved => navigation.update({ view: 'vault', query: '', selected: { id: saved.entryId, vaultId: saved.vaultId } })} />
+          ) : (
+            <AddEntryForm key={addType} client={client} initialType={addType} onSelectMcp={() => { setMcpResume(null); setAddType('mcp'); }} onBack={() => setView('vault')} />
+          )
         ) : view === 'generator' ? (
           capture.prompt === null ? (
             <GeneratorPanel client={client} />

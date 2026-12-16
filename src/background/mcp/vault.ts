@@ -1,0 +1,255 @@
+/** Reads, creates and updates MCP server Entries: everything that needs the Vault key. Worker only. */
+import {
+  currentVaultPlaintext, fromBase64, generateMcpKeys, mcpCatalogRef, mcpToolChanged, mcpToolDigest, openCurrentMemberSecret, openMcpGrantScope,
+  sealCurrentCanonicalEntry, sealMcpAccessPackage, sealMcpCatalog, sealMcpGrantScope, sealMcpTokenState, sealMcpToolPolicy, vaultSigningPublication, wipe,
+  type McpAccessPackageV1, type McpAuth, type McpCatalogTool, type McpCatalogV1, type McpListedTool, type McpObjectEnvelope, type McpReducedTool,
+  type McpTokenStateV1, type SecretKeyHandle,
+} from '@palladin/crypto';
+import { openMemberVaultProjection } from '../../shared/crypto/member-key';
+import type { Protocol2VaultClient } from '../vault/protocol2/client';
+import type { EncryptedVaultSummary } from '../vault/protocol2/contracts';
+import type { Protocol2CredentialWriter } from '../vault/protocol2/credential-writer';
+import type { VaultKeyEpochFloor } from '../vault/protocol2/key-epoch-floor';
+import type { McpMemberSecret, Protocol2SessionAccessor } from '../vault/protocol2/service';
+import { openVaultDiscoveryKey, openVaultManifestSigningKey } from '../vault/protocol2/vault-keys';
+import { authenticated } from '../workspace/authenticated';
+import { mcpAuditToolRef, takeMcpServerMaterial, type McpCatalogChanges, type McpServerMaterial } from '../workspace/mcp-server';
+import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
+
+type MemberSecret = currentVaultPlaintext.MemberSecretV1;
+type EntryDetail = Awaited<ReturnType<Protocol2VaultClient['getEntry']>>;
+type VaultIcon = currentVaultPlaintext.PublicAssetVaultIconV1;
+
+export interface McpEntry { detail: EntryDetail; secret: McpMemberSecret }
+export interface McpCatalogDraft { protocolVersion: string; tools: McpReducedTool[]; skippedToolCount: number }
+export interface McpServerConfig { url: string; host: string; auth: McpAuth; extraHeaders: { name: string; value: string }[] }
+/** Undefined keeps the icon, null asks for the one of the service, a string is a glyph or `public-asset:<id>`. */
+export type McpIconChoice = string | null | undefined;
+
+interface DependentGrant {
+  grantId: string; agentId: string; agentAccessEpoch: number; recipientKeyVersion: number; recipientPublicKey: string; recipientKeySuiteId: string;
+  mcpEntryId: string; packageRevision: string; memberScope: McpObjectEnvelope;
+}
+interface GrantPackage { package: McpAccessPackageV1; memberScope: McpObjectEnvelope }
+
+const REMOVED_TOOLS_KEPT = 500;
+const next = (revision: string): string => (BigInt(revision) + 1n).toString();
+export const mcpServerPath = (vaultId: string, entryId: string): string => `/api/vaults/${vaultId}/mcp-servers/${entryId}`;
+
+export interface McpVaultDeps {
+  client: Pick<Protocol2VaultClient, 'getVault' | 'getEntry' | 'issueEntryCreationChallenge' | 'getCatalogIcon' | 'resolveWebsiteIcon'>;
+  session: Protocol2SessionAccessor;
+  keyEpochFloor: VaultKeyEpochFloor;
+  writer: Pick<Protocol2CredentialWriter, 'prepareEntryUpdate'>;
+}
+
+export class McpVaults {
+  constructor(private readonly deps: McpVaultDeps) {}
+
+  /** Opens the Vault for one write and frees its keys afterwards. */
+  async open<T>(vaultId: string, operation: WorkspaceOperation, use: (vault: McpVault) => Promise<T>): Promise<T> {
+    const { session, client, keyEpochFloor } = this.deps;
+    const memberKey = session.getMemberKey();
+    const userId = await session.getUserId();
+    operation.assertCurrent();
+    if (!memberKey || !userId) throw new WorkspaceError('locked');
+    const vault = await authenticated(session, operation, token => client.getVault(token, vaultId, operation.signal));
+    const { vaultKey } = await keyEpochFloor.openForWrite(userId, vault, () => openMemberVaultProjection(vault, memberKey, userId));
+    let discoveryKey: SecretKeyHandle | undefined;
+    try {
+      operation.assertCurrent();
+      discoveryKey = openVaultDiscoveryKey(vault, vaultKey);
+      return await use(new McpVault(this.deps, vault, vaultKey, discoveryKey, operation, () => {
+        operation.assertCurrent();
+        keyEpochFloor.assertCurrent(userId, vault);
+      }));
+    } finally {
+      discoveryKey?.free();
+      vaultKey.free();
+    }
+  }
+
+  /** The icon of a service, as for a Credential; the address is not sent, only its host. */
+  websiteIcon(host: string, operation: WorkspaceOperation): Promise<VaultIcon | null> {
+    return authenticated(this.deps.session, operation, token => this.deps.client.resolveWebsiteIcon(token, host));
+  }
+}
+
+export class McpVault {
+  constructor(
+    private readonly deps: McpVaultDeps,
+    private readonly vault: EncryptedVaultSummary,
+    private readonly vaultKey: SecretKeyHandle,
+    private readonly discoveryKey: SecretKeyHandle,
+    private readonly operation: WorkspaceOperation,
+    readonly assertCurrent: () => void,
+  ) {}
+
+  scope(entryId: string) { return { organizationId: this.vault.organizationId, vaultId: this.vault.id, entryId }; }
+
+  async readServer(entryId: string): Promise<McpEntry> {
+    const { detail, secret } = await this.read(entryId);
+    if (secret.entryType !== 'mcp') throw new WorkspaceError('invalid');
+    return { detail, secret };
+  }
+
+  async readKey(entryId: string): Promise<{ revision: string; secret: Extract<MemberSecret, { entryType: 'key' }> }> {
+    const { detail, secret } = await this.read(entryId);
+    if (secret.entryType !== 'key') throw new WorkspaceError('invalid');
+    return { revision: detail.currentRevision, secret };
+  }
+
+  private async read(entryId: string): Promise<{ detail: EntryDetail; secret: MemberSecret }> {
+    const detail = await authenticated(this.deps.session, this.operation, token => this.deps.client.getEntry(token, this.vault.id, entryId, this.operation.signal));
+    if (detail.vaultId !== this.vault.id || detail.id !== entryId || detail.organizationId !== this.vault.organizationId) throw new WorkspaceError('invalid');
+    const secret = await openCurrentMemberSecret(detail.entryKey, detail.memberSecret, this.vaultKey, { ...this.scope(entryId), revision: detail.currentRevision });
+    return { detail, secret };
+  }
+
+  newEntryId(): Promise<string> {
+    return authenticated(this.deps.session, this.operation, token => this.deps.client.issueEntryCreationChallenge(token, this.vault.id, this.operation.signal));
+  }
+
+  /** The body of a `CreateEntryRequest`. */
+  async sealNew(entryId: string, secret: MemberSecret): Promise<object> {
+    this.assertCurrent();
+    const { currentKeyEpoch, memberKeyGeneration } = this.vault;
+    return {
+      vaultId: this.vault.id, entryId, deliveryPolicy: secret.entryType === 'mcp' ? 'callOnly' : 'standard',
+      ...await sealCurrentCanonicalEntry({ ...this.scope(entryId), revision: '1', vaultKeyVersion: currentKeyEpoch.vaultKeyVersion,
+        vdkVersion: currentKeyEpoch.vdkVersion, memberKeyGeneration }, secret, this.vaultKey, this.discoveryKey, 1),
+    };
+  }
+
+  /** The body of an `UpdateEntryRequest` with a fresh package for every Agent that has access. */
+  async sealUpdate(current: McpEntry, secret: McpMemberSecret, newKey?: { entryId: string; secret: MemberSecret }): Promise<object> {
+    const update = await this.deps.writer.prepareEntryUpdate(
+      this.vault, current.detail, current.secret, secret, this.vaultKey, this.discoveryKey, this.assertCurrent);
+    return { ...update, mcpGrantPackages: await this.sealPackages(current, secret, newKey) };
+  }
+
+  private async sealPackages(current: McpEntry, secret: McpMemberSecret, newKey?: { entryId: string; secret: MemberSecret }): Promise<GrantPackage[]> {
+    const { id: entryId, currentRevision } = current.detail;
+    const { grants } = await this.operation.request(`/api/vaults/${this.vault.id}/entries/${entryId}/mcp-dependents`, 'GET') as { grants: DependentGrant[] };
+    if (grants.length === 0) return [];
+    const { auth } = secret.content;
+    const key = auth.kind !== 'header' ? null : newKey?.entryId === auth.keyEntryId
+      ? { entryId: newKey.entryId, revision: '1', secret: newKey.secret } : { entryId: auth.keyEntryId, ...await this.readKey(auth.keyEntryId) };
+    const signing = this.vault.vaultPrivateKeys.find(envelope => envelope.descriptor.purpose === 4);
+    if (!signing || signing.descriptor.keyVersion !== this.vault.currentKeyEpoch.manifestSigningKeyVersion) throw new WorkspaceError('invalid');
+    const scope = this.scope(entryId);
+    const signingKey = openVaultManifestSigningKey(this.vault, signing, this.vaultKey);
+    const [before, after] = [takeMcpServerMaterial(current.secret, scope), takeMcpServerMaterial(secret, scope)];
+    const encoded = [secret, ...(key ? [key.secret] : [])].map(value => currentVaultPlaintext.encodeMemberSecret(value));
+    try {
+      return grants.map(grant => {
+        const context = { ...scope, grantId: grant.grantId };
+        // The scope opens only at the revision the API names next to it, and only with the keys of the current server.
+        const { schema: _schema, ...toolScope } = openMcpGrantScope(before.keys.policyKey,
+          { ...context, packageRevision: grant.packageRevision, stateKeyVersion: before.stateKeyVersion }, grant.memberScope);
+        const packageRevision = next(grant.packageRevision);
+        const recipient = { keySuiteId: grant.recipientKeySuiteId, keyVersion: grant.recipientKeyVersion, publicKey: fromBase64(grant.recipientPublicKey) };
+        return {
+          package: sealMcpAccessPackage({
+            ...context, packageRevision, scope: toolScope, agentId: grant.agentId, agentAccessEpoch: grant.agentAccessEpoch,
+            mcpRevision: next(currentRevision), encodedMemberSecret: encoded[0]!,
+            ...(key ? { keyEntry: { entryId: key.entryId, entryRevision: key.revision, encodedMemberSecret: encoded[1]! } } : {}),
+            recipientAgentKey: recipient, vaultSigningPublication: vaultSigningPublication(this.vault.vaultManifestSigningPublicKey), vaultSigningPrivateKey: signingKey,
+          }),
+          memberScope: sealMcpGrantScope(after.keys.policyKey, { ...context, packageRevision, stateKeyVersion: after.stateKeyVersion },
+            { schema: 'palladin.mcp-grant-scope.v1', ...toolScope }),
+        };
+      });
+    } finally {
+      for (const bytes of encoded) wipe(bytes);
+      before.release();
+      after.release();
+      signingKey.free();
+    }
+  }
+
+  async chooseIcon(choice: McpIconChoice, host: string, current?: McpMemberSecret): Promise<{ icon: MemberSecret['icon'] }> {
+    const { client, session } = this.deps;
+    // An icon is decoration: a failed lookup leaves the server glyph.
+    const website = (name: string) => authenticated(session, this.operation, token => client.resolveWebsiteIcon(token, name))
+      .catch(() => { this.operation.assertCurrent(); return null; });
+    if (choice === undefined && current) {
+      const { icon, content: { server } } = current;
+      // An icon that came from the old host follows the address; one the member chose stays.
+      const automatic = server.host !== host && (icon === null || (icon.kind === 'publicAsset' && (await website(server.host))?.assetId === icon.assetId));
+      return { icon: automatic ? await website(host) : icon };
+    }
+    if (choice === undefined || choice === null) return { icon: await website(host) };
+    if (!choice.startsWith('public-asset:')) return { icon: { kind: 'glyph', value: choice } };
+    const assetId = choice.slice('public-asset:'.length).split('|')[0]!;
+    return { icon: await authenticated(session, this.operation, token => client.getCatalogIcon(token, assetId)) };
+  }
+}
+
+export function newKeySecret(label: string, value: string): MemberSecret {
+  const name = label.trim().normalize('NFC');
+  return {
+    schema: 'palladin.member-secret.v1', entryType: 'key', memberLabel: name, agentLabel: null, discoverable: false, description: null, icon: null, color: null,
+    agentFieldAccess: { memberLabel: 'never', agentLabel: 'never', description: 'never', icon: 'never', color: 'never', entryType: 'never', 'key.value': 'never', notes: 'never' },
+    content: { value, notes: null, customFields: [] },
+  };
+}
+
+/** A new server with fresh state, catalog and policy keys. */
+export function newServerSecret(label: string, config: McpServerConfig, icon: MemberSecret['icon'], color: string | null): McpMemberSecret {
+  const name = label.trim().normalize('NFC');
+  return {
+    schema: 'palladin.member-secret.v1', entryType: 'mcp', memberLabel: name, agentLabel: name, discoverable: true, description: null, icon, color,
+    agentFieldAccess: {
+      memberLabel: 'never', agentLabel: 'discovery', description: 'never', icon: 'never', color: 'never', entryType: 'discovery', notes: 'never',
+      'mcp.host': 'discovery', 'mcp.authKind': 'discovery', 'mcp.catalogKey': 'discovery', 'mcp.connection': 'onGrantRuntime',
+    },
+    content: {
+      server: { url: config.url, host: config.host }, auth: config.auth, extraHeaders: config.extraHeaders, ...generateMcpKeys(),
+      signInEntryId: null, notes: null, customFields: [],
+    },
+  };
+}
+
+/** The first policy, catalog and token state of a new server, all at revision 1. */
+export function sealFirstObjects({ keys, scope, stateKeyVersion }: McpServerMaterial, draft: McpCatalogDraft, tokens: McpTokenStateV1 | null): object {
+  const tools = draft.tools.map((tool): McpCatalogTool => ({ ...tool, toolDigest: mcpToolDigest(keys.catalogKey, scope, tool), change: null }));
+  const catalogRef = mcpCatalogRef(keys.catalogKey, scope, tools);
+  return {
+    catalogRef,
+    catalog: sealMcpCatalog(keys.catalogKey, { ...scope, catalogRevision: '1' }, {
+      schema: 'palladin.mcp-catalog.v1', catalogRef, protocolVersion: draft.protocolVersion, tools, skippedToolCount: draft.skippedToolCount, removedTools: [],
+    }),
+    policy: sealMcpToolPolicy(keys.policyKey, { ...scope, policyRevision: '1', stateKeyVersion }, {
+      schema: 'palladin.mcp-tool-policy.v1', autoApproveToolChanges: true, agentsCanReconnect: true, approvedCatalogRef: null, approvedToolsDigest: null, classifications: [],
+    }),
+    ...(tokens ? { tokenState: sealMcpTokenState(keys.stateKey, { ...scope, stateRevision: '1', stateKeyVersion }, tokens) } : {}),
+  };
+}
+
+/** The catalog that follows `stored` after the member connected the server again, with its changes for the audit log. */
+export function sealNextCatalog(
+  material: McpServerMaterial, stored: McpCatalogV1, catalogRevision: string, draft: McpCatalogDraft, listed: readonly McpListedTool[], at: string,
+): { catalogRef: string; catalog: McpObjectEnvelope; changes: McpCatalogChanges } {
+  const { keys, scope } = material;
+  const before = new Map(stored.tools.map(tool => [tool.name, tool]));
+  const full = new Map(listed.map(tool => [tool.name, tool]));
+  const changes: McpCatalogChanges = { added: [], changed: [], removed: [] };
+  const tools = draft.tools.map((tool): McpCatalogTool => {
+    const known = before.get(tool.name);
+    before.delete(tool.name);
+    const kind = !known ? 'added' as const : mcpToolChanged(known, full.get(tool.name)!) ? 'changed' as const : null;
+    if (kind) changes[kind].push(mcpAuditToolRef(material, tool.name));
+    return { ...tool, toolDigest: mcpToolDigest(keys.catalogKey, scope, tool), change: kind ? { kind, at } : known!.change };
+  });
+  const removed = [...before.keys()];
+  for (const name of removed) changes.removed.push(mcpAuditToolRef(material, name));
+  const catalogRef = mcpCatalogRef(keys.catalogKey, scope, tools);
+  return {
+    catalogRef, changes,
+    catalog: sealMcpCatalog(keys.catalogKey, { ...scope, catalogRevision: next(catalogRevision) }, {
+      schema: 'palladin.mcp-catalog.v1', catalogRef, protocolVersion: draft.protocolVersion, tools, skippedToolCount: draft.skippedToolCount,
+      removedTools: [...removed.map(name => ({ name, at })), ...stored.removedTools.filter(({ name }) => !full.has(name))].slice(0, REMOVED_TOOLS_KEPT),
+    }),
+  };
+}

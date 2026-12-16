@@ -47,6 +47,12 @@ value or full URL. A change applies to the policy and catalog the worker last sh
 no member approved while approval is required, are not shown. An unreadable server is an error
 of that Entry alone; the list, autofill and the Vault cache are not affected.
 
+"MCP server" in the add form takes a URL or an `mcpServers` configuration, finds out how the
+server signs members in, and stores the server after its tools were listed. The worker holds the
+flow, so it goes on when the permission prompt or the sign-in window closes the popup; the popup
+resumes at the step the worker reports. A new API key becomes its own Key Entry in the same
+request. The rules for the requests are in [ARCHITECTURE.md](ARCHITECTURE.md#mcp-servers).
+
 ## Security boundary
 
 Only the existing trusted extension-page handler accepts `workspace/*` messages. Its
