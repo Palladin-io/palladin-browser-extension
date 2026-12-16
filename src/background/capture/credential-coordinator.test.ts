@@ -172,6 +172,55 @@ describe("credential capture worker", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  const passwordOnly = (password: string) => ({ type: "submitted" as const, submissionId: "submission-123456789",
+    credential: { kind: "login" as const, username: "", password, previousPassword: null } });
+  it.each(["inline error", "reloaded password document"])("keeps the account for a corrected password after %s", async (failure) => {
+    await coordinator.dispatch(command({ type: "identifier", submissionId: "identifier-123456789", username: "alice@example.test" }), source);
+    await coordinator.dispatch(command(passwordOnly("wrong")), source);
+    let current = source;
+    if (failure === "inline error") {
+      expect(await coordinator.dispatch(command({ type: "outcome", submissionId: "submission-123456789", outcome: "rejected" }), source))
+        .toEqual({ status: "dismissed" });
+    } else {
+      current = { ...source, browserDocumentId: "browser-retry", documentId: "isolated-retry" };
+      coordinator.navigationStarted(source.tabId);
+      coordinator.documentConnected(source.tabId, "browser-retry", current.url);
+      expect(await coordinator.dispatch({ channel: CREDENTIAL_CAPTURE_CHANNEL, documentId: current.documentId, type: "resume",
+        hasPasswordForm: true, hasError: true, hasSuccess: false }, current)).toEqual({ status: "dismissed" });
+    }
+    expect(await coordinator.dispatch({ ...command({ type: "get" }), documentId: current.documentId }, current))
+      .toEqual({ status: "prompt", prompt: null });
+    await coordinator.dispatch({ ...command(passwordOnly("corrected")), documentId: current.documentId }, current);
+    prompt(await coordinator.dispatch({ ...confirmed, documentId: current.documentId }, current));
+    expect(resolveChoices).toHaveBeenCalledTimes(1);
+    expect(resolveChoices.mock.calls[0]![0]).toMatchObject({ username: "alice@example.test", password: "corrected" });
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("does not renew the identity lifetime through failed passwords", async () => {
+    await coordinator.dispatch(command({ type: "identifier", submissionId: "identifier-123456789", username: "alice@example.test" }), source);
+    await vi.advanceTimersByTimeAsync(170_000);
+    await coordinator.dispatch(command(passwordOnly("wrong")), source);
+    await coordinator.dispatch(command({ type: "outcome", submissionId: "submission-123456789", outcome: "rejected" }), source);
+    await vi.advanceTimersByTimeAsync(10_001);
+    await coordinator.dispatch(command(passwordOnly("corrected")), source);
+    prompt(await coordinator.dispatch(confirmed, source));
+    expect(resolveChoices.mock.calls[0]![0]).toMatchObject({ username: "" });
+  });
+  it("offers only an explicit update when a remembered account asks just for the password", async () => {
+    choices = { identical: false, targets: [updateTarget], defaultIndex: 0 };
+    preferences.isAutomatic.mockResolvedValue(true);
+    expect(await coordinator.dispatch(command(passwordOnly("new")), source)).toEqual({ status: "accepted" });
+    const view = prompt(await coordinator.dispatch(confirmed, source));
+    expect(view.targets.map((target) => target.action)).toEqual(["update"]);
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("never proposes a new Entry without a known account", async () => {
+    choices = { identical: false, targets: [createTarget], defaultIndex: 0 };
+    await coordinator.dispatch(command(passwordOnly("new")), source);
+    expect(await coordinator.dispatch(confirmed, source)).toEqual({ status: "dismissed" });
+    expect(await coordinator.dispatch(command({ type: "get" }), source)).toEqual({ status: "prompt", prompt: null });
+  });
+
   it("does not renew the identity lifetime when a password arrives", async () => {
     await coordinator.dispatch(command({ type: "identifier", submissionId: "identifier-123456789", username: "alice@example.test" }), source);
     await vi.advanceTimersByTimeAsync(179_000);

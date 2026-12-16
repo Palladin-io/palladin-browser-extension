@@ -102,7 +102,8 @@ export class Protocol2CredentialWriter {
           const detail = await this.withAuth((token) => this.deps.client.getEntry(token, vault.id, entry.id))
           const secret = await this.openCredential(detail, vault, entry.id, opened.vaultKey, url, comparisonScope)
           const exactAccount = credential.username.length > 0 && secret.content.username === credential.username
-          if (exactAccount && secret.content.password === credential.password) {
+          const unknownAccount = credential.kind === 'login' && credential.username.length === 0
+          if ((exactAccount || unknownAccount) && secret.content.password === credential.password) {
             return { identical: true, targets: [], defaultIndex: null }
           }
           if (!matchesTab(url, entry.urlDomain) || !matchesTab(url, secret.content.urlDomain)) continue

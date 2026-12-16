@@ -85,6 +85,14 @@ binding; this prevents the opt-in silently carrying over to another account.
   consumes that binding; it never renews its deadline. An explicit account on the
   current password form takes precedence. Lock, tab close, rejection, origin
   change and expiry clear it; no identifier is returned to the page or persisted.
+- A refused password is discarded, but its account stays as the identifier for a
+  retry on the same tab and origin, within the original deadline. An error that
+  was already visible when the retry was submitted is not evidence against it;
+  a new, changed or repeated error is.
+- A login page may ask only for the password of a remembered account. Without a
+  known identifier the capture can only offer an explicit update of an existing
+  exact-host Entry, never a new Entry or an automatic update. It is suppressed
+  when an eligible Entry on the same registrable domain already has that password.
 - SPA forms may reuse their form element for personal details after the password
   step. Disappearance of the submitted password controls, with no visible password
   form or error, permits only a manual proposal. Weak references avoid retaining

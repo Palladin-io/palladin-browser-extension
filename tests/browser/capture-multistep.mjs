@@ -22,3 +22,17 @@ export function multistepPage(url) {
       });
     </script>` : ''}</body></html>`
 }
+
+/** Synthetic model: the account and the password live in separate documents and a refused password reloads with an error. */
+export function passwordRetryPage(url) {
+  const step = url.pathname.split('/').at(-1)
+  const refused = url.searchParams.has('refused')
+  const body = step === 'email'
+    ? '<form method="post" action="/retry/password"><label>Email<input type="email" autocomplete="email" name="email"></label><button>Continue</button></form>'
+    : step === 'password' ? `${refused ? '<div role="alert">Your password is incorrect</div>' : ''}
+      <form method="post" action="${refused || url.searchParams.has('remembered') ? '/retry/complete' : '/retry/password?refused=1'}">
+        <input type="hidden" name="email" value="remembered"><label>Password<input type="password" autocomplete="current-password" name="password"></label>
+        <button>Sign in</button></form>`
+      : '<h2>Welcome</h2>'
+  return `<!doctype html><html><body><h1>Account with a separate password page</h1>${body}</body></html>`
+}
