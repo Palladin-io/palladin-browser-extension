@@ -147,6 +147,8 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
         {server?.description ? <Field label={t('field.description')}>{server.description}</Field> : null}
         {entry.host ? <Field label={t('mcp.host')}>{entry.host}</Field> : null}
         {server ? <>
+          <Field label={t('mcp.url')}>{server.url}</Field>
+          {server.signInHost && server.signInHost !== entry.host ? <Field label={t('mcp.signInHost')}>{server.signInHost}</Field> : null}
           <Field label={t('mcp.authentication')}>{t(`mcp.auth.${server.authKind}`)}</Field>
           {linked('mcp.apiKey', server.apiKeyEntryId)}
           <div className="detail-field"><span><small>{t('mcp.status')}</small>

@@ -121,16 +121,16 @@ describe('MCP server view', () => {
     });
   });
 
-  it.each(['oauth', 'header'] as const)('hands the popup no key, token, header value, URL or sealed object (%s)', async kind => {
+  it.each(['oauth', 'header'] as const)('hands the popup no key, token, header value, query value or sealed object (%s)', async kind => {
     const server = sealedServer({ kind });
     const { view } = setup(server);
     const shown = await view();
     const { content } = server.secret;
     const text = JSON.stringify(shown);
-    for (const secret of [content.stateKey.value, content.catalogKey.value, content.policyKey.value, ACCESS_TOKEN, REFRESH_TOKEN, content.server.url, 'tenant',
+    for (const secret of [content.stateKey.value, content.catalogKey.value, content.policyKey.value, ACCESS_TOKEN, REFRESH_TOKEN, content.server.url, 'tenant=1',
       'encodedSuitePayload', 'catalogRef', 'toolDigest', ...content.extraHeaders.map(header => header.name)]) expect(text).not.toContain(secret);
     expect(Object.keys(shown).sort()).toEqual(['agentsCanReconnect', 'apiKeyEntryId', 'authKind', 'autoApproveToolChanges', 'autoRefresh', 'canChangePolicy',
-      'connectionState', 'description', 'headerName', 'lastRefreshedAt', 'reconnect', 'revision', 'signInEntryId', 'signInOrigins', 'skippedToolCount', 'tools', 'url', 'viewId']);
+      'connectionState', 'description', 'headerName', 'lastRefreshedAt', 'reconnect', 'revision', 'signInEntryId', 'signInHost', 'signInOrigins', 'skippedToolCount', 'tools', 'url', 'viewId']);
     if (content.auth.kind === 'header') expect(shown).toMatchObject({ authKind: 'header', apiKeyEntryId: content.auth.keyEntryId, autoRefresh: null });
   });
 

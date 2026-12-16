@@ -1,10 +1,12 @@
-const HIDDEN_QUERY = '?…';
+const HIDDEN = '…';
 
-/** The address for the edit form. A query can carry a secret, so only its existence is shown. */
+/** The address as the popup shows it. A query can carry a secret, so its names stay and its values do not. */
 export function shownMcpUrl(url: string): string {
   const query = url.indexOf('?');
-  return query < 0 ? url : url.slice(0, query) + HIDDEN_QUERY;
+  if (query < 0) return url;
+  const parts = url.slice(query + 1).split('&').map(part => part.includes('=') ? `${part.slice(0, part.indexOf('='))}=${HIDDEN}` : part && HIDDEN);
+  return `${url.slice(0, query)}?${parts.join('&')}`;
 }
 
 /** An edited address that still holds the mark would lose the query without notice. */
-export const hidesMcpQuery = (url: string): boolean => url.includes(HIDDEN_QUERY);
+export const hidesMcpQuery = (url: string): boolean => url.includes(HIDDEN);

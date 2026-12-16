@@ -92,7 +92,7 @@ export class McpActions {
       const { connections } = this.deps;
       return {
         viewId: this.remember({ vaultId: scope.vaultId, entryId: scope.entryId, policyRevision, policy, catalogRevision, catalog, proposal }),
-        revision, url: shownMcpUrl(material.serverUrl), headerName: material.auth.kind === 'header' ? material.auth.headerName : null,
+        revision, url: shownMcpUrl(material.serverUrl), signInHost: material.auth.kind === 'oauth' ? new URL(material.auth.issuer).host : null, headerName: material.auth.kind === 'header' ? material.auth.headerName : null,
         description, signInEntryId, lastRefreshedAt, canChangePolicy,
         connectionState: connections.stateOf(scope, response), reconnect: connections.view(scope),
         signInOrigins: material.auth.kind === 'oauth' ? connections.originsFor(scope, material.auth.issuer) : null,

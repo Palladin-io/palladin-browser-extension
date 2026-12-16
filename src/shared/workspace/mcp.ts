@@ -38,8 +38,10 @@ export interface McpServerView extends Record<McpSetting, boolean> {
   viewId: string;
   /** The Entry revision an edit of this view replaces. */
   revision: string;
-  /** Without its query; see `shownMcpUrl`. */
+  /** Without the values of its query; see `shownMcpUrl`. */
   url: string;
+  /** The host that signs members in; null for an API key. */
+  signInHost: string | null;
   /** The header that carries the API key; null for a sign-in. */
   headerName: string | null;
   description: string | null;

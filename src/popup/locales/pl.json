@@ -1081,5 +1081,6 @@
   "mcp.hostChange.keyWarning": "Klucz API zostanie wysłany do {host}.",
   "mcp.urlInvalid": "Wpisz pełny adres HTTPS",
   "mcp.changedMeanwhile": "Ktoś zmienił ten serwer w międzyczasie. Otwórz go ponownie.",
-  "mcp.editForbidden": "Nie masz uprawnień do zmiany tego serwera"
+  "mcp.editForbidden": "Nie masz uprawnień do zmiany tego serwera",
+  "mcp.signInHost": "Host logowania"
 }

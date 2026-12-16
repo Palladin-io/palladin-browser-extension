@@ -17,7 +17,7 @@ const tool = (name: string, extra: Partial<McpToolView> = {}): McpToolView => ({
   name, description: `About ${name}`, access: 'read', serverAccess: 'read', classifiedByMember: false, recentChange: null, descriptionShortened: false, ...extra,
 });
 const view = (extra: Partial<McpServerView> = {}): McpServerView => ({
-  viewId: 'view-1', revision: '4', url: 'https://mcp.example.com/mcp', headerName: null, description: null, authKind: 'oauth', connectionState: 'connected', lastRefreshedAt: null, reconnect: null, signInOrigins: ['https://auth.example.com'], autoRefresh: true, apiKeyEntryId: null, signInEntryId: null,
+  viewId: 'view-1', revision: '4', url: 'https://mcp.example.com/mcp', headerName: null, signInHost: 'auth.example.com', description: null, authKind: 'oauth', connectionState: 'connected', lastRefreshedAt: null, reconnect: null, signInOrigins: ['https://auth.example.com'], autoRefresh: true, apiKeyEntryId: null, signInEntryId: null,
   agentsCanReconnect: true, autoApproveToolChanges: true, canChangePolicy: true, tools: [tool('query-run')], skippedToolCount: 0, ...extra,
 });
 
@@ -55,6 +55,16 @@ describe('McpServerDetail', () => {
     await user.click(screen.getByRole('button', { name: 'Logs' }));
     expect([onGrants.mock.calls.length, onLogs.mock.calls.length]).toEqual([1, 1]);
     expect(screen.queryByRole('button', { name: /share/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the address without query values, and the sign-in host when it is another one', async () => {
+    setup(view({ url: 'https://mcp.example.com/mcp?tenant=…' }));
+    expect(await screen.findByText('https://mcp.example.com/mcp?tenant=…')).toBeInTheDocument();
+    expect(field('Sign-in host')).toHaveTextContent('auth.example.com');
+    cleanup();
+    setup(view({ signInHost: 'mcp.example.com' }));
+    await screen.findByText('Server URL');
+    expect(screen.queryByText('Sign-in host')).not.toBeInTheDocument();
   });
 
   it('shortens the ID of a linked Entry that is not in the list and names a sign-in that cannot renew', async () => {

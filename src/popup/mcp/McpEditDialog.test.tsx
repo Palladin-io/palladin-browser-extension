@@ -90,8 +90,8 @@ describe('McpEditDialog', () => {
   });
 
   it('refuses a local address and one whose hidden query would be lost', async () => {
-    const { user, type, commands } = setup(server({ url: 'https://mcp.example.com/mcp?…' }));
-    for (const [url, message] of [['https://localhost/mcp', 'Local addresses are not supported'], ['https://mcp.example.com/other?…', 'Enter the full HTTPS address']] as const) {
+    const { user, type, commands } = setup(server({ url: 'https://mcp.example.com/mcp?tenant=…' }));
+    for (const [url, message] of [['https://localhost/mcp', 'Local addresses are not supported'], ['https://mcp.example.com/other?tenant=…', 'Enter the full HTTPS address']] as const) {
       await type('Server URL', url);
       await user.click(screen.getByRole('button', { name: 'Continue' }));
       expect(screen.getByRole('alert')).toHaveTextContent(message);
