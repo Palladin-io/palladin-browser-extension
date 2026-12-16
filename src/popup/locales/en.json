@@ -292,6 +292,8 @@
   "entry.typeKey": "API key",
   "entry.typeScript": "Script",
   "entry.typeCard": "Payment card",
+  "entry.unsupported": "Unsupported type",
+  "entry.unsupportedUpdate": "Update the extension to open this Entry.",
   "entry.label": "Name",
   "entry.username": "Username",
   "entry.password": "Password",
