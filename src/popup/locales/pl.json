@@ -292,6 +292,8 @@
   "entry.typeKey": "Klucz API",
   "entry.typeScript": "Skrypt",
   "entry.typeCard": "Karta płatnicza",
+  "entry.unsupported": "Nieobsługiwany typ",
+  "entry.unsupportedUpdate": "Zaktualizuj wtyczkę, aby otworzyć ten wpis.",
   "entry.label": "Nazwa",
   "entry.username": "Nazwa użytkownika",
   "entry.password": "Hasło",

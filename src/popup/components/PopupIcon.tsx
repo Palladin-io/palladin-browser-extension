@@ -3,7 +3,7 @@ import {
   ExternalLink, ArrowLeft, Share2, Bot, Check, ChevronDown, ChevronRight, CodeXml,
   Copy, CreditCard, Dice5, Eye, EyeOff, History, KeyRound,
   LockKeyhole, LogOut, MessageCircle, PanelRight, Pencil, Plus, Settings, TerminalSquare, TextCursorInput, UserRound,
-  AtSign, Download, KeySquare, Link, UserCog,
+  AtSign, CircleQuestionMark, Download, KeySquare, Link, UserCog,
 } from 'lucide-react';
 
 const icons = {
@@ -46,6 +46,7 @@ const icons = {
   apikey: KeySquare,
   link: Link,
   role: UserCog,
+  unsupported: CircleQuestionMark,
 };
 export type PopupIconName = keyof typeof icons;
 

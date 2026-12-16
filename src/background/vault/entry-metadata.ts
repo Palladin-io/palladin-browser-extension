@@ -15,11 +15,14 @@ export const ENTRY_TYPE_KEY = 0 as const;
 export const ENTRY_TYPE_CREDENTIAL = 1 as const;
 export const ENTRY_TYPE_SCRIPT = 2 as const;
 export const ENTRY_TYPE_CREDIT_CARD = 3 as const;
+/** A type added after this version: only its label is shown, its content stays closed. */
+export const ENTRY_TYPE_UNSUPPORTED = -1 as const;
 export type EntryTypeCode =
   | typeof ENTRY_TYPE_KEY
   | typeof ENTRY_TYPE_CREDENTIAL
   | typeof ENTRY_TYPE_SCRIPT
-  | typeof ENTRY_TYPE_CREDIT_CARD;
+  | typeof ENTRY_TYPE_CREDIT_CARD
+  | typeof ENTRY_TYPE_UNSUPPORTED;
 
 /** One unlocked, memory-only projection. It never contains key material. */
 export interface EntryMetadata {

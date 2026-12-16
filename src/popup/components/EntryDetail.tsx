@@ -11,6 +11,7 @@ import { configuredPanelUrl } from '@shared/config/web-app';
 import { fillMessage } from '../vault/messages';
 import { EntryIcon } from './EntryIcon';
 import { Button } from './Button';
+import { ENTRY_UNSUPPORTED } from '../vault/entry-type';
 import { PopupIcon } from './PopupIcon';
 
 export function EntryDetail({
@@ -74,6 +75,7 @@ export function EntryDetail({
     }
   }
   if (deleted) return <p className="entry-status" role="status">{t('vault.deleted')}</p>;
+  const supported = entry.type !== ENTRY_UNSUPPORTED;
   const identity = <>
         {sharing ? <button className="toolbar-icon" aria-label={t('common.back')} title={t('common.back')} onClick={() => setSharing(false)}><PopupIcon name="back" /></button> : null}
         <EntryIcon
@@ -100,17 +102,18 @@ export function EntryDetail({
             {t(entry.type === 3 ? 'common.fill' : 'vault.logIn')}
           </Button>
         ) : null}
-        <button className="toolbar-icon" aria-label={t('share.action')} title={t('share.action')} onClick={() => setSharing(true)}><PopupIcon name="share" /></button>
+        {supported ? <button className="toolbar-icon" aria-label={t('share.action')} title={t('share.action')} onClick={() => setSharing(true)}><PopupIcon name="share" /></button> : null}
       </div> : null}
       {sharing ? <SharingPanel client={workspaceClient} vaultClient={client} entries={[entry]} initialEntry={entry} initialCreate embedded heading={identity} onClose={() => setSharing(false)} /> : null}
       <div hidden={sharing}>
-      <EntryFields
+      {supported ? <EntryFields
         client={workspaceClient}
         vaultClient={client}
         vaultId={entry.vaultId}
         entryId={entry.id}
-      />
+      /> : <div className="detail-fields"><p className="detail-unsupported">{t('entry.unsupportedUpdate')}</p></div>}
       <div className="detail-navigation">
+      {supported ? <>
       {entry.type === 1 ? <TotpCaptureSurface revision={revision} entry={entry} /> : null}
       <button className="detail-link" onClick={onGrants}>
         <PopupIcon name="agent" />
@@ -143,6 +146,7 @@ export function EntryDetail({
         {t('vault.openWebPanel')}
         <PopupIcon name="chevron" />
       </button>
+      </> : null}
       <button className="detail-link detail-link--danger" onClick={() => setConfirmDelete(true)} disabled={deleting}>
         <PopupIcon name="delete" />
         {t('vault.deleteEntry')}
@@ -163,7 +167,7 @@ export function EntryDetail({
         </div>
       ) : null}
       </div>
-      {!sharing ? <AuditPanel client={workspaceClient} entries={[entry]} vaultId={entry.vaultId} entryId={entry.id} preview onViewAll={onLogs} /> : null}
+      {supported && !sharing ? <AuditPanel client={workspaceClient} entries={[entry]} vaultId={entry.vaultId} entryId={entry.id} preview onViewAll={onLogs} /> : null}
       </div>
       {message ? (
         <p role="status" className="entry-status">

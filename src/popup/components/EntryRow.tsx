@@ -13,7 +13,7 @@ import palladinIconUrl from "../../../icons/icon-32.png?inline";
 
 import type { EntryMetadata } from "../../background/vault/entry-metadata";
 import type { VaultClient } from "../vault/client";
-import { ENTRY_CREDIT_CARD, ENTRY_CREDENTIAL, ENTRY_KEY } from "../vault/entry-type";
+import { ENTRY_CREDIT_CARD, ENTRY_CREDENTIAL, ENTRY_KEY, ENTRY_UNSUPPORTED } from "../vault/entry-type";
 import { configuredPanelUrl } from "@shared/config/web-app";
 import { fillMessage } from "../vault/messages";
 import { CopyButton } from "./CopyButton";
@@ -104,7 +104,8 @@ export function EntryRow({ client, entry, selected, onSelect, grouped = false, r
         <span className="entry-text">
           <span className="entry-name">{username || entry.name}</span>
           <span className="entry-sub">
-            {username ? <span>{entry.name} · </span> : grouped ? null : entry.urlDomain ? <span>{entry.urlDomain} · </span> : null}
+            {entry.type === ENTRY_UNSUPPORTED ? <span>{t("entry.unsupported")} · </span>
+              : username ? <span>{entry.name} · </span> : grouped ? null : entry.urlDomain ? <span>{entry.urlDomain} · </span> : null}
             <span>{t("vault.vaultName", { name: entry.vaultName })}</span>
           </span>
         </span>
