@@ -126,14 +126,14 @@ it('handles non-composed layout events inside open roots and releases listeners 
 
 
 describe('page controls at the trailing end of the field', () => {
-  function hitTest(...controls: { element: Element; left: number; right: number }[]) {
+  function hitTest(...controls: { element: Element; left: number; right: number; top?: number; bottom?: number }[]) {
     const input = document.querySelector('input')!;
-    for (const { element, left, right } of controls) {
-      vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 85, right - left, 30));
+    for (const { element, left, right, top = 85, bottom = 115 } of controls) {
+      vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, top, right - left, bottom - top));
     }
-    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: (x: number) => [
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: (x: number, y: number) => [
       ...document.querySelectorAll('palladin-autofill'),
-      ...controls.filter(({ left, right }) => x >= left && x <= right).map(({ element }) => element),
+      ...controls.filter(({ left, right, top = 85, bottom = 115 }) => x >= left && x <= right && y >= top && y <= bottom).map(({ element }) => element),
       input, input.parentElement!, document.body,
     ] });
   }
@@ -153,12 +153,21 @@ describe('page controls at the trailing end of the field', () => {
     hitTest({ element: document.querySelector('#eye')!, left: 282, right: 312 }, { element: document.querySelector('#clear')!, left: 250, right: 280 }); start();
     expect(hostLeft()).toBe('220px');
   });
-  it('ignores an overlay spanning the field and a control leaving no room', () => {
+  it('clears a control above the centre line and controls reaching past the middle of the field', () => {
+    document.body.innerHTML = withControls; geometry(document.querySelector('input')!);
+    hitTest({ element: document.querySelector('#eye')!, left: 282, right: 312, top: 85, bottom: 99 }); start();
+    expect(hostLeft()).toBe('252px');
+    controller!.stop();
+    hitTest({ element: document.querySelector('#eye')!, left: 180, right: 250 }, { element: document.querySelector('#clear')!, left: 250, right: 312 }); start();
+    expect(hostLeft()).toBe('150px');
+  });
+  it('keeps the standard inset under an overlay spanning the field or without room inside it', () => {
     document.body.innerHTML = withControls; geometry(document.querySelector('input')!);
     hitTest({ element: document.querySelector('#eye')!, left: 20, right: 320 }); start();
     expect(hostLeft()).toBe('286px');
     controller!.stop();
-    hitTest({ element: document.querySelector('#eye')!, left: 180, right: 250 }, { element: document.querySelector('#clear')!, left: 250, right: 312 }); start();
+    const rect = geometry(document.querySelector('input')!); rect.left = 260; rect.width = 60;
+    hitTest({ element: document.querySelector('#eye')!, left: 282, right: 312 }); start();
     expect(hostLeft()).toBe('286px');
   });
 });

@@ -6,17 +6,19 @@ const MAX_CONTROLS = 3;
 export function trailingLauncherLeft(input: HTMLInputElement, width: number, edgeGap: number): number {
   const rect = input.getBoundingClientRect();
   const edge = rect.right - width - edgeGap;
-  const middle = rect.left + rect.width / 2;
+  const middle = rect.top + rect.height / 2;
+  const inset = width / 2 - 1;
   let left = edge;
   for (let moved = 0; moved < MAX_CONTROLS; moved += 1) {
-    const covered = [left + 1, left + width / 2, left + width - 1]
-      .flatMap(x => pageControlsAbove(input, x, rect.top + rect.height / 2))
+    const center = left + width / 2;
+    const covered = [center - inset, center, center + inset]
+      .flatMap(x => [middle - inset, middle, middle + inset].flatMap(y => pageControlsAbove(input, x, y)))
       .map(control => control.getBoundingClientRect())
-      .filter(control => control.width > 0 && control.width <= MAX_CONTROL_WIDTH && control.left >= middle);
+      .filter(control => control.width > 0 && control.width <= MAX_CONTROL_WIDTH);
     if (covered.length === 0) return left;
     left = Math.min(...covered.map(control => control.left)) - width - CONTROL_GAP;
     // A field too narrow for both keeps the standard position.
-    if (left < middle) return edge;
+    if (left < rect.left) return edge;
   }
   return left;
 }
