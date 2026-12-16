@@ -1059,5 +1059,18 @@
   "mcp.signInUnsupported": "Logowanie do tego serwera nie jest obsługiwane",
   "mcp.accessNeeded": "Zezwól na dostęp do serwera, aby kontynuować",
   "mcp.signInElsewhere": "Zaloguj się w panelu lub CLI",
-  "mcp.keyLabel": "Klucz API {name}"
+  "mcp.keyLabel": "Klucz API {name}",
+  "mcp.reconnect": "Połącz ponownie",
+  "mcp.reconnectFailed": "Ponowne połączenie nieudane",
+  "mcp.account.changeTitle": "Zmienić konto dla {name}?",
+  "mcp.account.current": "Obecne konto",
+  "mcp.account.new": "Nowe konto",
+  "mcp.account.change": "Zmień konto",
+  "mcp.previousSession.title": "Uwaga",
+  "mcp.previousSession.end": "Zakończ poprzednią sesję w {name}.",
+  "mcp.previousSession.dismiss": "Zamknij",
+  "common.dangerZone": "Strefa zagrożenia",
+  "mcp.account.cancelWarning": "Po anulowaniu {name} będzie wymagać ponownego logowania.",
+  "mcp.account.unknown": "Nieznane konto",
+  "mcp.account.other": "Zalogowano na inne konto"
 }

@@ -35,6 +35,11 @@ export const browserMcpPlatform = (clientName: string): McpPlatform => ({
   },
 });
 
+/** For revoking alone: it needs access to the provider, but no Palladin session. */
+export const detachedOAuth = ({ fetch, clientName, clock, access }: McpPlatform): McpOAuthDeps => ({
+  fetch, clientName, now: () => clock.now(), identity: () => null, hasAccess: origins => access.contains(origins), clientMetadataUrl: async () => null,
+});
+
 /** The sign-in client of one operation. The address of the metadata document comes from the connected backend only. */
 export function oauthFor(platform: McpPlatform, operation: WorkspaceOperation): McpOAuthDeps {
   let document: Promise<string | null> | undefined;

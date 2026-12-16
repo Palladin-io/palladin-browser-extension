@@ -406,6 +406,20 @@ Rules the code enforces, each with a test against a hostile provider:
 - The server, its new key, tokens, policy and tool list are sealed and stored in one
   request. A request with an unknown outcome is repeated with the same bytes.
 
+Reconnecting a stored server asks for exactly the stored scopes, issuer and resource, and
+follows one order: sign-in, server-side lease, revocation of the old session, exchange of
+the code, save. The lease returns the newest tokens and keeps every other client from
+renewing them meanwhile. A provider that does not confirm the revocation leaves a warning
+in the details. Another account is stored only after the member confirms it; until then,
+and after a refusal, its tokens exist in worker memory only and are then revoked. New
+tokens are the only copy, so a save that may still succeed is repeated for ten minutes.
+
+After an unlock the worker does three things once, after a random delay of up to a minute:
+it replaces the state and policy keys a former Agent still knows, renews sign-ins that were
+not used for long, and tries one sign-in without a page where the metadata document is in
+use. None of them shows a prompt, and a failure waits for the next unlock. A refresh token
+is never sent without access to the answer, and an unknown outcome is repeated at most once.
+
 Password-manager coexistence is guidance, not discovery. No target declares
 `management`, reads the installed-extension list, or infers that a built-in or
 third-party manager is enabled. The full-page onboarding tab opened on a fresh

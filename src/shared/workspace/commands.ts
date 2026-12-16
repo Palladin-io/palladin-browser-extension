@@ -11,7 +11,7 @@ import type {
 } from './contracts';
 import type { McpAddView } from './mcp-add';
 import { isMcpHeaderName } from './mcp-source';
-import { MCP_SETTINGS, MCP_TOOL_CLASSIFICATIONS, type McpServerView } from './mcp';
+import { MCP_RECONNECT_ACTIONS, MCP_SETTINGS, MCP_TOOL_CLASSIFICATIONS, type McpReconnectView, type McpServerView } from './mcp';
 
 const id = z.string().uuid();
 const cursor = z.string().max(4096).optional();
@@ -172,6 +172,8 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
     .strict(),
   z.object({ type: z.literal('workspace/shares'), ...scope, cursor }).strict(),
   z.object({ type: z.literal('workspace/mcp-server'), ...scope }).strict(),
+  z.object({ type: z.literal('workspace/mcp-servers') }).strict(),
+  z.object({ type: z.literal('workspace/mcp-reconnect'), ...scope, action: z.enum(MCP_RECONNECT_ACTIONS) }).strict(),
   z.object({ type: z.literal('workspace/mcp-add-state') }).strict(),
   z.object({ type: z.literal('workspace/mcp-add-start'), source: z.string().min(1).max(MAX_MCP_SOURCE) }).strict(),
   z.object({ type: z.literal('workspace/mcp-add-step'), flowId: id, action: z.enum(['sign-in', 'cancel-sign-in', 'use-key', 'tools', 'discard']) }).strict(),
@@ -302,6 +304,8 @@ export interface WorkspaceResults {
   'workspace/revoke-share': null;
   'workspace/protect-share': null;
   'workspace/mcp-server': McpServerView;
+  'workspace/mcp-servers': { reconnectRequired: { vaultId: string; entryId: string }[] };
+  'workspace/mcp-reconnect': McpReconnectView | null;
   'workspace/mcp-add-state': McpAddView | null;
   'workspace/mcp-add-start': McpAddView | null;
   'workspace/mcp-add-step': McpAddView | null;
@@ -314,7 +318,7 @@ export interface WorkspaceResults {
 export type WorkspaceErrorCode =
   'reason-contract' | 'reason-key' | 'reason-proof'
   | 'approver-keys' | 'unverified' | 'stale-target' | 'type-mismatch' | 'secret-not-nfc' | 'submission-decided' | 'agent-has-access'
-  | 'access-needed' | 'auth-not-required'
+  | 'access-needed' | 'auth-not-required' | 'account-mismatch'
   | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
 export type WorkspaceReply =
   | { ok: true; data: WorkspaceResults[keyof WorkspaceResults] }

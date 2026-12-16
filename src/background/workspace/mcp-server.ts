@@ -49,7 +49,7 @@ export function takeMcpServerMaterial(secret: McpMemberSecret, scope: McpEntrySc
   };
 }
 
-export function openMcpPolicy({ scope, keys, stateKeyVersion }: McpServerMaterial, sealed: McpServerResponse): McpToolPolicyV1 {
+export function openMcpPolicy({ scope, keys, stateKeyVersion }: McpServerMaterial, sealed: Pick<McpServerResponse, 'policy' | 'policyRevision'>): McpToolPolicyV1 {
   return openMcpToolPolicy(keys.policyKey, { ...scope, policyRevision: sealed.policyRevision, stateKeyVersion }, sealed.policy);
 }
 

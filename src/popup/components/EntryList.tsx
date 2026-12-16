@@ -18,9 +18,11 @@ export interface EntryListProps {
   priorityEntries?: readonly EntryMetadata[];
   selectedId?: string | undefined;
   onSelect?: ((entry: EntryMetadata) => void) | undefined;
+  /** `vaultId:id` of the MCP servers that need a new sign-in. */
+  needsReconnect?: ReadonlySet<string> | undefined;
 }
 
-export function EntryList({ client, entries, priorityEntries, selectedId, onSelect }: EntryListProps): React.JSX.Element {
+export function EntryList({ client, entries, priorityEntries, selectedId, onSelect, needsReconnect }: EntryListProps): React.JSX.Element {
   const { t } = useI18n();
   const navigation = usePopupView();
   const [localCount, setLocalCount] = useState(CAP);
@@ -56,7 +58,7 @@ export function EntryList({ client, entries, priorityEntries, selectedId, onSele
   return (
     <div className="entry-list">
       {visible.map((entry) => entry.type === ENTRY_MCP ? (
-        <McpServerRow key={`${entry.vaultId}:${entry.id}`} entry={entry} selected={selectedId === `${entry.vaultId}:${entry.id}`} onSelect={onSelect} />
+        <McpServerRow key={`${entry.vaultId}:${entry.id}`} entry={entry} needsReconnect={needsReconnect?.has(`${entry.vaultId}:${entry.id}`) ?? false} selected={selectedId === `${entry.vaultId}:${entry.id}`} onSelect={onSelect} />
       ) : (
         <EntryRow key={`${entry.vaultId}:${entry.id}`} client={client} entry={entry} selected={selectedId === `${entry.vaultId}:${entry.id}`} onSelect={onSelect} />
       ))}

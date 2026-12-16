@@ -7,9 +7,9 @@ import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
 import { waitForAccess } from './access';
 import { draftToolViews, readToolPages, type McpToolListing } from './catalog';
 import { McpUpstreamError, publicHttpsUrl } from './http';
-import { exchangeCode, findAuthorizationServer, findSignIn, McpAccessError, requestCode, revokeSignIn, signInOrigins, tokenStateOf, type McpOAuthDeps } from './oauth-client';
+import { exchangeCode, findAuthorizationServer, findSignIn, McpAccessError, requestCode, revokeSignIn, signInOrigins, tokenStateOf } from './oauth-client';
 import { accountOf, challengeParameter, chooseClient, McpOAuthError, requestedScopes, type AuthorizationServer, type ResourceMetadata } from './oauth-rules';
-import { oauthFor, type McpPlatform } from './platform';
+import { detachedOAuth, oauthFor, type McpPlatform } from './platform';
 import { listUpstreamTools, probeUpstream } from './tools-list';
 import { newKeySecret, newServerSecret, sealFirstObjects, type McpServerConfig, type McpVaults } from './vault';
 
@@ -153,7 +153,7 @@ export class McpAddFlow {
       const account = accountOf(grant.idToken, grant.accessToken, grant.scopes ?? pending.scopes);
       const connection: FlowConnection = { accountLabel: account.label, server: pending.server, tokens: tokenStateOf(grant, {
         issuer, serverOrigin: mcpServerOrigin(flow.serverUrl), clientId: pending.clientId, requested: pending.scopes, subject: account.subject, now: oauth.now() }) };
-      if (signal.aborted) { this.revoke(oauth, connection); signal.throwIfAborted(); }
+      if (signal.aborted) { this.revoke(connection); signal.throwIfAborted(); }
       return { step: 'connected', connection, listing: null, key: null };
     }, error => {
       flow.step = error instanceof McpOAuthError && error.code === 'access-denied' ? 'denied' : 'signin';
@@ -175,7 +175,7 @@ export class McpAddFlow {
     const flow = this.current(flowId);
     if (!flow.signIn || flow.busy) throw new WorkspaceError('invalid');
     flow.attempt?.abort();
-    if (flow.connection) this.revoke(this.detached(), flow.connection);
+    if (flow.connection) this.revoke(flow.connection);
     Object.assign(flow, { step: 'apikey', attempt: null, error: null, connection: null, listing: null,
       headerOptions: flow.headers.length ? flow.headers.map(header => header.name) : null });
   }
@@ -253,7 +253,7 @@ export class McpAddFlow {
     const { flow } = this;
     if (!flow || (flowId !== undefined && flow.id !== flowId)) return;
     // A save that has started may already have stored the server with these tokens.
-    if (flow.connection && !flow.sealed) this.revoke(this.detached(), flow.connection);
+    if (flow.connection && !flow.sealed) this.revoke(flow.connection);
     if (!flow.sealed) void this.deps.platform.access.remove([...flow.grantedOrigins]);
     this.clear();
   }
@@ -295,14 +295,8 @@ export class McpAddFlow {
     return { ...extra, [key.headerName]: key.prefix + value };
   }
 
-  /** Revoking needs no Palladin session, only access to the provider. */
-  private detached(): McpOAuthDeps {
-    const { fetch, clientName, clock, access } = this.deps.platform;
-    return { fetch, clientName, now: () => clock.now(), identity: () => null, hasAccess: origins => access.contains(origins), clientMetadataUrl: async () => null };
-  }
-
-  private revoke(oauth: McpOAuthDeps, { server, tokens }: FlowConnection): void {
-    void revokeSignIn(oauth, server, tokens);
+  private revoke({ server, tokens }: FlowConnection): void {
+    void revokeSignIn(detachedOAuth(this.deps.platform), server, tokens);
   }
 }
 

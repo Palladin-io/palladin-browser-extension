@@ -82,7 +82,8 @@ function setup(server: Sealed, { permissions = 8 | 32 } = {}) {
   let keys: object | null = {};
   const session = { getKeys: () => keys, getAccessToken: async () => jwt(permissions), refreshAccessToken: async () => null };
   let next = 0;
-  const actions = new McpActions({ data, session, randomUUID: () => `00000000-0000-4000-8000-${String(++next).padStart(12, '0')}` });
+  const connections = { view: () => null, originsFor: () => ['https://auth.example.com'], stateOf: (_target: unknown, state: { connectionState: never }) => state.connectionState, start: vi.fn(), confirm: vi.fn(), dismiss: vi.fn() };
+  const actions = new McpActions({ data, session, connections, randomUUID: () => `00000000-0000-4000-8000-${String(++next).padStart(12, '0')}` });
   const service = new WorkspaceService({
     session, apiUrl: () => 'https://api.example.test', fetch: ((url: string, init: RequestInit) => request(new URL(url).pathname, init)) as typeof fetch,
     actions: { handle: (command, operation) => actions.handle(command, operation), clear: () => actions.clear() },
@@ -126,10 +127,10 @@ describe('MCP server view', () => {
     const shown = await view();
     const { content } = server.secret;
     const text = JSON.stringify(shown);
-    for (const secret of [content.stateKey.value, content.catalogKey.value, content.policyKey.value, ACCESS_TOKEN, REFRESH_TOKEN, 'https://', 'tenant',
+    for (const secret of [content.stateKey.value, content.catalogKey.value, content.policyKey.value, ACCESS_TOKEN, REFRESH_TOKEN, content.server.url, 'tenant',
       'encodedSuitePayload', 'catalogRef', 'toolDigest', ...content.extraHeaders.map(header => header.name)]) expect(text).not.toContain(secret);
     expect(Object.keys(shown).sort()).toEqual(['agentsCanReconnect', 'apiKeyEntryId', 'authKind', 'autoApproveToolChanges', 'autoRefresh', 'canChangePolicy',
-      'connectionState', 'description', 'lastRefreshedAt', 'signInEntryId', 'skippedToolCount', 'tools', 'viewId']);
+      'connectionState', 'description', 'lastRefreshedAt', 'reconnect', 'signInEntryId', 'signInOrigins', 'skippedToolCount', 'tools', 'viewId']);
     if (content.auth.kind === 'header') expect(shown).toMatchObject({ authKind: 'header', apiKeyEntryId: content.auth.keyEntryId, autoRefresh: null });
   });
 

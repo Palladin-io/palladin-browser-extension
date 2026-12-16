@@ -22,12 +22,27 @@ export interface McpToolView {
   descriptionShortened: boolean;
 }
 
+/** `state` only reads; `dismiss` also refuses another account that waits for a confirmation. */
+export const MCP_RECONNECT_ACTIONS = ['start', 'state', 'confirm', 'dismiss'] as const;
+export type McpReconnectError = 'failed' | 'denied' | 'access-needed' | 'sign-in-unsupported' | 'account-mismatch';
+/** The sign-in window closes the popup, so the worker keeps the outcome until the member has seen it or the Vault locks. */
+export type McpReconnectView =
+  | { phase: 'running' }
+  /** Another account signed in. Its tokens are stored only after a confirmation; the old session has ended already. */
+  | { phase: 'account-mismatch'; currentAccount: string | null; newAccount: string | null }
+  | { phase: 'failed'; error: McpReconnectError }
+  | { phase: 'connected'; previousSessionMayRemain: boolean };
+
 export interface McpServerView extends Record<McpSetting, boolean> {
   /** Names the exact policy and catalog on the screen; a change applies to these and nothing newer. */
   viewId: string;
   description: string | null;
   authKind: 'oauth' | 'header';
   connectionState: McpConnectionState;
+  /** The outcome of a sign-in started here; null when there is nothing to show. */
+  reconnect: McpReconnectView | null;
+  /** The hosts a new sign-in asks for; null for an API key and in a browser that opens no sign-in window. */
+  signInOrigins: string[] | null;
   lastRefreshedAt: string | null;
   /** Null for an API key and when the state of the sign-in cannot be read. */
   autoRefresh: boolean | null;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntryMetadata } from '../../background/vault/entry-metadata';
 import type { WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
 import type { McpServerView, McpToolView } from '../../shared/workspace/mcp';
@@ -17,14 +17,15 @@ const tool = (name: string, extra: Partial<McpToolView> = {}): McpToolView => ({
   name, description: `About ${name}`, access: 'read', serverAccess: 'read', classifiedByMember: false, recentChange: null, descriptionShortened: false, ...extra,
 });
 const view = (extra: Partial<McpServerView> = {}): McpServerView => ({
-  viewId: 'view-1', description: null, authKind: 'oauth', connectionState: 'connected', lastRefreshedAt: null, autoRefresh: true, apiKeyEntryId: null, signInEntryId: null,
+  viewId: 'view-1', description: null, authKind: 'oauth', connectionState: 'connected', lastRefreshedAt: null, reconnect: null, signInOrigins: ['https://auth.example.com'], autoRefresh: true, apiKeyEntryId: null, signInEntryId: null,
   agentsCanReconnect: true, autoApproveToolChanges: true, canChangePolicy: true, tools: [tool('query-run')], skippedToolCount: 0, ...extra,
 });
 
 function setup(first: McpServerView) {
-  const server = { current: first, fail: false };
+  const server = { current: first, fail: false, reconnect: first.reconnect };
   const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => {
     if (command.type === 'workspace/mcp-server') return { ok: true, data: structuredClone(server.current) };
+    if (command.type === 'workspace/mcp-reconnect') return { ok: true, data: server.reconnect };
     if (server.fail) return { ok: false, code: 'conflict' };
     if (command.type === 'workspace/mcp-setting') server.current = { ...server.current, viewId: 'view-2', [command.setting]: command.enabled };
     if (command.type === 'workspace/mcp-classify-tool') server.current = {
@@ -155,5 +156,64 @@ describe('MCP tools', () => {
     const { user } = setup(view({ tools: null }));
     await openTools(user);
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load tools');
+  });
+});
+
+describe('reconnecting from the details', () => {
+  const request = vi.fn(async () => true);
+  beforeEach(() => { request.mockReset().mockResolvedValue(true); vi.stubGlobal('chrome', { permissions: { request } }); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const actions = (send: ReturnType<typeof setup>['send']) => send.mock.calls.flatMap(([command]) => command.type === 'workspace/mcp-reconnect' ? [command.action] : []);
+  const required = (extra: Partial<McpServerView> = {}) => view({ connectionState: 'reconnectRequired', ...extra });
+
+  it('asks for access from the click, follows the worker and shows the new state', async () => {
+    const { server, send, user } = setup(required());
+    server.reconnect = { phase: 'running' };
+    await user.click(await screen.findByRole('button', { name: 'Reconnect' }));
+    expect(request).toHaveBeenCalledWith({ origins: ['https://auth.example.com/*'] });
+    server.reconnect = { phase: 'connected', previousSessionMayRemain: true };
+    server.current = view({ reconnect: server.reconnect });
+    expect(await screen.findByText('End the previous session at Analytics.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
+    server.reconnect = null;
+    server.current = view();
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.queryByText('End the previous session at Analytics.')).not.toBeInTheDocument());
+    expect(actions(send)[0]).toBe('start');
+    expect(actions(send).at(-1)).toBe('dismiss');
+  });
+
+  it('is not offered for a healthy server, an API key or a browser without a sign-in window', async () => {
+    setup(view());
+    await screen.findByText('Connected');
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
+    cleanup();
+    setup(required({ signInOrigins: null }));
+    expect(await screen.findByText('Sign in from the web panel or the CLI')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
+  });
+
+  it.each([['Change account', 'confirm'], ['Cancel', 'dismiss']] as const)('shows both accounts after a reopening and %s answers the worker', async (button, action) => {
+    HTMLDialogElement.prototype.showModal ??= function showModal() { this.open = true; };
+    const { server, send, user } = setup(required({ reconnect: { phase: 'account-mismatch', currentAccount: 'old@example.invalid', newAccount: null } }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change the account for Analytics?' });
+    expect(dialog).toHaveTextContent('old@example.invalid');
+    expect(dialog).toHaveTextContent('Unknown account');
+    expect(dialog).toHaveTextContent('If you cancel, Analytics needs a new sign-in.');
+    server.reconnect = null;
+    server.current = required();
+    await user.click(within(dialog).getByRole('button', { name: button }));
+    expect(actions(send)).toEqual([action]);
+  });
+
+  it('tells the worker about refused access', async () => {
+    request.mockResolvedValue(false);
+    const { server, send, user } = setup(required());
+    server.reconnect = { phase: 'running' };
+    await user.click(await screen.findByRole('button', { name: 'Reconnect' }));
+    await waitFor(() => expect(actions(send)).toContain('dismiss'));
+    server.reconnect = { phase: 'failed', error: 'access-needed' };
+    server.current = required({ reconnect: server.reconnect });
+    expect(await screen.findByText('Allow access to the server to continue')).toBeInTheDocument();
   });
 });

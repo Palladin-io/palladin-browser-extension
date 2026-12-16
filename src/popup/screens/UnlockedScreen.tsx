@@ -103,6 +103,17 @@ function UnlockedContent({
       .catch(() => undefined);
     return () => { active = false; };
   }, [view, workspaceClient]);
+  const hasMcpServers = list.all.some(entry => entry.type === ENTRY_MCP);
+  const [needsReconnect, setNeedsReconnect] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!hasMcpServers) return;
+    let active = true;
+    // Without an answer the list shows no state rather than a wrong one.
+    workspaceClient.send({ type: 'workspace/mcp-servers' })
+      .then(({ reconnectRequired }) => { if (active) setNeedsReconnect(new Set(reconnectRequired.map(({ vaultId, entryId }) => `${vaultId}:${entryId}`))); })
+      .catch(() => { if (active) setNeedsReconnect(new Set()); });
+    return () => { active = false; };
+  }, [hasMcpServers, workspaceClient, viewRevision]);
   useEffect(() => { if (view === 'grants') markInboxSeen(); }, [view, pendingGrants.revision]);
   useEffect(() => { if (view !== 'grants') setGrantAgent(null); }, [view]);
   const setQuery = (query: string) => navigation.update({ query, scrollTop: 0, visibleCount: 100 });
@@ -325,6 +336,7 @@ function UnlockedContent({
                         priorityEntries={searching ? [] : list.forSite}
                         selectedId={selectedId}
                         onSelect={setSelected}
+                        needsReconnect={needsReconnect}
                       />
                     )}
                   </ListSection>

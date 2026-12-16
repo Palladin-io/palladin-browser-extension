@@ -2,6 +2,8 @@ import { mcpToolAccess, type McpCatalogTool, type McpCatalogV1, type McpToolPoli
 import type { WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
 import type { McpServerView, McpToolAccess, McpToolClassification, McpToolView } from '../../shared/workspace/mcp';
 import { hasGrantManagePermission } from '../capture/permissions';
+import type { McpConnections } from '../mcp/connections';
+import { listMcpServers } from '../mcp/upkeep';
 import type { Protocol2SessionAccessor, Protocol2VaultDataService } from '../vault/protocol2/service';
 import {
   mcpAuditToolRef, mcpRefreshesItself, openCurrentMcpCatalog, openMcpPolicy, sealMcpProposalAsCatalog, sealNextMcpPolicy,
@@ -33,6 +35,7 @@ export class McpActions {
   constructor(private readonly deps: {
     data: Pick<Protocol2VaultDataService, 'revealMcpServer' | 'refreshAfterWrite'>;
     session: Pick<Protocol2SessionAccessor, 'getAccessToken'>;
+    connections: Pick<McpConnections, 'view' | 'originsFor' | 'stateOf' | 'start' | 'confirm' | 'dismiss'>;
     randomUUID(): string;
   }) {}
 
@@ -45,6 +48,15 @@ export class McpActions {
     switch (command.type) {
       case 'workspace/mcp-server':
         return { ok: true, data: await this.load(command, operation) };
+      case 'workspace/mcp-servers': {
+        const servers = (await listMcpServers(operation)).filter(server => this.deps.connections.stateOf(server, server) === 'reconnectRequired');
+        return { ok: true, data: { reconnectRequired: servers.map(({ vaultId, entryId }) => ({ vaultId, entryId })) } };
+      }
+      case 'workspace/mcp-reconnect': {
+        const { connections } = this.deps;
+        if (command.action !== 'state') connections[command.action](command);
+        return { ok: true, data: connections.view(command) };
+      }
       case 'workspace/mcp-setting':
         await this.changeSetting(command, operation);
         return { ok: true, data: null };
@@ -75,10 +87,13 @@ export class McpActions {
     return this.withMaterial(scope, operation, (material, { description, signInEntryId }) => {
       const policy = openMcpPolicy(material, response);
       const catalog = openCurrentMcpCatalog(material, response, policy);
-      const { policyRevision, catalogRevision, proposal, connectionState, lastRefreshedAt } = response;
+      const { policyRevision, catalogRevision, proposal, lastRefreshedAt } = response;
+      const { connections } = this.deps;
       return {
         viewId: this.remember({ vaultId: scope.vaultId, entryId: scope.entryId, policyRevision, policy, catalogRevision, catalog, proposal }),
-        description, signInEntryId, connectionState, lastRefreshedAt, canChangePolicy,
+        description, signInEntryId, lastRefreshedAt, canChangePolicy,
+        connectionState: connections.stateOf(scope, response), reconnect: connections.view(scope),
+        signInOrigins: material.auth.kind === 'oauth' ? connections.originsFor(scope, material.auth.issuer) : null,
         authKind: material.auth.kind,
         apiKeyEntryId: material.auth.kind === 'header' ? material.auth.keyEntryId : null,
         autoRefresh: mcpRefreshesItself(material, response),

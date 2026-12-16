@@ -1059,5 +1059,18 @@
   "mcp.signInUnsupported": "Sign-in to this server is not supported",
   "mcp.accessNeeded": "Allow access to the server to continue",
   "mcp.signInElsewhere": "Sign in from the web panel or the CLI",
-  "mcp.keyLabel": "{name} API key"
+  "mcp.keyLabel": "{name} API key",
+  "mcp.reconnect": "Reconnect",
+  "mcp.reconnectFailed": "Reconnect failed",
+  "mcp.account.changeTitle": "Change the account for {name}?",
+  "mcp.account.current": "Current account",
+  "mcp.account.new": "New account",
+  "mcp.account.change": "Change account",
+  "mcp.previousSession.title": "Warning",
+  "mcp.previousSession.end": "End the previous session at {name}.",
+  "mcp.previousSession.dismiss": "Dismiss",
+  "common.dangerZone": "Danger Zone",
+  "mcp.account.cancelWarning": "If you cancel, {name} needs a new sign-in.",
+  "mcp.account.unknown": "Unknown account",
+  "mcp.account.other": "You signed in with another account"
 }

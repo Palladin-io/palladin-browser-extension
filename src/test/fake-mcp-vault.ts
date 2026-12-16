@@ -106,7 +106,7 @@ export class FakeMcpVault {
     return openCurrentMemberSecret(entryKey, memberSecret, keys.vaultKey, { organizationId: ORG, vaultId: VAULT, entryId, revision: currentRevision });
   }
 
-  async addEntry(secret: MemberSecret, entryId = randomUUID()): Promise<string> {
+  async addEntry(secret: MemberSecret, entryId: string = randomUUID()): Promise<string> {
     const envelopes = await sealCurrentCanonicalEntry({ organizationId: ORG, vaultId: VAULT, entryId, revision: '1', vaultKeyVersion: 1, vdkVersion: 1, memberKeyGeneration: 1 },
       secret, keys.vaultKey, keys.discoveryKey, 1);
     this.entries.set(entryId, { revision: 1n, detail: { deliveryPolicy: secret.entryType === 'mcp' ? 'callOnly' : 'standard' }, envelopes });

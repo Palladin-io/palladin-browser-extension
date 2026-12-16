@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { configuredPanelUrl } from '@shared/config/web-app';
 import type { EntryMetadata } from '../../background/vault/entry-metadata';
-import type { McpServerView, McpSetting, McpToolAccess, McpToolClassification, McpToolView } from '../../shared/workspace/mcp';
+import type { McpReconnectError, McpServerView, McpSetting, McpToolAccess, McpToolClassification, McpToolView } from '../../shared/workspace/mcp';
 import { DeleteEntryAction } from '../components/DeleteEntryAction';
 import { ScopeHeader } from '../components/EntryScopeHeader';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
@@ -11,11 +11,20 @@ import { useI18n, type TranslationKey } from '../i18n';
 import type { VaultClient } from '../vault/client';
 import type { WorkspaceClient } from '../workspace/client';
 import { WorkspaceError } from '../workspace/WorkspaceError';
+import { Button } from '../components/Button';
+import { DangerNotice } from '../components/DangerNotice';
+import { McpChangeDialog } from './McpChangeDialog';
 import { McpServerIcon } from './McpServerRow';
 import { McpToolBrowser } from './McpToolBrowser';
+import { revealAlert } from './reveal-alert';
+import { useMcpReconnect } from './useMcpReconnect';
 
 // Private-use sentinel so the translated sentence can place the bold tool name anywhere.
 const TOOL_TOKEN = '';
+
+const RECONNECT_ERRORS: Record<McpReconnectError, TranslationKey> = {
+  failed: 'mcp.reconnectFailed', denied: 'mcp.signInDenied', 'access-needed': 'mcp.accessNeeded', 'sign-in-unsupported': 'mcp.signInUnsupported', 'account-mismatch': 'mcp.account.other',
+};
 
 export function McpServerDetail({ entry, entries, client, vaultClient, onBack, onGrants, onLogs, onOpenEntry }: {
   entry: EntryMetadata;
@@ -69,6 +78,7 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
     setClassified(outcome); setSaving(false);
   }
 
+  const { view: reconnect, send: sendReconnect, start: startReconnect } = useMcpReconnect(client, entry, server, load);
   if (deleted) return <p className="entry-status" role="status">{t('vault.deleted')}</p>;
 
   if (toolsOpen && server) return (
@@ -102,7 +112,26 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
           <h2 title={entry.name}>{entry.name}</h2>
           <p>{entry.vaultName}</p>
         </div>
+        {server && server.connectionState !== 'connected' && server.signInOrigins
+          ? <Button variant="contrast" loading={reconnect?.phase === 'running'} disabled={reconnect?.phase === 'running'} onClick={startReconnect}>{t('mcp.reconnect')}</Button>
+          : null}
       </div>
+      {reconnect?.phase === 'account-mismatch' ? (
+        <McpChangeDialog title={t('mcp.account.changeTitle', { name: entry.name })} confirmLabel={t('mcp.account.change')} busy={false}
+          current={{ label: t('mcp.account.current'), value: reconnect.currentAccount ?? t('mcp.account.unknown') }}
+          next={{ label: t('mcp.account.new'), value: reconnect.newAccount ?? t('mcp.account.unknown') }}
+          onConfirm={() => sendReconnect('confirm')} onCancel={() => sendReconnect('dismiss')}>
+          <DangerNotice title={t('mcp.reconnect')}>{t('mcp.account.cancelWarning', { name: entry.name })}</DangerNotice>
+        </McpChangeDialog>
+      ) : null}
+      {reconnect?.phase === 'connected' && reconnect.previousSessionMayRemain ? <div className="danger-notice" data-tone="warning" role="alert">
+        <h3><span>{t('mcp.previousSession.title')}</span>
+          <button type="button" className="toolbar-icon" aria-label={t('mcp.previousSession.dismiss')} onClick={() => sendReconnect('dismiss')}>×</button></h3>
+        <p>{t('mcp.previousSession.end', { name: entry.name })}</p>
+      </div> : null}
+      {reconnect?.phase === 'failed' ? <ActionError>{t(RECONNECT_ERRORS[reconnect.error])}</ActionError> : null}
+      {server && server.connectionState !== 'connected' && server.authKind === 'oauth' && !server.signInOrigins
+        ? <p className="entry-status mcp-classified-status" role="status">{t('mcp.signInElsewhere')}</p> : null}
       {error ? <WorkspaceError error={error} /> : null}
       {actionError ? <ActionError>{t(actionError)}</ActionError> : null}
       <div className="detail-fields">
@@ -144,7 +173,6 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
 function ActionError({ children }: { children: string }): React.JSX.Element {
   return <p ref={revealAlert} className="entry-status vault-error" role="alert">{children}</p>;
 }
-const revealAlert = (node: HTMLElement | null): void => node?.scrollIntoView?.({ block: 'nearest' });
 
 function Field({ label, children }: { label: string; children: React.ReactNode }): React.JSX.Element {
   return <div className="detail-field"><span><small>{label}</small><span className="detail-field-value">{children}</span></span></div>;

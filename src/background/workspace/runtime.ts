@@ -5,6 +5,8 @@ import { EntryActions } from './entry-actions';
 import { McpActions } from './mcp-actions';
 import { handleMcpAdd } from '../mcp/add-actions';
 import { McpAddFlow } from '../mcp/add-flow';
+import { McpConnections } from '../mcp/connections';
+import { McpUpkeep } from '../mcp/upkeep';
 import { browserMcpPlatform } from '../mcp/platform';
 import { McpVaults } from '../mcp/vault';
 import { SubmissionActions } from './submission-actions';
@@ -46,7 +48,6 @@ const submissionActions = new SubmissionActions({
   data: vaultData,
   randomUUID: () => crypto.randomUUID(),
 });
-const mcpActions = new McpActions({ data: vaultData, session, randomUUID: () => crypto.randomUUID() });
 
 const mcpPlatform = browserMcpPlatform('Palladin');
 const mcpVaults = new McpVaults({ client: vaultClient, session, keyEpochFloor, writer: credentialWriter });
@@ -54,6 +55,14 @@ const mcpAdd = new McpAddFlow({
   platform: mcpPlatform, vaults: mcpVaults, data: vaultData, run: work => workspaceService.run(work),
   saved: () => publishVaultChanged(), randomUUID: () => crypto.randomUUID(),
 });
+
+const mcpConnections = new McpConnections({
+  platform: mcpPlatform, vaults: mcpVaults, data: vaultData, accessToken: session.getAccessToken, run: work => workspaceService.run(work), changed: () => publishVaultChanged(),
+});
+const mcpUpkeep = new McpUpkeep({
+  platform: mcpPlatform, vaults: mcpVaults, connections: mcpConnections, data: vaultData, accessToken: session.getAccessToken, changed: () => publishVaultChanged(), random: Math.random,
+});
+const mcpActions = new McpActions({ data: vaultData, session, connections: mcpConnections, randomUUID: () => crypto.randomUUID() });
 
 export const workspaceService: WorkspaceService = new WorkspaceService({
   session: sessionManager,
@@ -68,6 +77,7 @@ export const workspaceService: WorkspaceService = new WorkspaceService({
       submissionActions.clear();
       mcpActions.clear();
       mcpAdd.clear();
+      mcpConnections.clear();
     },
   },
   apiUrl: () => serverConfig.networkApiUrl,
@@ -78,3 +88,4 @@ function publishVaultChanged(): void {
   void chrome.runtime.sendMessage(vaultChanged()).catch(() => undefined);
 }
 sessionManager.hooks.onLocked(() => workspaceService.lock());
+sessionManager.hooks.onUnlocked(() => void workspaceService.run(operation => mcpUpkeep.run(operation)).catch(() => undefined));
