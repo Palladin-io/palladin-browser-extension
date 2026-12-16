@@ -297,3 +297,11 @@ describe('an MCP server', () => {
       .resolves.toMatchObject({ entryType: 'mcp', content: mcpSecret.content })
   })
 })
+
+it('lists a passkey, which the core can already read, as unsupported', async () => {
+  const { data } = setup([sealedHead(FUTURE, index('passkey', 'Passkey'), futureSecret), loginHead()])
+  const entry = (await data.refresh()).find(item => item.id === FUTURE)
+  expect(entry).toMatchObject({ name: 'Passkey', type: -1 })
+  expect(entry).not.toHaveProperty('urlDomain')
+  await expect(data.revealEntry(VAULT, FUTURE)).rejects.toMatchObject({ code: 'unsupported-type' })
+})

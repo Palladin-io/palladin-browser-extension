@@ -469,7 +469,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
         revision: cached.item.currentRevision,
       }
       const index = await openMemberIndex(cached.item.entryKey, cached.item.memberIndex, vaultKey, expected)
-      if (index.entryType === 'unsupported' || (index.entryType === 'mcp') !== mcp) {
+      if (ENTRY_TYPE_CODES[index.entryType] === ENTRY_TYPE_UNSUPPORTED || (index.entryType === 'mcp') !== mcp) {
         throw new VaultDataError('unsupported-type', 'Entry type is not supported')
       }
       openingMcpContent = mcp
@@ -1725,6 +1725,8 @@ const ENTRY_TYPE_CODES: Record<ReadVaultEntryTypeName, EntryTypeCode> = {
   script: ENTRY_TYPE_SCRIPT,
   creditCard: ENTRY_TYPE_CREDIT_CARD,
   mcp: ENTRY_TYPE_MCP,
+  // The core reads it, but no view or fill rule here handles it yet.
+  passkey: ENTRY_TYPE_UNSUPPORTED,
   unsupported: ENTRY_TYPE_UNSUPPORTED,
 }
 
