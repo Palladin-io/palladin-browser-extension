@@ -11,7 +11,7 @@ import { configuredPanelUrl } from '@shared/config/web-app';
 import { fillMessage } from '../vault/messages';
 import { EntryIcon } from './EntryIcon';
 import { Button } from './Button';
-import { ENTRY_UNSUPPORTED } from '../vault/entry-type';
+import { ENTRY_PASSKEY, ENTRY_UNSUPPORTED } from '../vault/entry-type';
 import { PopupIcon } from './PopupIcon';
 
 export function EntryDetail({
@@ -76,6 +76,7 @@ export function EntryDetail({
   }
   if (deleted) return <p className="entry-status" role="status">{t('vault.deleted')}</p>;
   const supported = entry.type !== ENTRY_UNSUPPORTED;
+  const releasable = supported && entry.type !== ENTRY_PASSKEY;
   const identity = <>
         {sharing ? <button className="toolbar-icon" aria-label={t('common.back')} title={t('common.back')} onClick={() => setSharing(false)}><PopupIcon name="back" /></button> : null}
         <EntryIcon
@@ -102,7 +103,7 @@ export function EntryDetail({
             {t(entry.type === 3 ? 'common.fill' : 'vault.logIn')}
           </Button>
         ) : null}
-        {supported ? <button className="toolbar-icon" aria-label={t('share.action')} title={t('share.action')} onClick={() => setSharing(true)}><PopupIcon name="share" /></button> : null}
+        {releasable ? <button className="toolbar-icon" aria-label={t('share.action')} title={t('share.action')} onClick={() => setSharing(true)}><PopupIcon name="share" /></button> : null}
       </div> : null}
       {sharing ? <SharingPanel client={workspaceClient} vaultClient={client} entries={[entry]} initialEntry={entry} initialCreate embedded heading={identity} onClose={() => setSharing(false)} /> : null}
       <div hidden={sharing}>
@@ -115,6 +116,7 @@ export function EntryDetail({
       <div className="detail-navigation">
       {supported ? <>
       {entry.type === 1 ? <TotpCaptureSurface revision={revision} entry={entry} /> : null}
+      {releasable ? <>
       <button className="detail-link" onClick={onGrants}>
         <PopupIcon name="agent" />
         {t('workspace.grants')}
@@ -130,6 +132,7 @@ export function EntryDetail({
         {t('share.history')}
         <PopupIcon name="chevron" />
       </button> : null}
+      </> : null}
       <button className="detail-link" onClick={onLogs}>
         <PopupIcon name="logs" />
         {t('workspace.logs')}

@@ -278,3 +278,16 @@ it('lets an Agent request for an unsupported Entry be denied but not approved', 
   expect(send.mock.calls.map(([command]) => command.type)).not.toContain('workspace/review-grant');
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'workspace/deny', grantId: 'pending' }));
 });
+
+it('lets an Agent request for a passkey only be denied', async () => {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-12-10T10:00:00Z' };
+  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/deny' ? null : { items: [grant], nextCursor: null } }));
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'GitHub', vaultName: 'Work', type: 4, username: 'alice-dev', updatedAt: '' }]} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
+  const deny = await screen.findByRole('button', { name: 'Deny' });
+  for (const name of ['Approve access', 'Review again']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  fireEvent.click(deny);
+  await screen.findByText('Select a request to review access.');
+  expect(send.mock.calls.map(([command]) => command.type)).not.toContain('workspace/review-grant');
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'workspace/deny', grantId: 'pending' }));
+});
