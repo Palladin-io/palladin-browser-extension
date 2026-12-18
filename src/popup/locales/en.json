@@ -637,7 +637,6 @@
   "share.entryLinks": "All links for this entry",
   "grant.fieldsLabel": "Accessible fields",
   "grant.otherMethods": "Other delivery methods",
-  "grant.unrequestedMethods": "The agent did not request these delivery methods. Granting them requires a separate request.",
   "icon.choose": "Choose icon",
   "icon.symbols": "Symbols",
   "icon.services": "Services",

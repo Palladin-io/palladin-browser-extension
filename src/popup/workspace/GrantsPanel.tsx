@@ -486,7 +486,6 @@ export function GrantsPanel({
                         <details className="grant-other-methods">
                           <summary>{t('grant.otherMethods')}<PopupIcon name="chevron" /></summary>
                           <div className="grant-other-method-options">
-                            <p>{t('grant.unrequestedMethods')}</p>
                             {CHANNELS.filter(bit => !(review.methods & bit)).map(bit => (
                               <label key={bit} className="workspace-check">
                                 <input type="checkbox" checked={false} disabled />

@@ -1353,7 +1353,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 .grant-other-methods > summary .popup-icon { width: 14px; height: 14px; transform: rotate(90deg); }
 .grant-other-methods[open] > summary .popup-icon { transform: rotate(-90deg); }
 .grant-other-method-options { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
-.grant-other-method-options > p { font-size: 11px; color: var(--cv-t3); line-height: 1.5; margin: 0; }
 .grant-other-method-options .workspace-check { color: var(--cv-t3); }
 
 .entry-detail .sharing-panel > .share-form-identity { padding: 12px; margin: 0 0 16px; border: 1px solid var(--cv-border); border-radius: 10px; background: var(--cv-surface); }
