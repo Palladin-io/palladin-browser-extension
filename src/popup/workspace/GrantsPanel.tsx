@@ -18,7 +18,7 @@ import type {
 } from '../../shared/workspace/commands';
 import { WorkspaceClientError, type WorkspaceClient } from './client';
 import { Button } from '../components/Button';
-import { ENTRY_UNSUPPORTED } from '../vault/entry-type';
+import { ENTRY_PASSKEY, ENTRY_UNSUPPORTED } from '../vault/entry-type';
 import { useI18n, type TranslationKey } from '../i18n';
 import { AgentIcon } from '../components/AgentIcon';
 import { SubmissionDetail } from './SubmissionDetail';
@@ -173,7 +173,8 @@ export function GrantsPanel({
       .then(data => { if (mounted.current && run === reasonRun.current) setAccessReason(data.reason); })
       .catch(error => { if (mounted.current && run === reasonRun.current) setReasonFailure(error instanceof WorkspaceClientError ? error.code : 'worker'); })
       .finally(() => { if (mounted.current && run === reasonRun.current) setReasonLoading(false); });
-    if (grant.status !== 'pending' || requestedEntry(grant)?.type === ENTRY_UNSUPPORTED) return;
+    const type = requestedEntry(grant)?.type;
+    if (grant.status !== 'pending' || type === ENTRY_UNSUPPORTED || type === ENTRY_PASSKEY) return;
     setBusy(true);
     try {
       const data = await client.send({
@@ -253,6 +254,8 @@ export function GrantsPanel({
     }
   }
   const entry = selected ? requestedEntry(selected) : null;
+  // Agent access to a passkey is not available yet: such a request can only be denied.
+  const denyOnly = entry?.type === ENTRY_PASSKEY;
   const selectedVaultName = entry?.vaultName ?? entries.find(item => item.vaultId === selected?.vaultId)?.vaultName ?? selected?.vaultName;
   return (
     <section
@@ -514,7 +517,7 @@ export function GrantsPanel({
                   </>
                 ) : entry?.type === ENTRY_UNSUPPORTED ? (
                   <p className="grant-reason">{t('entry.unsupportedUpdate')}</p>
-                ) : (
+                ) : denyOnly ? null : (
                   <Button
                     variant="subtle"
                     disabled={busy}
@@ -547,11 +550,11 @@ export function GrantsPanel({
               target={{ kind: 'grant', id: selected.id, vaultId: selected.vaultId, entryId: selected.entryId ?? undefined }} preview
               onViewAll={() => onShowLogs?.({ kind: 'grant', id: selected.id, vaultId: selected.vaultId, entryId: selected.entryId ?? undefined })} /> : null}
             {selected.status === 'pending' ? (
-              <PinnedActions>
+              <PinnedActions single={denyOnly}>
                 <Button type="button" variant="danger" disabled={busy} onClick={() => void decide('deny')}>
                   {t('grant.deny')}
                 </Button>
-                <Button
+                {denyOnly ? null : <Button
                   type="submit"
                   form={`grant-approval-${selected.id}`}
                   variant="positive"
@@ -559,7 +562,7 @@ export function GrantsPanel({
                   disabled={!review || !methods || (review.grant.type === 'granular' && !allFields && !fields.length)}
                 >
                   {t('grant.approve')}
-                </Button>
+                </Button>}
               </PinnedActions>
             ) : selected.canRevoke ? (
               <PinnedActions single>

@@ -980,5 +980,16 @@
   "audit.sentence.full.grant.revoked": "Vault {object} revoked for {agent}",
   "audit.sentence.full.grant.consumed": "{agent} used up vault {object}",
   "audit.sentence.full.grant.expired": "Vault {object} expired for {agent}",
-  "audit.sentence.auth.login-failed.unknown": "Failed sign-in"
+  "audit.sentence.auth.login-failed.unknown": "Failed sign-in",
+  "common.dangerZone": "Danger Zone",
+  "entry.typePasskey": "Passkey",
+  "vault.typeAll": "All types",
+  "vault.typePasskeys": "Passkeys",
+  "passkey.service": "Service",
+  "passkey.account": "Account",
+  "passkey.signature": "Signature",
+  "passkey.postQuantum": "Post-quantum ({algorithm})",
+  "passkey.standard": "Standard ({algorithm})",
+  "passkey.privateKey": "Private key",
+  "passkey.keyWarning": "Anyone with this key can sign in to this account."
 }

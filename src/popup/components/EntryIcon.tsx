@@ -7,6 +7,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_UNSUPPORTED,
   type EntryTypeCode,
 } from "../../background/vault/entry-metadata";
@@ -45,6 +46,7 @@ function TypeIcon({ type }: { readonly type: EntryTypeCode }): React.JSX.Element
   const name = type === ENTRY_TYPE_CREDENTIAL ? 'key'
     : type === ENTRY_TYPE_KEY ? 'terminal'
     : type === ENTRY_TYPE_CREDIT_CARD ? 'card'
+    : type === ENTRY_TYPE_PASSKEY ? 'passkey'
     : type === ENTRY_TYPE_UNSUPPORTED ? 'unsupported' : 'script';
   return <PopupIcon name={name} />;
 }
