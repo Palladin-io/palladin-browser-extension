@@ -81,7 +81,9 @@ export class PasskeyRequests {
     const status = await this.deps.status();
     if (status === 'locked') return { status: 'locked' };
     if (status !== 'unlocked' || this.pending.get(source.tabId)?.saving) return { status: 'fallback' };
-    const base = { requestId, source, request, scope, expires: this.deps.now() + LIFETIME_MS };
+    // A conditional request waits as long as the page's own call does; the document binding bounds it.
+    const conditional = request.kind === 'get' && request.conditional;
+    const base = { requestId, source, request, scope, expires: conditional ? Number.POSITIVE_INFINITY : this.deps.now() + LIFETIME_MS };
     if (request.kind === 'create') {
       this.pending.set(source.tabId, base);
       return { status: 'review' };

@@ -71,10 +71,19 @@ export class PasskeyController {
     this.release(current, parsed.data.result);
   }
 
+  /** Locking clears the worker's request; it resumes from the beginning after the next unlock. */
   sessionChanged(unlocked: boolean): void {
     const current = this.current;
-    if (current?.locked && unlocked) { current.locked = false; void this.begin(current); }
-    else if (!unlocked && current && current.request.kind === 'get' && current.request.conditional) this.deps.refreshSuggestions();
+    if (!current) return;
+    if (unlocked) {
+      if (current.locked) { current.locked = false; void this.begin(current); }
+      return;
+    }
+    // The save frame closes on lock and ends its request itself.
+    if (current.reviewing || current.locked) return;
+    current.locked = true;
+    if (current.request.kind === 'get' && current.request.conditional) this.deps.refreshSuggestions();
+    else this.surface.showLocked(current.request.kind === 'create' ? 'save' : 'sign-in');
   }
 
   stop(): void { const current = this.current; if (current) this.release(current, FALLBACK); }

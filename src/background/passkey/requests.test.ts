@@ -194,6 +194,21 @@ describe('PasskeyRequests sign-in', () => {
     expect(await subject.requests.sign(source, requestId, vaultId, entryId)).toEqual({ status: 'failed' });
   });
 
+  it('keeps a conditional request usable while the page waits, unlike a modal one', async () => {
+    let now = Date.parse('2026-12-18T10:00:00Z');
+    const subject = await withPasskey();
+    Object.assign(subject.deps, { now: () => now });
+    const requests = new PasskeyRequests(subject.deps);
+    const conditional = await requests.begin(source, requestId, get({ conditional: true }));
+    if (conditional.status !== 'choices') throw new Error('choices expected');
+    now += 60 * 60_000;
+    expect(await requests.signSuggestion(source, conditional.choices[0]!.vaultId, conditional.choices[0]!.entryId)).toBe(true);
+    const modal = await requests.begin(source, requestId, get());
+    if (modal.status !== 'choices') throw new Error('choices expected');
+    now += 6 * 60_000;
+    expect(await requests.sign(source, requestId, modal.choices[0]!.vaultId, modal.choices[0]!.entryId)).toEqual({ status: 'failed' });
+  });
+
   it('offers a conditional request only in the field suggestions of its own document', async () => {
     const subject = await withPasskey();
     const begun = await subject.requests.begin(source, requestId, get({ conditional: true }));

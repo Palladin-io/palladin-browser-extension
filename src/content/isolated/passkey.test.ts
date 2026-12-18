@@ -50,6 +50,17 @@ describe('PasskeyController', () => {
     await vi.waitFor(() => expect(subject.surface.showSignIn).toHaveBeenCalled());
   });
 
+  it('resumes a request after the Vault locks and unlocks again', async () => {
+    const subject = setup(command => command.type === 'begin' ? { status: 'choices', rpId: 'example.com', choices: [choice] } : null);
+    subject.controller.request(requestId, get);
+    await vi.waitFor(() => expect(subject.surface.showSignIn).toHaveBeenCalledTimes(1));
+    subject.controller.sessionChanged(false);
+    expect(subject.surface.showLocked).toHaveBeenCalledWith('sign-in');
+    subject.controller.sessionChanged(true);
+    await vi.waitFor(() => expect(subject.surface.showSignIn).toHaveBeenCalledTimes(2));
+    expect(subject.send.mock.calls.filter(([command]) => command.type === 'begin')).toHaveLength(2);
+  });
+
   it('hands the request to the browser on "use another device"', async () => {
     const subject = setup(command => command.type === 'begin' ? { status: 'choices', rpId: 'example.com', choices: [choice] } : { status: 'fallback' });
     subject.controller.request(requestId, get);
