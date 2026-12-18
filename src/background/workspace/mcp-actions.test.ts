@@ -153,8 +153,9 @@ describe('MCP server view', () => {
     expect(context.writes).toEqual([]);
   });
 
-  it('tells a member without GrantManage that the policy is read-only', async () => {
+  it('tells a member without both VaultManage and GrantManage that the policy is read-only', async () => {
     await expect(setup(sealedServer(), { permissions: 8 }).view()).resolves.toMatchObject({ canChangePolicy: false });
+    await expect(setup(sealedServer(), { permissions: 32 }).view()).resolves.toMatchObject({ canChangePolicy: false });
   });
 
   it('shows no tools of a catalog no member approved, whatever the server setting says', async () => {

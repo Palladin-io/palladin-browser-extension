@@ -2,7 +2,7 @@ import { mcpToolAccess, type McpCatalogTool, type McpCatalogV1, type McpToolPoli
 import type { WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
 import type { McpServerView, McpToolAccess, McpToolClassification, McpToolView } from '../../shared/workspace/mcp';
 import { shownMcpUrl } from '../../shared/workspace/mcp-url';
-import { hasGrantManagePermission } from '../capture/permissions';
+import { hasGrantManagePermission, hasVaultManagePermission } from '../capture/permissions';
 import type { McpConnections } from '../mcp/connections';
 import { listMcpServers } from '../mcp/upkeep';
 import type { Protocol2SessionAccessor, Protocol2VaultDataService } from '../vault/protocol2/service';
@@ -85,7 +85,9 @@ export class McpActions {
   private async open(scope: McpScope, operation: WorkspaceOperation): Promise<McpServerView> {
     const response = await operation.request(serverPath(scope), 'GET') as McpServerResponse;
     this.assertNotReplayed(scope, response.stateRevision);
-    const canChangePolicy = hasGrantManagePermission(await this.deps.session.getAccessToken());
+    const token = await this.deps.session.getAccessToken();
+    // Policy and access work needs the server's secret, which only VaultManage opens.
+    const canChangePolicy = hasGrantManagePermission(token) && hasVaultManagePermission(token);
     return this.withMaterial(scope, operation, (material, { description, signInEntryId, revision, extraHeaderNames, olderThanSeen }) => {
       const policy = openMcpPolicy(material, response);
       const catalog = openCurrentMcpCatalog(material, response, policy);
