@@ -1859,3 +1859,8 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .grant-methods-hint { display: inline-flex; color: var(--cv-t3); cursor: help; }
 .grant-methods-hint .popup-icon, .grant-direct-warning .popup-icon { width: 14px; height: 14px; }
 .grant-direct-warning { display: inline-flex; margin-left: 6px; color: var(--cv-pending); }
+.warning-zone { padding: 14px 16px; border: 1px solid var(--cv-pending); border-radius: 12px; background: var(--cv-surface); }
+.warning-zone h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--cv-t1); font-size: 13px; font-weight: 600; }
+.warning-zone-label { color: var(--cv-pending); }
+.warning-zone-separator { color: var(--cv-t3); }
+.warning-zone p { margin: 8px 0 0; color: var(--cv-t2); font-size: 12px; line-height: 1.5; }

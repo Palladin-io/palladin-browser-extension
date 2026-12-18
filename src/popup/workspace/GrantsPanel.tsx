@@ -3,6 +3,7 @@ import { RelativeTime } from '../components/RelativeTime';
 import { useWorkspaceListRevision } from './useWorkspaceListRevision';
 import { EntryScopeHeader, ScopeHeader } from '../components/EntryScopeHeader';
 import { EntryIcon } from '../components/EntryIcon';
+import { WarningZone } from '../components/WarningZone';
 import { PopupIcon } from '../components/PopupIcon';
 import { FilterSelect } from '../components/FilterSelect';
 import { RefreshButton } from '../components/RefreshButton';
@@ -501,7 +502,7 @@ export function GrantsPanel({
                         </details>
                       ) : null}
                       {methods & 1 ? (
-                        <p className="grant-reason">{t('grant.getWarning')}</p>
+                        <WarningZone title={t('grant.getWarningTitle')}>{t('grant.getWarning')}</WarningZone>
                       ) : null}
                       </div>
                       {review.grant.type === 'granular' ? (
