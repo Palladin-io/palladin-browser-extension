@@ -1,6 +1,6 @@
 /** Reads, creates and updates MCP server Entries: everything that needs the Vault key. Worker only. */
 import {
-  currentVaultPlaintext, encodeBase64Url, fromBase64, generateMcpKeys, mcpCatalogRef, mcpToolChanged, mcpToolDigest, openCurrentMemberSecret, openMcpGrantScope,
+  currentVaultPlaintext, encodeBase64Url, fromBase64, mcpCheckMemberSecretSuccessor, generateMcpKeys, mcpCatalogRef, mcpToolChanged, mcpToolDigest, openCurrentMemberSecret, openMcpGrantScope,
   sealCurrentCanonicalEntry, sealMcpAccessPackage, sealMcpCatalog, sealMcpGrantScope, sealMcpTokenState, sealMcpToolPolicy, vaultSigningPublication, wipe,
   type McpAccessPackageV1, type McpAuth, type McpCatalogTool, type McpCatalogV1, type McpListedTool, type McpObjectEnvelope, type McpReducedTool,
   type McpTokenStateV1, type SecretKeyHandle,
@@ -157,6 +157,16 @@ export class McpVault {
 
   /** The body of an `UpdateEntryRequest` with a fresh package for every Agent that has access. */
   async sealUpdate(current: McpEntry, secret: McpMemberSecret, newKey?: { entryId: string; secret: MemberSecret }): Promise<object> {
+    // The keys stay, or one state key rotation renews the state and policy keys; anything else is refused before sealing.
+    const [previous, next] = [current.secret, secret].map(value => currentVaultPlaintext.encodeMemberSecret(value));
+    try {
+      mcpCheckMemberSecretSuccessor(previous!, next!);
+    } catch {
+      throw new WorkspaceError('invalid');
+    } finally {
+      wipe(previous!);
+      wipe(next!);
+    }
     const update = await this.deps.writer.prepareEntryUpdate(
       this.vault, current.detail, current.secret, secret, this.vaultKey, this.discoveryKey, this.assertCurrent);
     return { ...update, mcpGrantPackages: await this.sealPackages(current, secret, newKey) };

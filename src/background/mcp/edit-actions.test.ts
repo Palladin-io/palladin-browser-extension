@@ -10,6 +10,8 @@ import { McpConnections } from './connections';
 import { handleMcpEdit } from './edit-actions';
 import type { McpPlatform } from './platform';
 import { newKeySecret } from './vault';
+import { generateMcpKeys } from '@palladin/crypto';
+import type { McpMemberSecret } from '../vault/protocol2/service';
 
 vi.mock('../../shared/crypto/member-key', async () => (await import('../../test/fake-vault-keys')).memberKeyModule);
 vi.mock('../vault/protocol2/vault-keys', async () => (await import('../../test/fake-vault-keys')).vaultKeysModule);
@@ -90,6 +92,24 @@ describe('editing a server in place', () => {
     expect(expired.package).toBeNull();
     kept.agent = generateAgentKeyPair();
     await expect(reply(edit(entryId, { revision: '2', name: 'Other' }))).resolves.toEqual({ ok: false, code: 'recipient-changed', agentId: kept.agentId });
+    expect(vault.sent('PUT', entryId)).toHaveLength(1);
+  });
+
+  it('seals no revision whose keys changed outside one state key rotation', async () => {
+    const entryId = await add('oauth');
+    const refused = (change: (content: McpMemberSecret['content']) => McpMemberSecret['content']) => vault.service.run(operation =>
+      vault.vaults.open(VAULT, operation, async vault => {
+        const current = await vault.readServer(entryId);
+        const body = await vault.sealUpdate(current, { ...current.secret, content: change(current.secret.content) });
+        await operation.request(`/api/vaults/${VAULT}/mcp-servers/${entryId}`, 'PUT', { update: body, resetConnection: false });
+      }));
+    const fresh = generateMcpKeys();
+    for (const change of [
+      (content: McpMemberSecret['content']) => ({ ...content, catalogKey: fresh.catalogKey }),
+      (content: McpMemberSecret['content']) => ({ ...content, stateKey: { ...fresh.stateKey, version: content.stateKey.version + 2 }, policyKey: fresh.policyKey }),
+    ]) await expect(refused(change)).rejects.toMatchObject({ code: 'invalid' });
+    // The same path seals a revision with unchanged keys.
+    await expect(refused(content => content)).resolves.toBeUndefined();
     expect(vault.sent('PUT', entryId)).toHaveLength(1);
   });
 
