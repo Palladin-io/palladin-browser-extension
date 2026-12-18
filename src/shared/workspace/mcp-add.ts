@@ -2,7 +2,7 @@ import type { McpToolView } from './mcp';
 
 export type McpAddStep = 'offered' | 'detecting' | 'signin' | 'waiting' | 'denied' | 'connected' | 'apikey' | 'apikey-ok' | 'apikey-failed' | 'tools';
 export type McpAddError =
-  | 'detect-failed' | 'auth-not-required' | 'sign-in-unsupported' | 'access-needed' | 'connect-failed' | 'tools-failed' | 'tools-too-many' | 'save-failed' | 'changed-meanwhile' | 'older-data' | 'forbidden';
+  | 'detect-failed' | 'auth-not-required' | 'sign-in-unsupported' | 'access-needed' | 'connect-failed' | 'tools-failed' | 'tools-too-many' | 'save-failed' | 'changed-meanwhile' | 'older-data' | 'recipient-changed' | 'forbidden';
 
 /**
  * What the popup may know about a server that is being added. The browser closes the popup when a permission or

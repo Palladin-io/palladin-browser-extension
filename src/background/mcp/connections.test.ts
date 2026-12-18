@@ -171,7 +171,7 @@ describe('reconnecting', () => {
     provider.answer = async url => {
       const entry = vault.entries.get(target.entryId)!;
       const secret = await vault.open(target.entryId) as Awaited<ReturnType<typeof stored>>['secret'];
-      const moved = { ...secret, content: { ...secret.content, server: { url: 'https://other.example.com/mcp', host: 'other.example.com' } } };
+      const moved = { ...secret, content: { ...secret.content, server: { url: 'https://other.example.com/mcp', host: 'other.example.com' }, auth: { ...secret.content.auth, resource: 'https://other.example.com/mcp' } } };
       entry.envelopes = vault.entries.get(await vault.addEntry(moved as never, target.entryId))!.envelopes;
       return url;
     };

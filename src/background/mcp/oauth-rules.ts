@@ -1,5 +1,5 @@
 /** The sign-in rules for MCP servers as pure functions, so the shared cases check exactly what the worker runs. */
-import { mcpServerOrigin } from '@palladin/crypto';
+import { mcpResourceMatches, mcpServerOrigin } from '@palladin/crypto';
 import { parseObject, publicHttpsUrl } from './http';
 
 /** `unavailable`: the server offers no sign-in this client may use. The others name a rule the answers break. */
@@ -64,7 +64,8 @@ export function readResourceMetadata(serverUrl: string, metadataUrl: string, met
   if (typeof document?.resource !== 'string') return null;
   const origin = mcpServerOrigin(serverUrl);
   const allowed = [serverResource(serverUrl), ...(new URL(metadataUrl).href === `${origin}${RESOURCE_PATH}` ? [origin] : [])];
-  if (!allowed.includes(comparableResource(document.resource))) return 'mismatch';
+  // The same rule every reader of a saved server applies, so nothing is stored that a client would refuse later.
+  if (!allowed.includes(comparableResource(document.resource)) || !mcpResourceMatches({ url: serverUrl, host: new URL(origin).hostname }, document.resource)) return 'mismatch';
   const issuer = strings(document.authorization_servers)?.[0];
   return publicHttpsUrl(issuer) ? { issuer: issuer!, resource: document.resource, scopes: strings(document.scopes_supported) } : null;
 }

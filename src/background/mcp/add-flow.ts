@@ -415,7 +415,7 @@ function configOf(flow: Flow, newKeyEntryId: string | null): McpServerConfig {
 
 const editFailure = (error: unknown): McpAddError => {
   const code = error instanceof WorkspaceError ? error.code : null;
-  return code === 'older-data' ? 'older-data' : code === 'conflict' ? 'changed-meanwhile' : code === 'forbidden' ? 'forbidden' : 'save-failed';
+  return code === 'recipient-changed' ? 'recipient-changed' : code === 'older-data' ? 'older-data' : code === 'conflict' ? 'changed-meanwhile' : code === 'forbidden' ? 'forbidden' : 'save-failed';
 };
 
 const isTooLarge = (error: unknown): boolean => error instanceof McpUpstreamError && error.code === 'too-large';

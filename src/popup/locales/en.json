@@ -1087,5 +1087,6 @@
   "mcp.hostChange.headers.remove": "Remove",
   "submission.usedByMcp": "An MCP server with Agent access uses this key. Change the key in the web panel.",
   "mcp.olderData": "Palladin returned older data than this device has seen.",
-  "mcp.headerPrefix": "Header prefix"
+  "mcp.headerPrefix": "Header prefix",
+  "mcp.recipientChanged": "An Agent's key has changed. Revoke its access first, then grant it again."
 }

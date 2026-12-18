@@ -1,3 +1,4 @@
+import { generateAgentKeyPair } from '@palladin/crypto-testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeMcpProvider, ISSUER, MCP_URL } from '../../test/fake-mcp-provider';
 import { FakeMcpVault } from '../../test/fake-mcp-vault';
@@ -77,6 +78,19 @@ describe('editing a server in place', () => {
     expect(vault.servers.get(entryId)).toMatchObject({ connectionState: 'connected', stateRevision: '1' });
     expect((await vault.openPackage(grant)).payload.server).toMatchObject({ url: MCP_URL });
     expect(provider.requests).toEqual([]);
+  });
+
+  it('seals nothing when an Agent now has another key than the one given access, and leaves out an expired access', async () => {
+    const entryId = await add('oauth');
+    const kept = await vault.addGrant(entryId);
+    const expired = await vault.addGrant(entryId, { expiresAt: '2020-01-01T00:00:00Z' });
+    await send(edit(entryId, { name: 'Reports' }));
+    expect(vault.sent('PUT', entryId)[0]!.body.update.mcpGrantPackages.map((item: { package: { grantId: string } }) => item.package.grantId)).toEqual([kept.grantId]);
+    expect((await vault.openPackage(kept)).scope).toMatchObject({ kind: 'readOnly', recipient: { agentId: kept.agentId } });
+    expect(expired.package).toBeNull();
+    kept.agent = generateAgentKeyPair();
+    await expect(reply(edit(entryId, { revision: '2', name: 'Other' }))).resolves.toMatchObject({ ok: false, code: 'recipient-changed' });
+    expect(vault.sent('PUT', entryId)).toHaveLength(1);
   });
 
   it('refuses a revision the member did not see, and an access change without the permission', async () => {

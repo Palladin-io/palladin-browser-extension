@@ -130,5 +130,5 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
 
 function failureOf(error: unknown): TranslationKey {
   const code = error instanceof WorkspaceClientError ? error.code : null;
-  return code === 'older-data' ? 'mcp.olderData' : code === 'conflict' ? 'mcp.changedMeanwhile' : code === 'forbidden' ? 'mcp.editForbidden' : 'mcp.saveFailed';
+  return code === 'recipient-changed' ? 'mcp.recipientChanged' : code === 'older-data' ? 'mcp.olderData' : code === 'conflict' ? 'mcp.changedMeanwhile' : code === 'forbidden' ? 'mcp.editForbidden' : 'mcp.saveFailed';
 }

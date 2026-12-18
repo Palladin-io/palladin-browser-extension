@@ -33,6 +33,8 @@ export const isMcpHeaderName = (name: string): boolean => HEADER_NAME.test(name)
 type HostOf = (url: string) => string | null;
 
 function publicHost(text: string): string | null {
+  // As strict as the core, which decides in the worker: an exact scheme, no backslash, no `@` or `%` in the host part.
+  if (!text.startsWith('https://') || text.includes('\\') || /[@%]/.test(text.slice(8).split(/[/?#]/)[0]!)) return null;
   try {
     const url = new URL(text);
     return url.protocol === 'https:' && !url.username && !url.password && !url.hash && !isLocalAddress(text) ? url.hostname : null;

@@ -27,7 +27,7 @@ interface KeyDraft { headerName?: string; value?: string; mode: 'new' | 'existin
 const POLL_MS = 500;
 const ERRORS: Record<McpAddError, TranslationKey> = {
   'detect-failed': 'mcp.detectFailed', 'auth-not-required': 'mcp.authNotRequired', 'sign-in-unsupported': 'mcp.signInUnsupported', 'access-needed': 'mcp.accessNeeded',
-  'connect-failed': 'mcp.connectFailed', 'tools-failed': 'mcp.toolsFailed', 'tools-too-many': 'mcp.tooManyTools', 'save-failed': 'mcp.saveFailed', 'changed-meanwhile': 'mcp.changedMeanwhile', 'older-data': 'mcp.olderData', forbidden: 'mcp.editForbidden',
+  'connect-failed': 'mcp.connectFailed', 'tools-failed': 'mcp.toolsFailed', 'tools-too-many': 'mcp.tooManyTools', 'save-failed': 'mcp.saveFailed', 'changed-meanwhile': 'mcp.changedMeanwhile', 'older-data': 'mcp.olderData', 'recipient-changed': 'mcp.recipientChanged', forbidden: 'mcp.editForbidden',
 };
 const isRunning = (view: McpAddView | null): boolean => view !== null && (view.busy !== null || view.step === 'waiting' || (view.step === 'detecting' && !view.error));
 

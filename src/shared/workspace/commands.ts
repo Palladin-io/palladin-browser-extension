@@ -337,7 +337,7 @@ export interface WorkspaceResults {
 export type WorkspaceErrorCode =
   'reason-contract' | 'reason-key' | 'reason-proof'
   | 'approver-keys' | 'unverified' | 'stale-target' | 'type-mismatch' | 'secret-not-nfc' | 'submission-decided' | 'agent-has-access'
-  | 'older-data' | 'used-by-mcp' | 'access-needed' | 'auth-not-required' | 'account-mismatch'
+  | 'recipient-changed' | 'older-data' | 'used-by-mcp' | 'access-needed' | 'auth-not-required' | 'account-mismatch'
   | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
 export type WorkspaceReply =
   | { ok: true; data: WorkspaceResults[keyof WorkspaceResults] }

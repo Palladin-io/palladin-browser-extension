@@ -23,3 +23,8 @@ describe.each([['popup', undefined], ['worker', (url: string) => publicHttpsUrl(
     expect(keyAuth({ name: 'authorization', value: 'bearer  synthetic' })).toMatchObject({ prefix: 'bearer ', secret: 'synthetic' });
   });
 });
+
+it.each(['HTTPS://mcp.example.com/mcp', 'https:\\\\mcp.example.com\\mcp', 'https://user%40x@mcp.example.com/mcp', 'https://mcp%2Eexample.com/mcp'])('the popup refuses %s as the core does', url => {
+  expect(readMcpSource(url).servers).toEqual([]);
+  expect(readMcpSource(url, text => publicHttpsUrl(text)?.hostname ?? null).servers).toEqual([]);
+});

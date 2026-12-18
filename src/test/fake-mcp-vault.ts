@@ -26,7 +26,7 @@ interface StoredServer extends McpServerResponse {
   lease: { token: string; until: number } | null;
 }
 interface StoredGrant {
-  grantId: string; agentId: string; agent: ReturnType<typeof generateAgentKeyPair>; mcpEntryId: string; packageRevision: bigint;
+  grantId: string; agentId: string; agent: ReturnType<typeof generateAgentKeyPair>; mcpEntryId: string; packageRevision: bigint; expiresAt: string | null;
   memberScope: McpObjectEnvelope; package: unknown;
 }
 interface PackageBody { package: { grantId: string }; memberScope: McpObjectEnvelope }
@@ -141,12 +141,16 @@ export class FakeMcpVault {
   }
 
   /** Gives an Agent access; its first package is never opened, so only its scope is sealed. */
-  async addGrant(mcpEntryId: string): Promise<StoredGrant> {
+  async addGrant(mcpEntryId: string, { expiresAt = null as string | null } = {}): Promise<StoredGrant> {
     const { content } = await this.open(mcpEntryId) as McpMemberSecret;
     const grantId = randomUUID();
-    const grant: StoredGrant = { grantId, agentId: randomUUID(), agent: generateAgentKeyPair(), mcpEntryId, packageRevision: 4n, package: null,
-      memberScope: sealMcpGrantScope(mcpKeyHandles(content).policyKey, { organizationId: ORG, vaultId: VAULT, entryId: mcpEntryId, grantId, packageRevision: '4', stateKeyVersion: content.stateKey.version },
-        { schema: 'palladin.mcp-grant-scope.v1', kind: 'readOnly' }) };
+    const agentId = randomUUID();
+    const agent = generateAgentKeyPair();
+    const grant: StoredGrant = { grantId, agentId, agent, mcpEntryId, packageRevision: 4n, package: null, expiresAt,
+      memberScope: sealMcpGrantScope(keys.vaultKey, { organizationId: ORG, vaultId: VAULT, entryId: mcpEntryId, grantId, packageRevision: '4', vaultKeyVersion: 1 }, {
+        scope: { kind: 'readOnly' }, expiresAt, stateKeyVersion: content.stateKey.version,
+        recipient: { agentId, agentAccessEpoch: 1, agentKeyVersion: 1, keySuiteId: agent.keySuiteId, publicKey: encodeBase64Url(agent.publicKey) },
+      }) };
     this.grants.push(grant);
     return grant;
   }
@@ -154,8 +158,8 @@ export class FakeMcpVault {
   /** The package as the Agent opens it, against the revisions the API names. */
   async openPackage(grant: StoredGrant) {
     const { content } = await this.open(grant.mcpEntryId) as McpMemberSecret;
-    const scope = openMcpGrantScope(mcpKeyHandles(content).policyKey, { organizationId: ORG, vaultId: VAULT, entryId: grant.mcpEntryId, grantId: grant.grantId,
-      packageRevision: String(grant.packageRevision), stateKeyVersion: content.stateKey.version }, grant.memberScope);
+    const scope = openMcpGrantScope(keys.vaultKey, { organizationId: ORG, vaultId: VAULT, entryId: grant.mcpEntryId, grantId: grant.grantId,
+      packageRevision: String(grant.packageRevision), vaultKeyVersion: 1, stateKeyVersion: content.stateKey.version }, grant.memberScope);
     return { scope, payload: openMcpAccessPackageAsAgent(grant.package as never, grant.agent.privateKey, {
       organizationId: ORG, vaultId: VAULT, mcpEntryId: grant.mcpEntryId, grantId: grant.grantId, agentId: grant.agentId, agentAccessEpoch: 1,
       mcpRevision: String(this.entries.get(grant.mcpEntryId)!.revision), packageRevision: String(grant.packageRevision),
@@ -239,7 +243,8 @@ export class FakeMcpVault {
   private applyUpdate(entryId: string, update: Body, newKey?: Body): void {
     const entry = this.entries.get(entryId)!;
     if (update.baseRevision !== String(entry.revision)) throw new Refusal(409, 'stale-revision');
-    const grants = this.grants.filter(grant => grant.mcpEntryId === entryId);
+    // An expired access needs no package, as the backend allows within its tolerance.
+    const grants = this.grants.filter(grant => grant.mcpEntryId === entryId && (grant.expiresAt === null || Date.parse(grant.expiresAt) > Date.now()));
     if (grants.length && !(this.permissions & 32)) throw new Refusal(403, 'forbidden');
     const packages = update.mcpGrantPackages as PackageBody[];
     if (JSON.stringify(grants.map(grant => grant.grantId).sort()) !== JSON.stringify(packages.map(item => item.package.grantId).sort())) throw new Refusal(409, 'mcp-grant-refresh-incomplete');

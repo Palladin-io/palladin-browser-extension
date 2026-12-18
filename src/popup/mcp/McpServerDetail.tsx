@@ -26,7 +26,7 @@ import { plainText, SuppliedText } from './SuppliedText';
 const TOOL_TOKEN = '';
 
 const RECONNECT_ERRORS: Record<McpReconnectError, TranslationKey> = {
-  failed: 'mcp.reconnectFailed', denied: 'mcp.signInDenied', 'access-needed': 'mcp.accessNeeded', 'sign-in-unsupported': 'mcp.signInUnsupported', 'account-mismatch': 'mcp.account.other', 'older-data': 'mcp.olderData',
+  failed: 'mcp.reconnectFailed', denied: 'mcp.signInDenied', 'access-needed': 'mcp.accessNeeded', 'sign-in-unsupported': 'mcp.signInUnsupported', 'account-mismatch': 'mcp.account.other', 'older-data': 'mcp.olderData', 'recipient-changed': 'mcp.recipientChanged',
 };
 
 export function McpServerDetail({ entry, entries, client, vaultClient, onBack, onGrants, onLogs, onOpenEntry, onEditConnection }: {

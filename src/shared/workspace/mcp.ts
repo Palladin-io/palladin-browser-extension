@@ -27,7 +27,7 @@ export const MCP_RECONNECT_ACTIONS = ['start', 'state', 'confirm', 'dismiss'] as
 /** The member's answer about extra headers when a server moves to another origin. */
 export const MCP_EXTRA_HEADER_CHOICES = ['keep', 'remove'] as const;
 export type McpExtraHeaderChoice = (typeof MCP_EXTRA_HEADER_CHOICES)[number];
-export type McpReconnectError = 'older-data' | 'failed' | 'denied' | 'access-needed' | 'sign-in-unsupported' | 'account-mismatch';
+export type McpReconnectError = 'recipient-changed' | 'older-data' | 'failed' | 'denied' | 'access-needed' | 'sign-in-unsupported' | 'account-mismatch';
 /** The sign-in window closes the popup, so the worker keeps the outcome until the member has seen it or the Vault locks. */
 export type McpReconnectView =
   | { phase: 'running' }

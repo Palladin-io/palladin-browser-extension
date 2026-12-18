@@ -352,6 +352,6 @@ function failureOf(error: unknown): McpReconnectError | null {
     if (error.code === 'cancelled') return null;
     return error.code === 'access-denied' ? 'denied' : error.code.startsWith('mcp-') ? 'sign-in-unsupported' : 'failed';
   }
-  if (error instanceof WorkspaceError && (error.code === 'access-needed' || error.code === 'account-mismatch' || error.code === 'older-data')) return error.code;
+  if (error instanceof WorkspaceError && (error.code === 'access-needed' || error.code === 'account-mismatch' || error.code === 'older-data' || error.code === 'recipient-changed')) return error.code;
   return 'failed';
 }

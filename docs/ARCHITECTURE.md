@@ -431,7 +431,9 @@ store. It outlives a lock, a worker restart, a sign-out and every new snapshot o
 cache, because a server can cause all of them. An older revision is shown with a warning,
 but nothing can be changed or granted from it; the same applies when the highest revision
 could not be stored. Work without a member's action synchronizes first and signs nothing
-when the revisions differ.
+when the revisions differ. Every Agent package comes from the members' copy of the grant
+scope under the Vault key, which names the Agent, its key and the end of the access:
+another Agent or key stops the whole save, and an expired access gets no new package.
 
 The web panel can hand a server over with `palladin.mcp.handover.v1`: an address and a
 name, or the IDs of a stored server. Any script of the page can send that, so it is a hint

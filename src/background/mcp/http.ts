@@ -18,7 +18,8 @@ export class McpUpstreamError extends Error {
  * stays unknown, because a browser does not show it.
  */
 export function publicHttpsUrl(text: unknown): URL | null {
-  if (typeof text !== 'string') return null;
+  // A saved server must name its scheme exactly so; the core refuses it otherwise when it seals or opens the Entry.
+  if (typeof text !== 'string' || !text.startsWith('https://') || text.includes('\\')) return null;
   try {
     const origin = mcpServerOrigin(text);
     const url = new URL(text);
