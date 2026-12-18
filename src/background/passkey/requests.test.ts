@@ -194,7 +194,7 @@ describe('PasskeyRequests sign-in', () => {
     expect(await subject.requests.sign(source, requestId, vaultId, entryId)).toEqual({ status: 'failed' });
   });
 
-  it('keeps a conditional request usable while the page waits, unlike a modal one', async () => {
+  it('keeps a conditional request usable while the page waits, unlike a modal one past the longest page deadline', async () => {
     let now = Date.parse('2026-12-18T10:00:00Z');
     const subject = await withPasskey();
     Object.assign(subject.deps, { now: () => now });
@@ -205,7 +205,7 @@ describe('PasskeyRequests sign-in', () => {
     expect(await requests.signSuggestion(source, conditional.choices[0]!.vaultId, conditional.choices[0]!.entryId)).toBe(true);
     const modal = await requests.begin(source, requestId, get());
     if (modal.status !== 'choices') throw new Error('choices expected');
-    now += 6 * 60_000;
+    now += 11 * 60_000;
     expect(await requests.sign(source, requestId, modal.choices[0]!.vaultId, modal.choices[0]!.entryId)).toEqual({ status: 'failed' });
   });
 

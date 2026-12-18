@@ -51,7 +51,8 @@ interface Pending {
   ended?: boolean;
 }
 
-const LIFETIME_MS = 5 * 60_000;
+// Not shorter than the longest page-side deadline of an explicit request (`webauthn.ts`).
+const LIFETIME_MS = 10 * 60_000;
 const FALLBACK: PasskeyPageResult = { status: 'fallback' };
 const key = (vaultId: string, entryId: string) => `${vaultId}\n${entryId}`;
 // The vector policy of the crypto contract: a passkey is used by the runtime, never read by an agent.
