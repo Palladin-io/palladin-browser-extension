@@ -38,6 +38,18 @@ const states: Record<string, TranslationKey> = {
   superseded: 'grant.superseded',
 };
 const shortId = (value: string) => `${value.slice(0, 8)}…${value.slice(-6)}`;
+// Grant method bits in display order, from the Palladin extension to Direct (get).
+const CHANNELS = [4, 2, 8, 16, 1] as const;
+type Channel = (typeof CHANNELS)[number];
+const ALL_CHANNELS = CHANNELS.reduce<number>((mask, bit) => mask | bit, 0);
+const CHANNEL_LABELS: Record<Channel, TranslationKey> = {
+  4: 'grant.inject',
+  2: 'grant.exec',
+  8: 'grant.hermes',
+  16: 'grant.playwright',
+  1: 'grant.get',
+};
+
 export function GrantsPanel({
   client,
   revision,
@@ -440,7 +452,19 @@ export function GrantsPanel({
                       </div>
                       <div className="grant-control-section">
                       <p className="field-label">{t('grant.methods')}</p>
-                      {([1, 2, 4] as const)
+                      {review.methods === ALL_CHANNELS ? (
+                        <label className="workspace-check">
+                          <input
+                            type="checkbox"
+                            checked={methods === ALL_CHANNELS}
+                            onChange={(event) =>
+                              setMethods(event.target.checked ? ALL_CHANNELS : 0)
+                            }
+                          />
+                          {t('grant.allChannels')}
+                        </label>
+                      ) : null}
+                      {CHANNELS
                         .filter((bit) => review.methods & bit)
                         .map((bit) => (
                           <label key={bit} className="workspace-check">
@@ -455,24 +479,18 @@ export function GrantsPanel({
                                 )
                               }
                             />
-                            {t(
-                              bit === 1
-                                ? 'grant.get'
-                                : bit === 2
-                                  ? 'grant.exec'
-                                  : 'grant.inject',
-                            )}
+                            {t(CHANNEL_LABELS[bit])}
                           </label>
                         ))}
-                      {([1, 2, 4] as const).some(bit => !(review.methods & bit)) ? (
+                      {CHANNELS.some(bit => !(review.methods & bit)) ? (
                         <details className="grant-other-methods">
                           <summary>{t('grant.otherMethods')}<PopupIcon name="chevron" /></summary>
                           <div className="grant-other-method-options">
                             <p>{t('grant.unrequestedMethods')}</p>
-                            {([1, 2, 4] as const).filter(bit => !(review.methods & bit)).map(bit => (
+                            {CHANNELS.filter(bit => !(review.methods & bit)).map(bit => (
                               <label key={bit} className="workspace-check">
                                 <input type="checkbox" checked={false} disabled />
-                                {t(bit === 1 ? 'grant.get' : bit === 2 ? 'grant.exec' : 'grant.inject')}
+                                {t(CHANNEL_LABELS[bit])}
                               </label>
                             ))}
                           </div>

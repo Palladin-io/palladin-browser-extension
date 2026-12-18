@@ -211,15 +211,30 @@ it('preselects requested operations and keeps unrequested ones disabled in a col
     : { items: [grant], nextCursor: null } }));
   render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
-  expect(await screen.findByRole('checkbox', { name: /Inject/ })).toBeChecked();
-  const other = screen.getByText('Other operations').closest('details')!;
+  expect(await screen.findByRole('checkbox', { name: /Palladin extension/ })).toBeChecked();
+  const other = screen.getByText('Other delivery methods').closest('details')!;
   expect(other.open).toBe(false);
   const hiddenOptions = other.querySelectorAll('input');
-  expect(hiddenOptions).toHaveLength(2);
+  expect(hiddenOptions).toHaveLength(4);
   hiddenOptions.forEach(input => { expect(input).toBeDisabled(); expect(input).not.toBeChecked(); });
-  fireEvent.click(screen.getByText('Other operations'));
+  fireEvent.click(screen.getByText('Other delivery methods'));
   expect(other.open).toBe(true);
-  expect(screen.getByRole('checkbox', { name: /Get -/ })).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: /^Direct$/ })).toBeDisabled();
+  expect(screen.queryByRole('checkbox', { name: /^All$/ })).toBeNull();
+});
+
+it('offers All only when the agent requested every delivery method', async () => {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
+  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
+    ? { grant, entryId: 'entry', revision: 4, methods: 31, fields: [] }
+    : { items: [grant], nextCursor: null } }));
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
+  const all = await screen.findByRole('checkbox', { name: /^All$/ });
+  expect(all).toBeChecked();
+  fireEvent.click(all);
+  all.closest('.grant-control-section')!.querySelectorAll('input').forEach(input => expect(input).not.toBeChecked());
+  expect(screen.queryByText('Other delivery methods')).toBeNull();
 });
 
 it('reuses the list when returning to Inbox and refreshes visible rows after invalidation', async () => {
