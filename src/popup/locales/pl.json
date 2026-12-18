@@ -1088,5 +1088,5 @@
   "submission.usedByMcp": "Z tego klucza korzysta serwer MCP z dostępem agentów. Zmień klucz w panelu webowym.",
   "mcp.olderData": "Palladin zwrócił starsze dane niż te, które zna to urządzenie.",
   "mcp.headerPrefix": "Przedrostek nagłówka",
-  "mcp.recipientChanged": "Klucz agenta się zmienił. Najpierw odbierz mu dostęp, potem nadaj go ponownie."
+  "mcp.recipientChanged": "Klucz agenta {agent} się zmienił. Najpierw odbierz mu dostęp, potem nadaj go ponownie."
 }

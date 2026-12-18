@@ -450,10 +450,10 @@ reported as lost. For the last one it first renews with the stored tokens. If th
 server refuses to store them, it revokes them and does not try again with that server for
 30 days, because the stored refresh token is used up. Only when the provider refuses them
 does it try a sign-in without a page, where the metadata document is in use, and it keeps
-the result only for the stored account. The automatic replacement of the state and policy
-keys is not started yet: it would sign packages for whatever Agents the API names. None of
-this shows a prompt, and a failure waits for the next unlock. A refresh token is never
-sent without access to the answer, and an unknown outcome is repeated at most once.
+the result only for the stored account. After a former Agent lost its access, a member who
+may manage both Vaults and access also replaces the state and policy keys. None of this
+shows a prompt, and a failure waits for the next unlock. A refresh token is never sent
+without access to the answer, and an unknown outcome is repeated at most once.
 
 Password-manager coexistence is guidance, not discovery. No target declares
 `management`, reads the installed-extension list, or infers that a built-in or

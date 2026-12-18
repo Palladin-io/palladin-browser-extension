@@ -341,4 +341,4 @@ export type WorkspaceErrorCode =
   | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
 export type WorkspaceReply =
   | { ok: true; data: WorkspaceResults[keyof WorkspaceResults] }
-  | { ok: false; code: WorkspaceErrorCode; httpStatus?: number };
+  | { ok: false; code: WorkspaceErrorCode; httpStatus?: number; agentId?: string };

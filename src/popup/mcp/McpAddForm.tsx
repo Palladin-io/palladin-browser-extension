@@ -15,6 +15,7 @@ import { EntryField, EntryTextArea, type EntryType } from '../entries/AddEntryFo
 import { useI18n, type TranslationKey } from '../i18n';
 import type { WorkspaceClient } from '../workspace/client';
 import { requestMcpAccess } from './access';
+import { McpRecipientChanged } from './McpRecipientChanged';
 import { revealAlert } from './reveal-alert';
 import { McpToolBrowser } from './McpToolBrowser';
 import { useMcpHostIcon } from './useMcpHostIcon';
@@ -245,7 +246,8 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
               {...(workerHasKey && !keyValue ? { placeholder: '••••••••' } : {})} />}
           </> : null}
         </>}
-        {shownError ? <p ref={revealAlert} className="entry-status vault-error" role="alert">{t(shownError)}</p> : null}
+        {view?.errorAgentId && view.error === 'recipient-changed' ? <McpRecipientChanged client={client} agentId={view.errorAgentId} />
+          : shownError ? <p ref={revealAlert} className="entry-status vault-error" role="alert">{t(shownError)}</p> : null}
       </div></div></div></div>
       <div className="entry-create-footer">
         {step === 'waiting' ? <Button variant="subtle" onClick={() => void act('cancel-sign-in')}>{t('common.cancel')}</Button>

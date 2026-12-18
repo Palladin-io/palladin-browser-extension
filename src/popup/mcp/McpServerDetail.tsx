@@ -16,6 +16,7 @@ import { DangerNotice } from '../components/DangerNotice';
 import { McpChangeDialog } from './McpChangeDialog';
 import { McpEditDialog } from './McpEditDialog';
 import { McpOlderDataNotice } from './McpOlderDataNotice';
+import { McpRecipientChanged } from './McpRecipientChanged';
 import { McpServerIcon } from './McpServerRow';
 import { McpToolBrowser } from './McpToolBrowser';
 import { revealAlert } from './reveal-alert';
@@ -141,7 +142,8 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
         <p>{t('mcp.previousSession.end', { name: plainText(entry.name) })}</p>
       </div> : null}
       {server?.olderThanSeen ? <McpOlderDataNotice /> : null}
-      {reconnect?.phase === 'failed' ? <ActionError>{t(RECONNECT_ERRORS[reconnect.error])}</ActionError> : null}
+      {reconnect?.phase === 'failed' && reconnect.agentId ? <McpRecipientChanged client={client} agentId={reconnect.agentId} />
+        : reconnect?.phase === 'failed' ? <ActionError>{t(RECONNECT_ERRORS[reconnect.error])}</ActionError> : null}
       {server && server.connectionState !== 'connected' && server.authKind === 'oauth' && !server.signInOrigins
         ? <p className="entry-status mcp-classified-status" role="status">{t('mcp.signInElsewhere')}</p> : null}
       {error ? <WorkspaceError error={error} /> : null}

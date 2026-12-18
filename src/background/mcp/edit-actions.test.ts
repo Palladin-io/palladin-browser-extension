@@ -89,7 +89,7 @@ describe('editing a server in place', () => {
     expect((await vault.openPackage(kept)).scope).toMatchObject({ kind: 'readOnly', recipient: { agentId: kept.agentId } });
     expect(expired.package).toBeNull();
     kept.agent = generateAgentKeyPair();
-    await expect(reply(edit(entryId, { revision: '2', name: 'Other' }))).resolves.toMatchObject({ ok: false, code: 'recipient-changed' });
+    await expect(reply(edit(entryId, { revision: '2', name: 'Other' }))).resolves.toEqual({ ok: false, code: 'recipient-changed', agentId: kept.agentId });
     expect(vault.sent('PUT', entryId)).toHaveLength(1);
   });
 

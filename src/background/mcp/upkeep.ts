@@ -1,7 +1,7 @@
 /** What an unlocked member does for MCP servers without being asked, once per unlock. Every failure is left for the next unlock. */
 import { generateMcpKeys, sealMcpTokenState, type McpTokenStateV1 } from '@palladin/crypto';
 import type { McpConnectionState } from '../../shared/workspace/mcp';
-import { hasVaultManagePermission } from '../capture/permissions';
+import { hasGrantManagePermission, hasVaultManagePermission } from '../capture/permissions';
 import type { McpMemberSecret } from '../vault/protocol2/service';
 import { openMcpPolicy, sealNextMcpPolicy, takeMcpServerMaterial, type McpServerMaterial, type McpServerResponse } from '../workspace/mcp-server';
 import type { WorkspaceOperation } from '../workspace/service';
@@ -57,7 +57,9 @@ export class McpUpkeep {
     await this.deps.data.refreshAfterWrite();
     const token = await this.deps.accessToken();
     if (!hasVaultManagePermission(token)) return;
+    const mayRotate = hasGrantManagePermission(token);
     for (const server of await listMcpServers(operation)) {
+      if (server.stateKeyRotationRequired && mayRotate) await this.attempt(operation, () => this.rotateStateKey(server, operation));
       if (server.keyEntryId !== null) continue;
       if (server.connectionState !== 'reconnectRequired') await this.attempt(operation, () => this.keepAlive(server, operation));
       // After any other reason a member has to sign in: renewed tokens could not be stored.
@@ -71,8 +73,6 @@ export class McpUpkeep {
   }
 
   /**
-   * Started only by a member until the sealed grant scope names its recipient.
-   *
    * A former Agent still knows the state and policy keys. New ones, with a fresh package for everybody who keeps
    * access, are stored in one request; another client that was faster makes this one fail without effect.
    */

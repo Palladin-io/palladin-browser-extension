@@ -1,4 +1,5 @@
 import { mcpKeyHandles, openMcpTokenState, sealMcpTokenState, type McpAuth, type McpTokenStateV1 } from '@palladin/crypto';
+import { generateAgentKeyPair } from '@palladin/crypto-testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLIENT_DOCUMENT, FakeMcpProvider, ISSUER, MCP_URL } from '../../test/fake-mcp-provider';
 import { FakeMcpVault } from '../../test/fake-mcp-vault';
@@ -430,13 +431,27 @@ describe('upkeep after an unlock', () => {
     expect(() => openMcpTokenState(mcpKeyHandles(secret.content).stateKey, { organizationId: ORG, ...target, stateRevision: '2', stateKeyVersion: 2, issuer: ISSUER, serverOrigin: 'https://mcp.example.com' }, server.tokenState!)).toThrow();
   });
 
-  it('does not rotate by itself yet', async () => {
-    const { server } = await connected({});
-    await vault.addGrant([...vault.servers.keys()][0]!);
+  it('rotates after an unlock only for a member with both permissions', async () => {
+    const { target, server } = await connected({});
+    const grant = await vault.addGrant(target.entryId);
     server.stateKeyRotationRequired = true;
+    vault.permissions = 8;
     await run();
     expect(vault.sent('POST', '/state-key-rotation')).toEqual([]);
-    expect(vault.sent('GET', '/mcp-dependents')).toEqual([]);
+    vault.permissions = 8 | 32;
+    await run();
+    expect(server).toMatchObject({ stateKeyRotationRequired: false, stateKeyVersion: 2 });
+    expect((await vault.openPackage(grant)).scope).toMatchObject({ recipient: { agentId: grant.agentId }, stateKeyVersion: 2 });
+  });
+
+  it('rotates nothing after an unlock for an Agent whose key changed', async () => {
+    const { target, server } = await connected({});
+    const grant = await vault.addGrant(target.entryId);
+    server.stateKeyRotationRequired = true;
+    grant.agent = generateAgentKeyPair();
+    await run();
+    expect(vault.sent('POST', '/state-key-rotation')).toEqual([]);
+    expect(server.stateKeyRotationRequired).toBe(true);
   });
 
   it('ignores a lost race of a rotation', async () => {

@@ -33,7 +33,7 @@ export type McpReconnectView =
   | { phase: 'running' }
   /** Another account signed in. Its tokens are stored only after a confirmation; the old session has ended already. */
   | { phase: 'account-mismatch'; currentAccount: string | null; newAccount: string | null }
-  | { phase: 'failed'; error: McpReconnectError }
+  | { phase: 'failed'; error: McpReconnectError; agentId?: string }
   | { phase: 'connected'; previousSessionMayRemain: boolean };
 
 export interface McpServerView extends Record<McpSetting, boolean> {

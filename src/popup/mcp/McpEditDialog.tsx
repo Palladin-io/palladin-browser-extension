@@ -13,6 +13,7 @@ import { WorkspaceClientError, type WorkspaceClient } from '../workspace/client'
 import { requestMcpAccess } from './access';
 import { McpChangeDialog } from './McpChangeDialog';
 import { McpDialog } from './McpDialog';
+import { McpRecipientChanged } from './McpRecipientChanged';
 import { plainText } from './SuppliedText';
 
 /** A new address of a sign-in, or another kind of authentication, goes on in the add form; everything else is saved here. */
@@ -39,6 +40,7 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
   const [extraHeaders, setExtraHeaders] = useState<McpExtraHeaderChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TranslationKey | null>(null);
+  const [changedAgent, setChangedAgent] = useState<string | null>(null);
   const { vaultId, id: entryId } = entry;
   const keyEntries = entries.filter(item => item.type === ENTRY_TYPE_KEY && item.vaultId === vaultId);
   const keepsHeaderAuth = shown.authKind === 'header' && authKind === 'header';
@@ -64,7 +66,10 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
     setBusy(true); setError(null);
     void (needsConnect ? connect(edit) : client.send({ type: 'workspace/mcp-edit', ...edit,
       ...(headerChanged ? { header: { url: url.trim(), name: headerName.trim(), keyEntryId, ...(confirmHost && !keyChanged ? { confirmedHost: confirmHost } : {}) } } : {}) }).then(onSaved))
-      .catch((cause: unknown) => { setConfirmHost(null); setBusy(false); setError(failureOf(cause)); });
+      .catch((cause: unknown) => {
+        setConfirmHost(null); setBusy(false); setError(failureOf(cause));
+        setChangedAgent(cause instanceof WorkspaceClientError && cause.code === 'recipient-changed' ? cause.agentId ?? null : null);
+      });
   }
   async function connect(edit: { vaultId: string; entryId: string; revision: string; name: string; description: string; icon?: string | null; color?: string | null; extraHeaders?: McpExtraHeaderChoice }) {
     const started = client.send({ type: 'workspace/mcp-edit-connect', ...edit, url: url.trim(), authKind });
@@ -104,7 +109,8 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
           </FilterSelect>
         </div>
       </> : null}
-      {error ? <p className="entry-status vault-error" role="alert">{t(error)}</p> : null}
+      {changedAgent ? <McpRecipientChanged client={client} agentId={changedAgent} />
+        : error ? <p className="entry-status vault-error" role="alert">{t(error)}</p> : null}
       {confirmHost ? (
         <McpChangeDialog title={t('mcp.hostChange.changeTitle', { name: plainText(entry.name) })} confirmLabel={t(needsConnect ? 'mcp.continue' : 'common.save')} busy={busy} confirmDisabled={hasExtraHeaders && !extraHeaders}
           current={{ label: t('mcp.hostChange.current'), value: new URL(shown.url).host }} next={{ label: t('mcp.hostChange.new'), value: confirmHost }}

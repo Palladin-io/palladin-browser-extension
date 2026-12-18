@@ -33,6 +33,7 @@ interface Flow {
   step: McpAddStep;
   busy: McpAddView['busy'];
   error: McpAddError | null;
+  errorAgentId: string | null;
   url: URL;
   serverUrl: string;
   host: string;
@@ -82,9 +83,9 @@ export class McpAddFlow {
     const { flow } = this;
     if (flow?.offeredUntil && this.deps.platform.clock.now() >= flow.offeredUntil) this.discard();
     if (!flow || this.flow !== flow) return null;
-    const { id, step, busy, error, host, name, vaultId, signIn, connection, key, keyHint, headerOptions, listing, saved, editing } = flow;
+    const { id, step, busy, error, errorAgentId, host, name, vaultId, signIn, connection, key, keyHint, headerOptions, listing, saved, editing } = flow;
     return {
-      flowId: id, editing: editing && { name: editing.name, ...(editing.icon ? { icon: editing.icon } : {}), ...(editing.color ? { color: editing.color } : {}) },
+      flowId: id, errorAgentId, editing: editing && { name: editing.name, ...(editing.icon ? { icon: editing.icon } : {}), ...(editing.color ? { color: editing.color } : {}) },
       previousSignInOrigins: editing?.previousIssuer ? [new URL(editing.previousIssuer).origin] : [], step, busy, error, host, name, vaultId, headerOptions, saved,
       signIn: signIn && {
         authorizationServer: new URL(signIn.document.issuer).host, origins: signIn.origins,
@@ -157,7 +158,7 @@ export class McpAddFlow {
   private newFlow(server: FlowServer): Flow {
     this.discard();
     return this.flow = {
-      ...server, id: this.deps.randomUUID(), step: 'detecting', busy: null, error: null, signIn: null, connection: null, listing: null,
+      ...server, id: this.deps.randomUUID(), step: 'detecting', busy: null, error: null, errorAgentId: null, signIn: null, connection: null, listing: null,
       grantedOrigins: new Set(), sealed: null, saved: null, attempt: null, work: Promise.resolve(), offeredUntil: null,
     };
   }
@@ -264,7 +265,10 @@ export class McpAddFlow {
       await this.deps.data.refreshAfterWrite().catch(() => undefined);
       this.deps.saved();
       return { saved: { vaultId: flow.vaultId, entryId }, connection: null, key: null, listing: null };
-    }, error => { flow.error = flow.editing ? editFailure(error) : 'save-failed'; });
+    }, error => {
+      flow.error = flow.editing ? editFailure(error) : 'save-failed';
+      flow.errorAgentId = error instanceof WorkspaceError ? error.agentId ?? null : null;
+    });
   }
 
   private async create(flow: Flow, operation: WorkspaceOperation, input: McpSaveInput): Promise<string> {
@@ -373,7 +377,7 @@ export class McpAddFlow {
   ): void {
     flow.attempt?.abort();
     const attempt = new AbortController();
-    Object.assign(flow, { step, busy, error: null, attempt });
+    Object.assign(flow, { step, busy, error: null, errorAgentId: null, attempt });
     const isCurrent = () => this.flow === flow && flow.attempt === attempt;
     flow.work = this.deps.run(async operation => {
       const change = await work(operation, AbortSignal.any([operation.signal, attempt.signal]));

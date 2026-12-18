@@ -93,6 +93,19 @@ describe('McpEditDialog', () => {
     expect(onConnect).not.toHaveBeenCalled();
   });
 
+  it('names the Agent whose key changed, isolated', async () => {
+    const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => command.type === 'workspace/agents'
+      ? { ok: true, data: { items: [{ agentId: 'agent-1', name: 'Build \u202ebot', iconKey: null, iconColor: null }] } }
+      : { ok: false, code: 'recipient-changed', agentId: 'agent-1' });
+    render(<McpEditDialog entry={entry} server={server()} entries={[entry]} client={createWorkspaceClient(send)} onClose={vi.fn()} onSaved={vi.fn()} onConnect={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.clear(screen.getByLabelText('Name'));
+    await user.type(screen.getByLabelText('Name'), 'Reports');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const alert = await screen.findByText(/has changed\. Revoke its access first/);
+    await waitFor(() => expect(alert.querySelector('bdi')?.textContent).toBe('Build bot'));
+  });
+
   it.each([
     ['conflict', 'Someone changed this server in the meantime. Open it again.'],
     ['forbidden', 'You do not have permission to change this server'],

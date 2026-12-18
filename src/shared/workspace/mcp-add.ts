@@ -19,6 +19,8 @@ export interface McpAddView {
   /** Work on the shown step; the popup reads the view again until it is null. */
   busy: 'test' | 'tools' | 'save' | null;
   error: McpAddError | null;
+  /** The Agent a `recipient-changed` is about. */
+  errorAgentId: string | null;
   host: string;
   /** Without the values of its query. */
   address: string;

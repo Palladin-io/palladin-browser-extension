@@ -250,7 +250,7 @@ export class McpConnections {
       if (error instanceof McpAccessError) attempt.origins = error.origins;
       const reason = failureOf(error);
       if (reason === null) this.attempts.delete(keyOf(target));
-      else attempt.view = { phase: 'failed', error: reason };
+      else attempt.view = { phase: 'failed', error: reason, ...(error instanceof WorkspaceError && error.agentId ? { agentId: error.agentId } : {}) };
     }).finally(() => this.deps.changed());
   }
 

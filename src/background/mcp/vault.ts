@@ -208,7 +208,7 @@ export class McpVault {
             }),
           }];
         } catch (error) {
-          throw String(error).includes('mcp-recipient-changed') ? new WorkspaceError('recipient-changed') : error;
+          throw String(error).includes('mcp-recipient-changed') ? new WorkspaceError('recipient-changed', undefined, undefined, undefined, grant.agentId) : error;
         }
       });
     } finally {

@@ -8,8 +8,8 @@ import {
 import type { AuditLogItem, Page } from '../../shared/workspace/contracts';
 
 export class WorkspaceError extends Error {
-  /** `reason` is the backend's own code and never leaves the worker. */
-  constructor(readonly code: WorkspaceErrorCode, readonly httpStatus?: number, readonly reason?: string, readonly retryAfterMs?: number) {
+  /** `reason` is the backend's own code and never leaves the worker. `agentId` names the Agent a refusal is about. */
+  constructor(readonly code: WorkspaceErrorCode, readonly httpStatus?: number, readonly reason?: string, readonly retryAfterMs?: number, readonly agentId?: string) {
     super(code);
   }
 }
@@ -66,6 +66,7 @@ export class WorkspaceService {
       return {
         ok: false,
         ...(error instanceof WorkspaceError && error.httpStatus ? { httpStatus: error.httpStatus } : {}),
+        ...(error instanceof WorkspaceError && error.agentId ? { agentId: error.agentId } : {}),
         code: error instanceof WorkspaceError ? error.code : 'internal',
       };
     }
