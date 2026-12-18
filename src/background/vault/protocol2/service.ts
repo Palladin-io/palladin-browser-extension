@@ -610,6 +610,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
 
   async deleteEntry(vaultId: string, entryId: string): Promise<void> {
     let dispatched = false
+    let behind = false
     try {
       await this.enqueueSync(async () => {
         const memberKey = this.deps.session.getMemberKey()
@@ -635,6 +636,12 @@ export class Protocol2VaultDataService implements VaultDataSource {
               ...scope,
               revision: detail.currentRevision,
             })
+          // The deleted revision carries this content on, so an MCP server or Key must be the one this device verified.
+          if ((secret?.entryType === 'mcp' || secret?.entryType === 'key')
+            && await this.localEntryRevision(vaultId, entryId) !== detail.currentRevision) {
+            behind = true
+            throw new Protocol2MutationConflictError()
+          }
           discoveryKey = openVaultDiscoveryKey(vault, vaultKey)
           this.deps.keyEpochFloor.assertCurrent(userId, vault)
           const coordinates = {
@@ -682,6 +689,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
         }
       })
     } finally {
+      if (behind) await this.repair().catch(() => { this.lastSuccessfulRefreshAt = null })
       if (dispatched) {
         try {
           await this.repair()

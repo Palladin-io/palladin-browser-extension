@@ -14,7 +14,7 @@ import type { WorkspaceOperation } from '../../workspace/service'
 import { dispatchVaultCommand, fillInlineSelectedEntry, type VaultCommandDeps } from '../commands'
 import { handleInlineAutofillContentMessage } from '../inline-runtime'
 import type { MemberSyncCache } from './cache'
-import type { Protocol2VaultClient } from './client'
+import { Protocol2MutationConflictError, type Protocol2VaultClient } from './client'
 import { Protocol2CredentialWriter } from './credential-writer'
 import { VaultKeyEpochFloor } from './key-epoch-floor'
 import { Protocol2VaultDataService } from './service'
@@ -302,6 +302,17 @@ describe('an MCP server', () => {
     await expect(openCurrentMemberSecret(sent.newEntryKey, sent.memberSecret, await openVaultKey(), { organizationId: USER, vaultId: VAULT, entryId: FUTURE, revision: '2' }))
       .resolves.toMatchObject({ entryType: 'mcp', content: mcpSecret.content })
   })
+
+  it('is not moved to Recently Deleted from a revision other than the verified one', async () => {
+    projection.discoveryKey.mockReturnValue(discoveryKey)
+    floors.set(`${VAULT}:${FUTURE}`, '2')
+    const { data, client } = setup([mcpHead(), loginHead()])
+    const repair = vi.spyOn(data, 'repair')
+    await expect(data.deleteEntry(VAULT, FUTURE)).rejects.toBeInstanceOf(Protocol2MutationConflictError)
+    expect(client.deleteEntry).not.toHaveBeenCalled()
+    expect(repair).toHaveBeenCalledOnce()
+    floors.clear()
+  })
 })
 
 it('lists a passkey, which the core can already read, as unsupported', async () => {
@@ -353,3 +364,4 @@ it('creates no MCP server through the generic Entry routes', async () => {
   await expect(data.saveSharedCopy(mcpSecret as never, VAULT, async () => undefined)).rejects.toMatchObject({ code: 'unsupported-type' })
   expect(client.createEntry).not.toHaveBeenCalled()
 })
+
