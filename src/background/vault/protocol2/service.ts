@@ -766,6 +766,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
     isCurrent?: () => boolean,
     catalogAssetId?: string,
   ): Promise<{ status: 'created'; entryId: string; vaultId: string } | Extract<GeneratedPasswordSaveResult, { status: 'blocked' }>> {
+    // An MCP server is created only together with its state, catalog and policy, through its own route.
+    if (entry.secret.entryType === 'mcp') throw new VaultDataError('unsupported-type', 'Entry type is not supported')
     const memberKey = this.deps.session.getMemberKey()
     if (memberKey === null) throw new VaultDataError('locked', 'Session is locked')
     const userId = await this.deps.session.getUserId()

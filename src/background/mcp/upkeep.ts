@@ -9,7 +9,7 @@ import type { McpConnections, McpTarget } from './connections';
 import { findAuthorizationServer, refreshTokens, renewedTokenState, signInOrigins } from './oauth-client';
 import { oauthFor, type McpPlatform } from './platform';
 import { nextStateRevision, readTokenState, storeTokenState, takeLease } from './token-state';
-import { mcpServerPath, type McpVaults } from './vault';
+import { assertSuccessor, mcpServerPath, type McpVaults } from './vault';
 
 const MAX_START_DELAY_MS = 60_000;
 const DEFAULT_RENEWAL_AGE_MS = 7 * 24 * 60 * 60_000;
@@ -85,6 +85,7 @@ export class McpUpkeep {
       const { stateKey, policyKey } = generateMcpKeys();
       const secret: McpMemberSecret = { ...current.secret, content: { ...current.secret.content, policyKey,
         stateKey: { ...stateKey, version: current.secret.content.stateKey.version + 1 } } };
+      assertSuccessor(current.secret, secret);
       const scope = vault.scope(target.entryId);
       const [before, after] = [takeMcpServerMaterial(current.secret, scope), takeMcpServerMaterial(secret, scope)];
       try {

@@ -346,3 +346,10 @@ describe('the highest revision seen on this device', () => {
     expect(floors.get(`${VAULT}:${LOGIN}`)).toBe('2')
   })
 })
+
+it('creates no MCP server through the generic Entry routes', async () => {
+  const { data, client } = setup()
+  await data.refresh()
+  await expect(data.saveSharedCopy(mcpSecret as never, VAULT, async () => undefined)).rejects.toMatchObject({ code: 'unsupported-type' })
+  expect(client.createEntry).not.toHaveBeenCalled()
+})

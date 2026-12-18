@@ -157,16 +157,7 @@ export class McpVault {
 
   /** The body of an `UpdateEntryRequest` with a fresh package for every Agent that has access. */
   async sealUpdate(current: McpEntry, secret: McpMemberSecret, newKey?: { entryId: string; secret: MemberSecret }): Promise<object> {
-    // The keys stay, or one state key rotation renews the state and policy keys; anything else is refused before sealing.
-    const [previous, next] = [current.secret, secret].map(value => currentVaultPlaintext.encodeMemberSecret(value));
-    try {
-      mcpCheckMemberSecretSuccessor(previous!, next!);
-    } catch {
-      throw new WorkspaceError('invalid');
-    } finally {
-      wipe(previous!);
-      wipe(next!);
-    }
+    assertSuccessor(current.secret, secret);
     const update = await this.deps.writer.prepareEntryUpdate(
       this.vault, current.detail, current.secret, secret, this.vaultKey, this.discoveryKey, this.assertCurrent);
     return { ...update, mcpGrantPackages: await this.sealPackages(current, secret, newKey) };
@@ -244,6 +235,19 @@ export class McpVault {
     if (!choice.startsWith('public-asset:')) return { icon: { kind: 'glyph', value: choice } };
     const assetId = choice.slice('public-asset:'.length).split('|')[0]!;
     return { icon: await authenticated(session, this.operation, token => client.getCatalogIcon(token, assetId)) };
+  }
+}
+
+/** The keys stay, or one state key rotation renews the state and policy keys. Call it before anything of `next` is sealed. */
+export function assertSuccessor(previous: McpMemberSecret, next: McpMemberSecret): void {
+  const [before, after] = [previous, next].map(value => currentVaultPlaintext.encodeMemberSecret(value));
+  try {
+    mcpCheckMemberSecretSuccessor(before!, after!);
+  } catch {
+    throw new WorkspaceError('invalid');
+  } finally {
+    wipe(before!);
+    wipe(after!);
   }
 }
 
