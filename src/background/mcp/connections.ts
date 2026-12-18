@@ -164,8 +164,9 @@ export class McpConnections {
             await storeTokenState(clock, operation, path, 'token-state', material, lease, renewed);
           } catch (error) {
             if (error instanceof WorkspaceError && error.reason === 'mcp-reconnect-required') {
+              // Revoked first: a failed note below must not leave these tokens valid.
+              await revokeSignIn(detachedOAuth(this.deps.platform), server, renewed);
               await this.deps.recovery.refuse();
-              this.refuse({ server, tokens: renewed });
             }
             throw error;
           }

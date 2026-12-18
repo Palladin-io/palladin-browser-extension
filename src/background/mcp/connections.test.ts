@@ -27,6 +27,7 @@ let granted: Set<string>;
 let now: number;
 let slept: number[];
 let recoveryRefused: boolean;
+let recoveryNote: () => Promise<void>;
 
 beforeEach(() => {
   now = START;
@@ -46,7 +47,8 @@ beforeEach(() => {
   vault.now = () => now;
   const deps = { platform, vaults: vault.vaults, data: vault.data, accessToken: () => vault.session.getAccessToken(), changed: () => undefined };
   recoveryRefused = false;
-  connections = new McpConnections({ ...deps, run: work => vault.service.run(work), recovery: { refused: async () => recoveryRefused, refuse: async () => { recoveryRefused = true; } } });
+  recoveryNote = async () => undefined;
+  connections = new McpConnections({ ...deps, run: work => vault.service.run(work), recovery: { refused: async () => recoveryRefused, refuse: async () => { await recoveryNote(); recoveryRefused = true; } } });
   upkeep = new McpUpkeep({ ...deps, connections, random: () => 0.5 });
 });
 
@@ -329,6 +331,16 @@ describe('upkeep after an unlock', () => {
       expect(launches()).toBe(0);
       expect(server.stateRevision).toBe('1');
       expect(connections.stateOf(target, server)).toBe('reconnectRequired');
+    });
+
+    it('revokes the renewed tokens before it notes the refusal, also when the note fails', async () => {
+      await stored();
+      vault.before('PUT', '/token-state', () => Response.json({ code: 'mcp-reconnect-required' }, { status: 409 }));
+      let revokedFirst = false;
+      recoveryNote = async () => { revokedFirst = provider.sent('/revoke').length === 1; throw new Error('storage unavailable'); };
+      await run();
+      expect(revokedFirst).toBe(true);
+      expect(provider.signedIn().map(session => session.access)).toEqual(['old-access']);
     });
 
     it('signs in again as the stored account once the provider refused the tokens', async () => {
