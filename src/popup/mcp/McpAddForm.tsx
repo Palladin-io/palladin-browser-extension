@@ -18,6 +18,7 @@ import { requestMcpAccess } from './access';
 import { revealAlert } from './reveal-alert';
 import { McpToolBrowser } from './McpToolBrowser';
 import { useMcpHostIcon } from './useMcpHostIcon';
+import { SuppliedText } from './SuppliedText';
 
 type AddCommand = Extract<WorkspaceCommand, { type: `workspace/mcp-add-${string}` }>;
 type StepAction = Extract<AddCommand, { type: 'workspace/mcp-add-step' }>['action'];
@@ -173,7 +174,7 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
       {step === 'detecting' && running ? <div className="detail-field"><span><small>{t('mcp.signInMethod')}</small></span><Spinner /></div> : null}
       {step === 'connected' && connection ? <>
         {field('mcp.status', t('mcp.status.connected'))}
-        {connection.account ? field('mcp.account', connection.account) : null}
+        {connection.account ? field('mcp.account', <SuppliedText>{connection.account}</SuppliedText>) : null}
         {connection.scopes.length ? field('mcp.grantedScopes', connection.scopes.join(', ')) : null}
         {connection.expiresAt ? field('mcp.tokenExpires', <RelativeTime value={connection.expiresAt} />) : null}
         {field('mcp.refresh', t(connection.automaticRefresh ? 'mcp.refreshAutomatic' : 'mcp.noAutoRefresh'))}

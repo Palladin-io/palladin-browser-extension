@@ -13,6 +13,7 @@ import { WorkspaceClientError, type WorkspaceClient } from '../workspace/client'
 import { requestMcpAccess } from './access';
 import { McpChangeDialog } from './McpChangeDialog';
 import { McpDialog } from './McpDialog';
+import { plainText } from './SuppliedText';
 
 /** A new address of a sign-in, or another kind of authentication, goes on in the add form; everything else is saved here. */
 export function McpEditDialog({ entry, server, entries, client, onClose, onSaved, onConnect }: {
@@ -105,7 +106,7 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
       </> : null}
       {error ? <p className="entry-status vault-error" role="alert">{t(error)}</p> : null}
       {confirmHost ? (
-        <McpChangeDialog title={t('mcp.hostChange.changeTitle', { name: entry.name })} confirmLabel={t(needsConnect ? 'mcp.continue' : 'common.save')} busy={busy} confirmDisabled={hasExtraHeaders && !extraHeaders}
+        <McpChangeDialog title={t('mcp.hostChange.changeTitle', { name: plainText(entry.name) })} confirmLabel={t(needsConnect ? 'mcp.continue' : 'common.save')} busy={busy} confirmDisabled={hasExtraHeaders && !extraHeaders}
           current={{ label: t('mcp.hostChange.current'), value: new URL(shown.url).host }} next={{ label: t('mcp.hostChange.new'), value: confirmHost }}
           onConfirm={submit} onCancel={() => setConfirmHost(null)}>
           {hasExtraHeaders ? (

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Button } from '../components/Button';
 import { useI18n } from '../i18n';
 import { McpDialog } from './McpDialog';
+import { SuppliedText } from './SuppliedText';
 
 /** Confirms replacing one connection value (provider account, API key host) with another. */
 export function McpChangeDialog({ title, current, next, confirmLabel, busy, confirmDisabled = false, onConfirm, onCancel, children }: {
@@ -24,7 +25,7 @@ export function McpChangeDialog({ title, current, next, confirmLabel, busy, conf
     </>}>
       <div className="detail-fields">
         {[current, next].map(({ label, value }) => (
-          <div key={label} className="detail-field"><span><small>{label}</small><span className="detail-field-value">{value}</span></span></div>
+          <div key={label} className="detail-field"><span><small>{label}</small><span className="detail-field-value"><SuppliedText>{value}</SuppliedText></span></span></div>
         ))}
       </div>
       {children}

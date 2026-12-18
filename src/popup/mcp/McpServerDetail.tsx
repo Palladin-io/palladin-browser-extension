@@ -20,6 +20,7 @@ import { McpServerIcon } from './McpServerRow';
 import { McpToolBrowser } from './McpToolBrowser';
 import { revealAlert } from './reveal-alert';
 import { useMcpReconnect } from './useMcpReconnect';
+import { plainText, SuppliedText } from './SuppliedText';
 
 // Private-use sentinel so the translated sentence can place the bold tool name anywhere.
 const TOOL_TOKEN = '';
@@ -88,16 +89,16 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
 
   if (toolsOpen && server) return (
     // Its own key: the section scrolls, and the list must open at its top.
-    <section key="tools" className="entry-detail" aria-label={`${t('mcp.tools')} · ${entry.name}`}>
+    <section key="tools" className="entry-detail" aria-label={`${t('mcp.tools')} · ${plainText(entry.name)}`}>
       <div className="workspace-toolbar mcp-tools-header">
-        <ScopeHeader name={entry.name} onBack={() => { setToolsOpen(false); setClassified(null); setActionError(null); }} icon={<McpServerIcon entry={entry} />} />
+        <ScopeHeader name={plainText(entry.name)} onBack={() => { setToolsOpen(false); setClassified(null); setActionError(null); }} icon={<McpServerIcon entry={entry} />} />
       </div>
       {error ? <WorkspaceError error={error} /> : null}
       {actionError ? <ActionError>{t(actionError)}</ActionError> : null}
       {classified === 'saving' ? <p className="entry-status mcp-classified-status" role="status">{t('mcp.access.saving')}</p>
         : classified ? <p className="entry-status mcp-classified-status" role="status">
           {t('mcp.access.changed', { tool: TOOL_TOKEN, from: t(`mcp.access.${classified.from}`), to: t(`mcp.access.${classified.to}`) })
-            .split(TOOL_TOKEN).flatMap((part, index) => index ? [<strong key={index}>{classified.tool}</strong>, part] : [part])}
+            .split(TOOL_TOKEN).flatMap((part, index) => index ? [<strong key={index}><SuppliedText>{classified.tool}</SuppliedText></strong>, part] : [part])}
         </p> : null}
       {server.tools
         ? <McpToolBrowser tools={server.tools} skippedToolCount={server.skippedToolCount} titleId="mcp-tools-title" disabled={saving}
@@ -114,7 +115,7 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
       <div className="detail-heading entry-identity-card">
         <McpServerIcon entry={entry} />
         <div className="detail-identity">
-          <h2 title={entry.name}>{entry.name}</h2>
+          <h2 title={plainText(entry.name)}><SuppliedText>{entry.name}</SuppliedText></h2>
           <p>{entry.vaultName}</p>
         </div>
         {/* A refused API key is replaced by another one, which is an edit. */}
@@ -127,17 +128,17 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
       {editing && server ? <McpEditDialog entry={entry} server={server} entries={entries} client={client} onClose={() => setEditing(false)} onConnect={onEditConnection}
         onSaved={() => { setEditing(false); void load(); }} /> : null}
       {reconnect?.phase === 'account-mismatch' ? (
-        <McpChangeDialog title={t('mcp.account.changeTitle', { name: entry.name })} confirmLabel={t('mcp.account.change')} busy={false}
+        <McpChangeDialog title={t('mcp.account.changeTitle', { name: plainText(entry.name) })} confirmLabel={t('mcp.account.change')} busy={false}
           current={{ label: t('mcp.account.current'), value: reconnect.currentAccount ?? t('mcp.account.unknown') }}
           next={{ label: t('mcp.account.new'), value: reconnect.newAccount ?? t('mcp.account.unknown') }}
           onConfirm={() => sendReconnect('confirm')} onCancel={() => sendReconnect('dismiss')}>
-          <DangerNotice title={t('mcp.reconnect')}>{t('mcp.account.cancelWarning', { name: entry.name })}</DangerNotice>
+          <DangerNotice title={t('mcp.reconnect')}>{t('mcp.account.cancelWarning', { name: plainText(entry.name) })}</DangerNotice>
         </McpChangeDialog>
       ) : null}
       {reconnect?.phase === 'connected' && reconnect.previousSessionMayRemain ? <div className="danger-notice" data-tone="warning" role="alert">
         <h3><span>{t('mcp.previousSession.title')}</span>
           <button type="button" className="toolbar-icon" aria-label={t('mcp.previousSession.dismiss')} onClick={() => sendReconnect('dismiss')}>×</button></h3>
-        <p>{t('mcp.previousSession.end', { name: entry.name })}</p>
+        <p>{t('mcp.previousSession.end', { name: plainText(entry.name) })}</p>
       </div> : null}
       {server?.olderThanSeen ? <McpOlderDataNotice /> : null}
       {reconnect?.phase === 'failed' ? <ActionError>{t(RECONNECT_ERRORS[reconnect.error])}</ActionError> : null}

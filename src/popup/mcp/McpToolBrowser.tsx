@@ -3,6 +3,7 @@ import { MCP_TOOL_CLASSIFICATIONS, type McpToolAccess, type McpToolClassificatio
 import { FilterSelect } from '../components/FilterSelect';
 import { SearchBar } from '../components/SearchBar';
 import { useI18n } from '../i18n';
+import { plainText, SuppliedText } from './SuppliedText';
 
 const ACCESS_ORDER: McpToolAccess[] = [...MCP_TOOL_CLASSIFICATIONS, 'unknown'];
 const SERVER_LABEL = 'server';
@@ -21,14 +22,14 @@ function McpToolRow({ tool, onClassify, disabled }: { tool: McpToolView; onClass
   const { t } = useI18n();
   return (
     <div className="detail-field">
-      <span><small>{tool.name}{tool.recentChange
+      <span><small><SuppliedText>{tool.name}</SuppliedText>{tool.recentChange
         ? <span className="grant-status" data-change={tool.recentChange}>{t(`mcp.recent.${tool.recentChange}`)}</span> : null}</small>
-        {tool.description ? <span className="detail-field-value">{tool.description}</span> : null}
+        {tool.description ? <span className="detail-field-value"><SuppliedText>{tool.description}</SuppliedText></span> : null}
         {tool.descriptionShortened ? <small className="mcp-shortened">{t('mcp.shortened')}</small> : null}</span>
       {onClassify ? (
         <span className="field-actions mcp-classify">
           {/* The chip itself opens the choice; restoring the server label is offered once a member changed it. */}
-          <FilterSelect floating disabled={disabled} trigger={<McpAccessChip access={tool.access} />} aria-label={t('mcp.access.change', { tool: tool.name })} value={tool.access}
+          <FilterSelect floating disabled={disabled} trigger={<McpAccessChip access={tool.access} />} aria-label={t('mcp.access.change', { tool: plainText(tool.name) })} value={tool.access}
             onValueChange={value => {
               if (value === SERVER_LABEL) onClassify(tool, null);
               else if (value !== tool.access) onClassify(tool, value as McpToolClassification);
