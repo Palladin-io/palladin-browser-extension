@@ -116,10 +116,11 @@ export function createCaptureReviewGuard(doc: Document, surface: Surface, onTamp
 }
 
 let closeCurrent: (() => void) | undefined;
+export function closeInlineCaptureReview(): void { closeCurrent?.(); }
 /** The caller invokes this from its existing trusted Review action. Only ready
  * replaces the old notice; a failed initialization leaves that notice intact. */
 export async function openInlineCaptureReview(doc: Document, documentId: string, kind: InlineCaptureKind,
-  captureId: string, initial?: CaptureReviewPlacement): Promise<boolean> {
+  captureId: string, initial?: CaptureReviewPlacement, onClosed?: () => void): Promise<boolean> {
   const win = doc.defaultView;
   if (!win || win.top !== win || doc.location.protocol !== 'https:' || !hasPopover() && typeof HTMLDialogElement.prototype.showModal !== 'function') return false;
   closeCurrent?.();
@@ -170,6 +171,7 @@ export async function openInlineCaptureReview(doc: Document, documentId: string,
       win.removeEventListener('resize', close);
       if (closeCurrent === close) closeCurrent = undefined;
       if (!ready) resolve(false);
+      onClosed?.();
     };
     const cancel = (event: Event) => { event.preventDefault(); close(); };
     modal?.addEventListener('cancel', cancel); modal?.addEventListener('close', close);

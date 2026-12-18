@@ -32,6 +32,8 @@ import { handleSharedUnlockSettings } from './shared-unlock/settings-runtime';
 import { coordinateSharedUnlockBrowser } from "./shared-unlock/browser-runtime";
 import { sharedUnlockCompletionNotice } from './shared-unlock/completion-notice';
 import { SHARED_UNLOCK_NOTICE_PORT } from '../shared/messaging/shared-unlock-notice';
+import { passkeyContentCommand } from '../shared/messaging/passkey';
+import { passkeyRequests } from './passkey/runtime';
 /**
  * Service worker entry point (MV3). Bootstrap only: it wires the content Port,
  * the popup command channel, the session lifecycle, and the sync + auto-lock
@@ -274,7 +276,7 @@ const inlineCaptureReview = createInlineCaptureReviewRuntime({
   candidate: matchesInlineCapture,
   refusal: async (kind, id) => kind === 'secret' ? secretCaptureCoordinator.refusal(id) : { status: 'stale' },
   dispatch: dispatchInlineCapture,
-  navigateDraft: (kind, id, source) => openCaptureDestination(source, { ...emptyPopupView(), view: 'capture', pendingCapture: {kind,id} }),
+  navigateDraft: (kind, id, source) => kind === 'passkey' ? Promise.resolve(false) : openCaptureDestination(source, { ...emptyPopupView(), view: 'capture', pendingCapture: {kind,id} }),
   navigateSaved: (receipt, source) => openCaptureDestination(source, { ...emptyPopupView(), selected: {id:receipt.entryId,vaultId:receipt.vaultId} }),
   withOperation: withServerOperation,
   apiUrl: () => serverConfig.apiUrl,
@@ -304,6 +306,9 @@ chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.url) captureDo
 chrome.tabs.onReplaced.addListener((_added, removed) => captureDocumentRoutes?.retire(removed));
 sessionManager.hooks.onTerminating(() => inlineCaptureReview.clear());
 sessionManager.hooks.onLocked(() => inlineCaptureReview.clear());
+sessionManager.hooks.onTerminating(() => passkeyRequests.clear());
+sessionManager.hooks.onLocked(() => passkeyRequests.clear());
+chrome.tabs.onRemoved.addListener(tabId => passkeyRequests.clearTab(tabId));
 chrome.tabs.onRemoved.addListener(tabId => inlineCaptureReview.revokeTab(tabId));
 chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.url) inlineCaptureReview.revokeTab(tabId); });
 function publishLoginCaptureInvalidation(tabId?: number): void {
@@ -694,6 +699,15 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
     if (source !== null) reportFormCompatibility(source.url, "submit-action-missing");
     return false;
   }
+  if (raw.type === "inline/passkey") {
+    const source = inlineAutofillSource(raw, sender, chrome.runtime.id);
+    if (source === null || sender.frameId !== 0) { sendResponse({ ok: true, kind: "fill", status: "blocked" }); return false; }
+    void withServerOperation(() => passkeyRequests.signSuggestion({ tabId: source.id, frameId: 0, browserDocumentId: source.browserDocumentId,
+      documentId: source.documentId, url: source.url }, raw.vaultId, raw.entryId))
+      .then(signed => sendResponse({ ok: true, kind: "fill", status: signed ? "filled" : "blocked" }),
+        () => sendResponse({ ok: true, kind: "fill", status: "unavailable" }));
+    return true;
+  }
   if (raw.type === "inline/open-palladin") {
     const source = inlineAutofillSource(raw, sender, chrome.runtime.id);
     if (source === null || sender.tab?.windowId === undefined || !chrome.action?.openPopup) {
@@ -720,6 +734,8 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
         getMetadata: () => vaultData.getMetadata(),
         loadIcon: (icon) => loadInlineIcon(serverConfig.apiUrl, icon),
         recency: inlineAutofillRecency,
+        passkeys: (source, frameId) => frameId === 0 ? passkeyRequests.suggestions({ tabId: source.id, frameId,
+          browserDocumentId: source.browserDocumentId, documentId: source.documentId, url: source.url }) : [],
         signIn: {
           preferred: (tabId, url, candidates) => federatedSignIn.preferredProviderEntry(tabId, url, candidates),
           filled: (tabId, url, entry, intent) => federatedSignIn.providerFilled(tabId, url, entry, intent),
@@ -745,6 +761,33 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
       lease.release();
     }
   })();
+  return true;
+}));
+
+// WebAuthn requests intercepted in a top-level HTTPS document. Only browser-authored sender data
+// names the tab, document and origin; the page supplies the request fields WebAuthn gives it.
+chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender, sendResponse) => {
+  const parsed = passkeyContentCommand.safeParse(raw);
+  if (!parsed.success) return false;
+  const command = parsed.data;
+  if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || typeof sender.tab?.id !== 'number') { sendResponse({ status: 'fallback' }); return false; }
+  if (command.type === 'unlock') {
+    if (sender.tab.windowId === undefined || !chrome.action?.openPopup) { sendResponse({ status: 'unavailable' }); return false; }
+    // Keep the browser-owned popup request in the direct user-gesture handler.
+    void chrome.action.openPopup({ windowId: sender.tab.windowId })
+      .then(() => sendResponse({ status: 'opened' }), () => sendResponse({ status: 'unavailable' }));
+    return true;
+  }
+  void (async () => {
+    await initializeServerConfig();
+    const source = await resolveCaptureSource(sender, command.documentId);
+    if (!source?.browserDocumentId || source.frameId !== 0) return command.type === 'sign' ? { status: 'failed' } : { status: 'fallback' };
+    if (command.type === 'end') return passkeyRequests.end(source, command.requestId);
+    if (command.type === 'sign') return withServerOperation(() => passkeyRequests.sign(source, command.requestId, command.vaultId, command.entryId));
+    // The save review frame is not offered in private windows.
+    if (command.request.kind === 'create' && sender.tab?.incognito) return { status: 'fallback' };
+    return withServerOperation(() => passkeyRequests.begin(source, command.requestId, command.request));
+  })().then(sendResponse, () => sendResponse(command.type === 'sign' ? { status: 'failed' } : { status: 'fallback' }));
   return true;
 }));
 

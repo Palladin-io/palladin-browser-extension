@@ -156,8 +156,9 @@ page main world  <-- window.postMessage -->  isolated world  <-- chrome Port -->
   live here. Zero crypto: it only ever receives a ready-to-use value after the
   worker has cleared every gate.
 - **Main-world content script** (`src/content/main/`) - runs in the PAGE's JS
-  context, so it is treated as untrusted. It is the slot for the future WebAuthn
-  interceptor and cannot reach `chrome.*` or secrets.
+  context, so it is treated as untrusted. It intercepts `navigator.credentials`
+  WebAuthn calls in top-level HTTPS documents and cannot reach `chrome.*` or
+  secrets; see `docs/AUTOFILL-POLICY.md` for the passkey gates.
 
 ### The message bridge (`src/shared/messaging/`)
 
@@ -178,9 +179,8 @@ page main world  <-- window.postMessage -->  isolated world  <-- chrome Port -->
 
 The fill path is designed as a registry of `FulfillmentStrategy` objects
 (`matches(context)` / `execute(entry, context)`): credentials fill DOM fields
-today; passkeys will answer an intercepted WebAuthn call tomorrow through the same
-contract and the same bridge. Do not special-case one credential type in a way
-that blocks the others.
+today; passkeys answer an intercepted WebAuthn call through the same bridge. Do
+not special-case one credential type in a way that blocks the others.
 
 ## Project Structure
 
@@ -198,7 +198,7 @@ src/
   popup/           # React 19 popup
   content/
     isolated/      # isolated-world content script (bridge enforcement)
-    main/          # main-world content script (WebAuthn slot)
+    main/          # main-world content script (WebAuthn interceptor)
   shared/
     messaging/     # typed bridge protocol, validation, Port names
 ```

@@ -1,8 +1,8 @@
 /**
  * Main-world content script. This runs in the PAGE's JavaScript context — it
- * shares globals with the site, so it is treated as untrusted. Its only job is
- * to be the future slot for the WebAuthn interceptor (CVT-362) and to carry
- * messages to the isolated world through the validated window bridge.
+ * shares globals with the site, so it is treated as untrusted. It hosts the
+ * WebAuthn interceptor and carries its messages to the isolated world through
+ * the validated window bridge.
  *
  * It cannot reach `chrome.*` APIs and never touches secrets. The isolated world
  * re-validates everything this script sends (origin + source + nonce + type),
@@ -12,8 +12,10 @@
 
 import {
   createEnvelope,
+  generateNonce,
   validateInboundEnvelope,
 } from "@shared/messaging";
+import { installWebAuthnInterceptor } from "./webauthn";
 
 const selfOrigin = window.location.origin;
 
@@ -34,8 +36,9 @@ window.addEventListener("message", (event: MessageEvent) => {
   if (message.type === "bridge/hello") {
     sessionNonce = message.nonce;
     sendToIsolated({ type: "bridge/ready" });
+  } else if (message.type === "webauthn/result") {
+    settlePasskey?.(message.requestId, message.result);
   }
-  // Other inbound messages are handled by future fulfillment strategies.
 });
 
 function sendToIsolated(payload: Parameters<typeof createEnvelope>[2]): void {
@@ -46,6 +49,8 @@ function sendToIsolated(payload: Parameters<typeof createEnvelope>[2]): void {
   );
 }
 
-// TODO(passkeys, CVT-362): intercept navigator.credentials.get/create here and
-// forward a `webauthn/observed` message. Left as an empty slot on purpose — the
-// bridge above is the plumbing that strategy will use.
+const settlePasskey = installWebAuthnInterceptor(window, {
+  ready: () => sessionNonce !== null,
+  request: (requestId, request) => sendToIsolated({ type: "webauthn/request", requestId, request }),
+  cancel: requestId => sendToIsolated({ type: "webauthn/cancel", requestId }),
+}, generateNonce);

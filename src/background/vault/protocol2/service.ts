@@ -658,6 +658,16 @@ export class Protocol2VaultDataService implements VaultDataSource {
       : { status: 'blocked', reason: 'grant-refresh-required' }
   }
 
+  /** Stores a new Entry whose plaintext was built by the caller; `isCurrent` is checked right before the write. */
+  async saveCurrentEntry(secret: currentVaultPlaintext.MemberSecretV1, vaultId: string, isCurrent: () => boolean): Promise<ManualEntrySaveResult> {
+    if (this.currentVaults.size === 0) await this.refresh()
+    if (!this.currentVaults.has(vaultId)) throw new VaultDataError('network', 'Destination Vault is unavailable')
+    const result = await this.createCanonicalEntry({ kind: 'current', secret }, vaultId, undefined, isCurrent)
+    return result.status === 'created'
+      ? { status: 'saved', entryId: result.entryId, vaultId: result.vaultId }
+      : { status: 'blocked', reason: 'grant-refresh-required' }
+  }
+
   private async createCredential(
     site: string,
     origin: string,

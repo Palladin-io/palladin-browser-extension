@@ -383,6 +383,19 @@ describe("inline autofill field discovery", () => {
     subject.stop();
   });
 
+  it("never uses a passkey suggestion automatically", async () => {
+    document.body.innerHTML = `<form><input id="username" autocomplete="username webauthn"><input type="password"></form>`;
+    const base = { vaultId: "v1", vaultName: "Personal", urlDomain: "example.com", updatedAt: "2026-12-10T08:00:00Z", match: "exact" as const, username: "ada@example.com", name: "example.com" };
+    const send = vi.fn(async (command: { type: string }) => command.type === "inline/list" ? ({
+      ok: true, kind: "suggestions", status: "ready",
+      entries: [{ ...base, kind: "passkey", entryId: "passkey" }, { ...base, entryId: "password" }],
+    }) : ({ ok: true, kind: "fill", status: "filled" }));
+    const subject = startInlineAutofill(document, "a".repeat(32), send);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "inline/fill", entryId: "password" })));
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ entryId: "passkey" }));
+    subject.stop();
+  });
+
   it("retries automatic fill after the unlocked Vault index becomes ready", async () => {
     document.body.innerHTML = `<form><input id="username" autocomplete="username"><input type="password"></form>`;
     const suggestion = {
