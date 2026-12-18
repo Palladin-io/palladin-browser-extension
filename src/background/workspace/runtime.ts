@@ -8,6 +8,7 @@ import { McpAddFlow } from '../mcp/add-flow';
 import { handleMcpEdit } from '../mcp/edit-actions';
 import { McpConnections } from '../mcp/connections';
 import { McpUpkeep } from '../mcp/upkeep';
+import { McpHandover } from '../mcp/handover';
 import { browserMcpPlatform } from '../mcp/platform';
 import { McpVaults } from '../mcp/vault';
 import { SubmissionActions } from './submission-actions';
@@ -27,6 +28,10 @@ const session = {
   getAccessToken: () => sessionManager.getAccessToken(),
   refreshAccessToken: () => sessionManager.refreshAccessToken(),
 };
+/** The panel of the saved connection, or the one this build was configured with for its own API. */
+export function activePanelUrl(): string | null {
+  return serverConfig.activeConnection?.webUrl ?? (serverConfig.apiUrl === env.apiUrl ? webAppUrl : null);
+}
 const entryActions = new EntryActions({
   data: vaultData,
   setSignIn: (vaultId, entryId, binding, label, stillAuthorized, fieldId, agentVisible) =>
@@ -35,10 +40,9 @@ const entryActions = new EntryActions({
   client: vaultClient,
   session,
   webUrl: () => {
-    const connection = serverConfig.activeConnection;
-    if (connection) return connection.webUrl;
-    if (serverConfig.apiUrl !== env.apiUrl) throw new WorkspaceError('invalid');
-    return webAppUrl;
+    const url = activePanelUrl();
+    if (url === null) throw new WorkspaceError('invalid');
+    return url;
   },
 });
 const submissionActions = new SubmissionActions({
@@ -65,10 +69,16 @@ const mcpUpkeep = new McpUpkeep({
 });
 const mcpActions = new McpActions({ data: vaultData, session, connections: mcpConnections, randomUUID: () => crypto.randomUUID() });
 
+export const mcpHandover = new McpHandover({
+  flow: mcpAdd, unlocked: () => sessionManager.getKeys() !== null, accessToken: session.getAccessToken,
+  hasSignInWindow: () => mcpPlatform.identity() !== null, now: () => Date.now(),
+});
+
 export const workspaceService: WorkspaceService = new WorkspaceService({
   session: sessionManager,
   actions: {
-    handle: async (command, operation) =>
+    handle: async (command, operation) => command.type === 'workspace/mcp-handover'
+      ? { ok: true, data: { open: mcpHandover.take(), offered: mcpAdd.view()?.step === 'offered' } } :
       (await submissionActions.handle(command, operation)) ?? (await mcpActions.handle(command, operation))
         ?? (await handleMcpAdd(mcpAdd, mcpVaults, command, operation))
         ?? (await handleMcpEdit({ vaults: mcpVaults, flow: mcpAdd, data: vaultData, changed: publishVaultChanged }, command, operation))
@@ -80,6 +90,7 @@ export const workspaceService: WorkspaceService = new WorkspaceService({
       mcpActions.clear();
       mcpAdd.clear();
       mcpConnections.clear();
+      mcpHandover.clear();
     },
   },
   apiUrl: () => serverConfig.networkApiUrl,

@@ -2,7 +2,7 @@
 import { mcpServerOrigin, type McpAuth, type McpTokenStateV1 } from '@palladin/crypto';
 import type { McpAddError, McpAddStep, McpAddView } from '../../shared/workspace/mcp-add';
 import { isMcpHeaderName, keyAuth, readMcpSource, type McpHeader } from '../../shared/workspace/mcp-source';
-import { hidesMcpQuery } from '../../shared/workspace/mcp-url';
+import { hidesMcpQuery, shownMcpUrl } from '../../shared/workspace/mcp-url';
 import { openCurrentMcpCatalog, openMcpPolicy, takeMcpServerMaterial, type McpServerMaterial, type McpServerResponse } from '../workspace/mcp-server';
 import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
 import { waitForAccess } from './access';
@@ -17,6 +17,7 @@ import { listUpstreamTools, probeUpstream } from './tools-list';
 import { mcpServerPath, newKeySecret, newServerSecret, sealFirstObjects, sealNextCatalog, type McpServerConfig, type McpVaults } from './vault';
 
 const DEFAULT_KEY_HEADER = 'Authorization';
+const OFFER_LIFETIME_MS = 2 * 60_000;
 
 interface FlowSignIn { document: ResourceMetadata; challengeScope: string | null; offered: string[]; origins: string[] }
 interface FlowConnection { tokens: McpTokenStateV1; accountLabel: string | null; server: AuthorizationServer }
@@ -50,7 +51,10 @@ interface Flow {
   saved: McpAddView['saved'];
   editing: McpEditTarget | null;
   attempt: AbortController | null;
+  /** When an offer of the web panel is dropped, if the member does not take it. */
+  offeredUntil: number | null;
 }
+type FlowServer = Pick<Flow, 'url' | 'serverUrl' | 'host' | 'vaultId' | 'editing' | 'name' | 'headers' | 'headerOptions' | 'key' | 'keyHint'>;
 type Change = Partial<Pick<Flow, 'step' | 'error' | 'signIn' | 'connection' | 'key' | 'listing' | 'headerOptions' | 'saved'>>;
 
 export interface McpAddDeps {
@@ -80,7 +84,8 @@ export class McpAddFlow {
 
   view(): McpAddView | null {
     const { flow } = this;
-    if (!flow) return null;
+    if (flow?.offeredUntil && this.deps.platform.clock.now() >= flow.offeredUntil) this.clear();
+    if (!flow || this.flow !== flow) return null;
     const { id, step, busy, error, host, name, vaultId, signIn, connection, key, keyHint, headerOptions, listing, saved, editing } = flow;
     return {
       flowId: id, editing: editing && { name: editing.name, ...(editing.icon ? { icon: editing.icon } : {}), ...(editing.color ? { color: editing.color } : {}) }, step, busy, error, host, name, vaultId, headerOptions, saved,
@@ -94,7 +99,7 @@ export class McpAddFlow {
       },
       headerName: key?.headerName ?? (headerOptions ? '' : keyHint.headerName),
       hasKey: key?.source.kind === 'new',
-      extraHeaderNames: extraHeaders(flow).map(header => header.name),
+      address: shownMcpUrl(flow.serverUrl), extraHeaderNames: extraHeaders(flow).map(header => header.name),
       tools: listing && draftToolViews(listing.draft), skippedToolCount: listing?.draft.skippedToolCount ?? 0,
     };
   }
@@ -104,8 +109,7 @@ export class McpAddFlow {
     const server = readMcpSource(source, text => publicHttpsUrl(text)?.hostname ?? null).servers[0];
     const url = publicHttpsUrl(server?.url);
     if (!server || !url) throw new WorkspaceError('invalid');
-    const vaults = await this.deps.data.sharedCopyVaults();
-    const vaultId = (vaults.find(vault => vault.isDefault) ?? vaults[0])?.id;
+    const vaultId = await this.defaultVaultId();
     if (!vaultId) throw new WorkspaceError('invalid');
     const { auth, keyHeaderCandidates } = server;
     this.begin({
@@ -117,6 +121,32 @@ export class McpAddFlow {
     }, auth !== null || keyHeaderCandidates.length > 0);
   }
 
+  /**
+   * An address from the web panel. It waits here, uncontacted, until the member continues. A page message never
+   * replaces what the member is doing.
+   */
+  async offer({ url: text, name }: { url: string; name: string }): Promise<boolean> {
+    const url = publicHttpsUrl(text);
+    const vaultId = url && await this.defaultVaultId();
+    if (!url || !vaultId || (this.view() && !this.flow?.offeredUntil)) return false;
+    this.newFlow({ url, serverUrl: text, host: url.hostname, vaultId, editing: null, name: name.trim().normalize('NFC') || serverName(url.hostname), headers: [],
+      headerOptions: null, key: null, keyHint: { headerName: DEFAULT_KEY_HEADER, prefix: '' } });
+    Object.assign(this.flow!, { step: 'offered', offeredUntil: this.deps.platform.clock.now() + OFFER_LIFETIME_MS });
+    return true;
+  }
+
+  acceptOffer(flowId: string): void {
+    const flow = this.current(flowId);
+    if (!flow.offeredUntil) throw new WorkspaceError('invalid');
+    flow.offeredUntil = null;
+    this.contact(flow, false);
+  }
+
+  private async defaultVaultId(): Promise<string | undefined> {
+    const vaults = await this.deps.data.sharedCopyVaults();
+    return (vaults.find(vault => vault.isDefault) ?? vaults[0])?.id;
+  }
+
   /** A new address or sign-in for a stored server. The Entry changes only when the member saves the last step. */
   async startEdit(editing: McpEditTarget, { url: text, headers, method }: { url: string; headers: McpHeader[]; method: 'oauth' | 'header' }): Promise<void> {
     const url = publicHttpsUrl(text);
@@ -125,14 +155,17 @@ export class McpAddFlow {
       keyHint: { headerName: DEFAULT_KEY_HEADER, prefix: '' } }, method === 'header');
   }
 
-  private begin(
-    server: Pick<Flow, 'url' | 'serverUrl' | 'host' | 'vaultId' | 'editing' | 'name' | 'headers' | 'headerOptions' | 'key' | 'keyHint'>, usesKey: boolean,
-  ): void {
+  private begin(server: FlowServer, usesKey: boolean): void { this.contact(this.newFlow(server), usesKey); }
+
+  private newFlow(server: FlowServer): Flow {
     this.discard();
-    const flow: Flow = this.flow = {
+    return this.flow = {
       ...server, id: this.deps.randomUUID(), step: 'detecting', busy: null, error: null, signIn: null, connection: null, listing: null,
-      grantedOrigins: new Set(), sealed: null, saved: null, attempt: null,
+      grantedOrigins: new Set(), sealed: null, saved: null, attempt: null, offeredUntil: null,
     };
+  }
+
+  private contact(flow: Flow, usesKey: boolean): void {
     this.attempt(flow, 'detecting', null, async (operation, signal) => {
       await this.allow(flow, [flow.url.origin], signal);
       return usesKey ? { step: 'apikey' } : this.detect(flow, operation, signal);

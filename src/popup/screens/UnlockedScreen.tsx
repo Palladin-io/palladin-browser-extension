@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { AddEntryForm, type EntryType } from '../entries/AddEntryForm';
 import { McpAddForm } from '../mcp/McpAddForm';
+import { useMcpHandover } from '../mcp/useMcpHandover';
 import type { McpAddView } from '../../shared/workspace/mcp-add';
 import { createCaptureClient, type CaptureClient } from '../capture/client';
 import { useCapturePrompt } from '../capture/useCapturePrompt';
@@ -103,6 +104,10 @@ function UnlockedContent({
       .catch(() => undefined);
     return () => { active = false; };
   }, [view, workspaceClient]);
+  useMcpHandover(workspaceClient, view === 'add-entry', ({ open, offered }) => {
+    if (offered) setView('add-entry');
+    else if (open) navigation.update({ view: 'vault', query: '', vaultFilter: null, scope: null, selected: { id: open.entryId, vaultId: open.vaultId } });
+  });
   const hasMcpServers = list.all.some(entry => entry.type === ENTRY_MCP);
   const [needsReconnect, setNeedsReconnect] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {

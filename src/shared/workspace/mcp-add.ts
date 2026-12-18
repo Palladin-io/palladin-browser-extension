@@ -1,6 +1,6 @@
 import type { McpToolView } from './mcp';
 
-export type McpAddStep = 'detecting' | 'signin' | 'waiting' | 'denied' | 'connected' | 'apikey' | 'apikey-ok' | 'apikey-failed' | 'tools';
+export type McpAddStep = 'offered' | 'detecting' | 'signin' | 'waiting' | 'denied' | 'connected' | 'apikey' | 'apikey-ok' | 'apikey-failed' | 'tools';
 export type McpAddError =
   | 'detect-failed' | 'auth-not-required' | 'sign-in-unsupported' | 'access-needed' | 'connect-failed' | 'tools-failed' | 'tools-too-many' | 'save-failed' | 'changed-meanwhile' | 'forbidden';
 
@@ -18,6 +18,8 @@ export interface McpAddView {
   busy: 'test' | 'tools' | 'save' | null;
   error: McpAddError | null;
   host: string;
+  /** Without the values of its query. */
+  address: string;
   name: string;
   /** The Vault the server goes to; an existing key has to be in it. */
   vaultId: string;

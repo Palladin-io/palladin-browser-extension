@@ -22,6 +22,8 @@ export function routePortMessage(message: BridgeMessage): BridgeMessage | null {
       return null;
     case 'share-save/request':
     case 'share-save/response':
+    case 'mcp-handover/request':
+    case 'mcp-handover/response':
       // The worker entry point handles these with sender binding and an async reply.
       return null;
     default: {

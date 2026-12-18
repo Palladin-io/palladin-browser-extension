@@ -201,9 +201,9 @@ describe('an address with a query', () => {
     const entryId = await add('header');
     const keyEntryId = await keyOf(entryId);
     await send(edit(entryId, { header: { url: `${MCP_URL}?tenant=secret-tenant`, name: 'Authorization', keyEntryId } }));
-    await send(edit(entryId, { revision: '2', header: { url: `${MCP_URL}?…`, name: 'X-Api-Key', keyEntryId } }));
+    await send(edit(entryId, { revision: '2', header: { url: `${MCP_URL}?tenant=…`, name: 'X-Api-Key', keyEntryId } }));
     expect((await vault.read(entryId)).secret.content.server.url).toBe(`${MCP_URL}?tenant=secret-tenant`);
-    await expect(reply(edit(entryId, { revision: '3', header: { url: 'https://mcp.example.com/other?…', name: 'X-Api-Key', keyEntryId } }))).resolves.toMatchObject({ ok: false, code: 'invalid' });
+    await expect(reply(edit(entryId, { revision: '3', header: { url: 'https://mcp.example.com/other?tenant=…', name: 'X-Api-Key', keyEntryId } }))).resolves.toMatchObject({ ok: false, code: 'invalid' });
   });
 });
 

@@ -78,7 +78,7 @@ describe('adding a server with a sign-in', () => {
     expect(tokens).toMatchObject({ accessToken: provider.signedIn()[0]!.access, subject: 'synthetic-user-1' });
   });
 
-  it('never shows a token, the URL or a header value to the popup, nor sends them in the clear', async () => {
+  it('never shows a token or a header value to the popup, nor sends them in the clear', async () => {
     await start(configuration({ 'X-Region': 'secret-region' }));
     await step('sign-in');
     await step('tools');
@@ -86,7 +86,8 @@ describe('adding a server with a sign-in', () => {
     const { access, refresh } = provider.signedIn()[0]!;
     await save();
     const sent = JSON.stringify(vault.requests);
-    for (const value of [access, refresh!, 'secret-region', MCP_URL]) for (const text of [shown, sent]) expect(text).not.toContain(value);
+    for (const value of [access, refresh!, 'secret-region']) for (const text of [shown, sent]) expect(text).not.toContain(value);
+    expect(sent).not.toContain(MCP_URL);
     expect(shown).toContain('X-Region');
   });
 
@@ -260,6 +261,49 @@ describe('adding a server with an API key', () => {
     await start();
     await expect(test({ headerName: 'Cookie', value: KEY })).rejects.toThrow('invalid');
     expect(flow.view()?.step).toBe('apikey');
+  });
+});
+
+describe('an offer of the web panel', () => {
+  const offer = (url = MCP_URL) => flow.offer({ url, name: 'Analytics' });
+
+  it('waits uncontacted until the member continues', async () => {
+    await expect(offer(`${MCP_URL}?tenant=secret-tenant`)).resolves.toBe(true);
+    expect(view()).toMatchObject({ step: 'offered', host: 'mcp.example.com', address: `${MCP_URL}?tenant=…`, name: 'Analytics' });
+    expect(JSON.stringify(view())).not.toContain('secret-tenant');
+    expect([...provider.requests, ...provider.launched]).toEqual([]);
+    await offer();
+    await expect(step('accept-offer')).resolves.toMatchObject({ step: 'signin', signIn: { authorizationServer: 'auth.example.com' } });
+    expect(provider.launched).toEqual([]);
+    await expect(send({ type: 'workspace/mcp-add-step', flowId: view().flowId, action: 'accept-offer' })).rejects.toThrow('invalid');
+  });
+
+  it.each(['http://mcp.example.com/mcp', 'https://localhost/mcp', 'https://192.0.2.1/mcp', 'https://user:secret@mcp.example.com/mcp', 'javascript:alert(1)',
+    JSON.stringify({ mcpServers: { a: { url: MCP_URL, headers: { Authorization: 'Bearer x' } } } })])('refuses %s', async url => {
+    await expect(offer(url)).resolves.toBe(false);
+    expect(flow.view()).toBeNull();
+  });
+
+  it('never replaces the work of the member, only an older offer', async () => {
+    await start();
+    const { flowId } = view();
+    await expect(offer()).resolves.toBe(false);
+    expect(view()).toMatchObject({ flowId, step: 'signin' });
+    flow.discard();
+    await offer();
+    await expect(offer('https://other.example.com/mcp')).resolves.toBe(true);
+    expect(view().host).toBe('other.example.com');
+  });
+
+  it('is dropped after two minutes and on lock', async () => {
+    let now = Date.now();
+    platform.clock.now = () => now;
+    await offer();
+    now += 2 * 60_000;
+    expect(flow.view()).toBeNull();
+    await offer();
+    vault.lock();
+    expect(flow.view()).toBeNull();
   });
 });
 

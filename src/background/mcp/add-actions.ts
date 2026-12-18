@@ -10,6 +10,7 @@ export async function handleMcpAdd(flow: McpAddFlow, vaults: McpVaults, command:
     case 'workspace/mcp-add-start': await flow.start(command.source); break;
     case 'workspace/mcp-add-step':
       switch (command.action) {
+        case 'accept-offer': flow.acceptOffer(command.flowId); break;
         case 'sign-in': flow.signIn(command.flowId); break;
         case 'cancel-sign-in': flow.cancelSignIn(command.flowId); break;
         case 'use-key': flow.useApiKey(command.flowId); break;

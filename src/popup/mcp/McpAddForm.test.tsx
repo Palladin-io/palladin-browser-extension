@@ -10,7 +10,7 @@ import { McpAddForm } from './McpAddForm';
 
 const FLOW = 'a0000000-0000-4000-8000-000000000001';
 const view = (extra: Partial<McpAddView> = {}): McpAddView => ({
-  flowId: FLOW, editing: null, step: 'signin', busy: null, error: null, host: 'mcp.example.com', name: 'Example', vaultId: 'vault-1', connection: null,
+  flowId: FLOW, editing: null, step: 'signin', busy: null, error: null, host: 'mcp.example.com', address: 'https://mcp.example.com/mcp', name: 'Example', vaultId: 'vault-1', connection: null,
   signIn: { authorizationServer: 'auth.example.com', scopes: ['mcp'], origins: ['https://auth.example.com'], available: true },
   headerName: 'Authorization', headerOptions: null, hasKey: false, extraHeaderNames: [], tools: null, skippedToolCount: 0, saved: null, ...extra,
 });
@@ -61,6 +61,19 @@ describe('McpAddForm', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(message);
     expect(sent('workspace/mcp-add-start')).toEqual([]);
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('shows the masked address of an offer and asks for access only after Continue', async () => {
+    const { worker, user, sent } = setup(view({ step: 'offered', signIn: null, address: 'https://mcp.example.com/mcp?tenant=…' }));
+    expect(screen.getByText('mcp.example.com')).toBeInTheDocument();
+    expect(screen.getByText('https://mcp.example.com/mcp?tenant=…')).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+    expect(sent('workspace/mcp-add-step')).toEqual([]);
+    worker.view = view();
+    await click(user, 'Continue');
+    expect(request).toHaveBeenCalledWith({ origins: ['https://mcp.example.com/*'] });
+    expect(sent('workspace/mcp-add-step')).toEqual([{ type: 'workspace/mcp-add-step', flowId: FLOW, action: 'accept-offer' }]);
+    expect(await screen.findByText('auth.example.com')).toBeInTheDocument();
   });
 
   it('drops the flow when the member refuses access', async () => {

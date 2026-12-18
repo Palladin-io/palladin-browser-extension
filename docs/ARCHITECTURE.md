@@ -373,7 +373,7 @@ host permissions from stale pre-change state.
 
 Adding an MCP server is the only feature whose requests go to hosts a member types.
 `src/background/mcp/` holds all of it, in the worker. The popup gets display data
-(`McpAddView`); it never gets a token, a key, a header value or the full URL back.
+(`McpAddView`); it never gets a token, a key, a header value or a query value back.
 
 Why `identity`: an OAuth sign-in needs a page of the provider and a redirect address
 that only this extension receives. `launchWebAuthFlow` gives both without a tab the
@@ -418,8 +418,22 @@ An edit applies to the Entry revision the member saw. A new address of a sign-in
 another kind of authentication, goes through the same steps as a new server: the Entry
 changes first and drops the stored tokens, so an old token never reaches a new address.
 A server with an API key is saved in place, but the same key goes to another host only
-after the member saw both hosts; the worker checks that answer too. The edit form shows
-the address without its query, which can carry a secret.
+after the member saw both hosts; the worker checks that answer too. The popup
+shows every address without the values of its query, which can carry a secret.
+
+Before the worker seals a new revision or an Agent package, the Entry and Key revisions an
+API answer claims must equal the verified local copy, which never goes back within an
+unlock session. Work without a member's action synchronizes first and signs nothing when
+they differ.
+
+The web panel can hand a server over with `palladin.mcp.handover.v1`: an address and a
+name, or the IDs of a stored server. Any script of the page can send that, so it is a hint
+and grants nothing. The worker answers only the live top frame of the active panel, judged
+by the browser's sender data, and gives every other page no answer at all. Extra fields
+are refused, so no header, key or token can come this way. An address waits in worker
+memory for two minutes, uncontacted, until the member continues in the extension; it never
+replaces a server the member is adding. The answer about a stored server is the same
+whether the Entry exists or not.
 
 After an unlock the worker does three things once, after a random delay of up to a minute:
 it replaces the state and policy keys a former Agent still knows, renews sign-ins that were

@@ -166,6 +166,7 @@ export class WorkspaceService {
       case 'workspace/mcp-reconnect':
       case 'workspace/mcp-edit':
       case 'workspace/mcp-edit-connect':
+      case 'workspace/mcp-handover':
       case 'workspace/mcp-add-state':
       case 'workspace/mcp-add-start':
       case 'workspace/mcp-add-step':

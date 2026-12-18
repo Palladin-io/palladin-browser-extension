@@ -100,6 +100,15 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
       setView(null); setError('mcp.accessNeeded');
     });
   }
+  function acceptOffer() {
+    if (!view) return;
+    const started = act('accept-offer', 'mcp.detectFailed');
+    void requestMcpAccess([view.address]).then(async allowed => {
+      if (allowed || !await started) return;
+      await act('discard');
+      setError('mcp.accessNeeded');
+    });
+  }
   function signIn() {
     if (!view?.signIn) return;
     const started = act('sign-in');
@@ -140,6 +149,7 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
   }
   function submit() {
     if (step === 'url') detect();
+    else if (step === 'offered') acceptOffer();
     else if (step === 'signin' && !view!.signIn?.available) void configuredPanelUrl('/vaults').then(url => chrome.tabs.create({ url })).catch(() => undefined);
     else if (step === 'signin' || step === 'denied' || step === 'waiting') signIn();
     else if (step === 'apikey' || step === 'apikey-failed') testConnection();
@@ -158,6 +168,7 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
     <div className="detail-fields mcp-server-card">
       <div className="detail-field"><span><small>{t('mcp.host')}</small><span className="detail-field-value">{host}</span></span>
         <EntryIcon name={host} type={ENTRY_TYPE_MCP} {...presentation} /></div>
+      {step === 'offered' ? field('mcp.url', view!.address) : null}
       {step === 'detecting' && running ? <div className="detail-field"><span><small>{t('mcp.signInMethod')}</small></span><Spinner /></div> : null}
       {step === 'connected' && connection ? <>
         {field('mcp.status', t('mcp.status.connected'))}
@@ -165,7 +176,7 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
         {connection.scopes.length ? field('mcp.grantedScopes', connection.scopes.join(', ')) : null}
         {connection.expiresAt ? field('mcp.tokenExpires', <RelativeTime value={connection.expiresAt} />) : null}
         {field('mcp.refresh', t(connection.automaticRefresh ? 'mcp.refreshAutomatic' : 'mcp.noAutoRefresh'))}
-      </> : offered && !apiKeyStep ? <>
+      </> : offered && !apiKeyStep && step !== 'offered' ? <>
         {field('mcp.signInMethod', t('mcp.oauth21'))}
         {field('mcp.authorizationServer', offered.authorizationServer)}
         {offered.scopes.length ? field('mcp.requestedScopes', offered.scopes.join(', ')) : null}
@@ -238,7 +249,7 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
         {step === 'waiting' ? <Button variant="subtle" onClick={() => void act('cancel-sign-in')}>{t('common.cancel')}</Button>
           : step === 'signin' || step === 'denied' ? <Button variant="subtle" onClick={() => void act('use-key')}>{t('mcp.useApiKey')}</Button>
             : <Button variant="subtle" disabled={busy === 'save'} onClick={leave}>{t('common.cancel')}</Button>}
-        {step === 'url' || step === 'detecting' ? <Button type="submit" loading={running} disabled={step === 'detecting'}>{t('mcp.continue')}</Button>
+        {step === 'url' || step === 'offered' || step === 'detecting' ? <Button type="submit" loading={running} disabled={step === 'detecting'}>{t('mcp.continue')}</Button>
           : step === 'signin' ? <Button type="submit">{t(offered?.available ? 'mcp.connect' : 'vault.openWebPanel')}</Button>
             : step === 'waiting' ? <Button type="submit">{t('mcp.reopenWindow')}</Button>
               : step === 'denied' ? <Button type="submit">{t('mcp.tryAgain')}</Button>

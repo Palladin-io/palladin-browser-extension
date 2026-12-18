@@ -185,9 +185,10 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
     header: z.object({ url: z.string().min(1).max(2048), name: z.string().min(1).max(128), keyEntryId: id, confirmedHost: z.string().max(253).optional() }).strict().optional(),
   }).strict(),
   z.object({ type: z.literal('workspace/mcp-edit-connect'), ...scope, ...mcpEdit, url: z.string().min(1).max(2048), authKind: z.enum(['oauth', 'header']) }).strict(),
+  z.object({ type: z.literal('workspace/mcp-handover') }).strict(),
   z.object({ type: z.literal('workspace/mcp-add-state') }).strict(),
   z.object({ type: z.literal('workspace/mcp-add-start'), source: z.string().min(1).max(MAX_MCP_SOURCE) }).strict(),
-  z.object({ type: z.literal('workspace/mcp-add-step'), flowId: id, action: z.enum(['sign-in', 'cancel-sign-in', 'use-key', 'tools', 'discard']) }).strict(),
+  z.object({ type: z.literal('workspace/mcp-add-step'), flowId: id, action: z.enum(['accept-offer', 'sign-in', 'cancel-sign-in', 'use-key', 'tools', 'discard']) }).strict(),
   z.object({
     type: z.literal('workspace/mcp-add-test'), flowId: id, headerName: z.string().refine(isMcpHeaderName),
     value: z.string().min(1).max(8192).optional(), keyEntryId: id.optional(),
@@ -319,6 +320,8 @@ export interface WorkspaceResults {
   'workspace/mcp-reconnect': McpReconnectView | null;
   'workspace/mcp-edit': null;
   'workspace/mcp-edit-connect': McpAddView | null;
+  /** What the web panel asked to show: a stored server once, or that an offered one waits in the add form. */
+  'workspace/mcp-handover': { open: { vaultId: string; entryId: string } | null; offered: boolean };
   'workspace/mcp-add-state': McpAddView | null;
   'workspace/mcp-add-start': McpAddView | null;
   'workspace/mcp-add-step': McpAddView | null;
