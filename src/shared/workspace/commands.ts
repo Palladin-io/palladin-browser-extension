@@ -11,7 +11,7 @@ import type {
 } from './contracts';
 import type { McpAddView } from './mcp-add';
 import { isMcpHeaderName } from './mcp-source';
-import { MCP_RECONNECT_ACTIONS, MCP_SETTINGS, MCP_TOOL_CLASSIFICATIONS, type McpReconnectView, type McpServerView } from './mcp';
+import { MCP_EXTRA_HEADER_CHOICES, MCP_RECONNECT_ACTIONS, MCP_SETTINGS, MCP_TOOL_CLASSIFICATIONS, type McpReconnectView, type McpServerView } from './mcp';
 
 const id = z.string().uuid();
 const cursor = z.string().max(4096).optional();
@@ -35,10 +35,13 @@ const protection = {
 
 export const MAX_MCP_SOURCE = 65_536;
 const presentation = { icon: z.string().min(1).max(2048).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() };
+const revision = z.string().regex(/^[1-9][0-9]{0,19}$/);
 const mcpEdit = {
-  revision: z.string().regex(/^[1-9][0-9]{0,19}$/), name: z.string().trim().min(1).max(256), description: z.string().max(500),
+  revision, name: z.string().trim().min(1).max(256), description: z.string().max(500),
   /** Left out when the member did not touch it; null returns to the icon of the service. */
   icon: presentation.icon.nullable(), color: presentation.color.nullable(),
+  /** Left out when nobody was asked; the worker then refuses to take extra headers to another origin. */
+  extraHeaders: z.enum(MCP_EXTRA_HEADER_CHOICES).optional(),
 };
 
 // This is a browser-message boundary, not validation of first-party API state.
@@ -178,7 +181,7 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('workspace/shares'), ...scope, cursor }).strict(),
   z.object({ type: z.literal('workspace/mcp-server'), ...scope }).strict(),
   z.object({ type: z.literal('workspace/mcp-servers') }).strict(),
-  z.object({ type: z.literal('workspace/mcp-reconnect'), ...scope, action: z.enum(MCP_RECONNECT_ACTIONS) }).strict(),
+  z.object({ type: z.literal('workspace/mcp-reconnect'), ...scope, action: z.enum(MCP_RECONNECT_ACTIONS), revision: revision.optional() }).strict(),
   z.object({
     type: z.literal('workspace/mcp-edit'), ...scope, ...mcpEdit,
     /** The connection of a server with an API key. `confirmedHost` is the member's answer about the same key on a new host. */
@@ -334,7 +337,7 @@ export interface WorkspaceResults {
 export type WorkspaceErrorCode =
   'reason-contract' | 'reason-key' | 'reason-proof'
   | 'approver-keys' | 'unverified' | 'stale-target' | 'type-mismatch' | 'secret-not-nfc' | 'submission-decided' | 'agent-has-access'
-  | 'access-needed' | 'auth-not-required' | 'account-mismatch'
+  | 'older-data' | 'used-by-mcp' | 'access-needed' | 'auth-not-required' | 'account-mismatch'
   | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
 export type WorkspaceReply =
   | { ok: true; data: WorkspaceResults[keyof WorkspaceResults] }

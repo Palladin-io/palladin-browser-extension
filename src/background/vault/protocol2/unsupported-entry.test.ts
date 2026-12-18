@@ -34,6 +34,8 @@ const PAGE = 'https://accounts.example.com/login'
 const PASSWORD = 'synthetic-password'
 
 const rawVaultKey = new Uint8Array(randomBytes(32))
+/** The floor store of the cache; it outlives one service, as across a worker restart. */
+const floors = new Map<string, string>()
 let openVaultKey: () => Promise<SecretKeyHandle>
 let discoveryKey: SecretKeyHandle
 
@@ -126,6 +128,10 @@ function setup(items = [futureHead(), loginHead()]) {
     applyActiveDeltaPage: async () => undefined, beginSnapshot: async () => undefined, applySnapshotPage: async () => undefined,
     applyPendingDeltaPage: async () => undefined, completeSnapshot: async () => undefined, removeMissingVaults: async () => undefined,
     removeVault: vi.fn(async () => undefined),
+    readRevisionFloors: async () => new Map(floors),
+    raiseRevisionFloors: async (_user: string, revisions: { vaultId: string; entryId: string; revision: string }[]) => {
+      for (const { vaultId, entryId, revision } of revisions) floors.set(`${vaultId}:${entryId}`, revision)
+    },
   }
   const memberKey = { memberKeyVersion: 1, privateKey: {} as SecretKeyHandle }
   const session = {
@@ -304,4 +310,28 @@ it('lists a passkey, which the core can already read, as unsupported', async () 
   expect(entry).toMatchObject({ name: 'Passkey', type: -1 })
   expect(entry).not.toHaveProperty('urlDomain')
   await expect(data.revealEntry(VAULT, FUTURE)).rejects.toMatchObject({ code: 'unsupported-type' })
+})
+
+describe('the highest revision seen on this device', () => {
+  beforeEach(() => floors.clear())
+
+  it('comes from what was opened, and from own saves', async () => {
+    const { data } = setup()
+    await data.refresh()
+    expect(floors.get(`${VAULT}:${LOGIN}`)).toBe('1')
+    await expect(data.localEntryRevision(VAULT, LOGIN)).resolves.toBe('1')
+    await data.noteEntryRevision(VAULT, LOGIN, '2')
+    await data.noteEntryRevision(VAULT, LOGIN, '1')
+    expect(floors.get(`${VAULT}:${LOGIN}`)).toBe('2')
+    await expect(data.localEntryRevision(VAULT, AGENT)).resolves.toBeNull()
+  })
+
+  it('survives a restart, and a copy that went back is not current', async () => {
+    await setup().data.noteEntryRevision(VAULT, LOGIN, '2')
+    const restarted = setup()
+    await restarted.data.refresh()
+    await expect(restarted.data.localEntryRevision(VAULT, LOGIN)).resolves.toBeNull()
+    await expect(restarted.data.entryRevisionFloor(VAULT, LOGIN)).resolves.toBe('2')
+    expect(floors.get(`${VAULT}:${LOGIN}`)).toBe('2')
+  })
 })

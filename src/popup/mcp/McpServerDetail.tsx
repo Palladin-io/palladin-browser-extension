@@ -15,6 +15,7 @@ import { Button } from '../components/Button';
 import { DangerNotice } from '../components/DangerNotice';
 import { McpChangeDialog } from './McpChangeDialog';
 import { McpEditDialog } from './McpEditDialog';
+import { McpOlderDataNotice } from './McpOlderDataNotice';
 import { McpServerIcon } from './McpServerRow';
 import { McpToolBrowser } from './McpToolBrowser';
 import { revealAlert } from './reveal-alert';
@@ -24,7 +25,7 @@ import { useMcpReconnect } from './useMcpReconnect';
 const TOOL_TOKEN = '';
 
 const RECONNECT_ERRORS: Record<McpReconnectError, TranslationKey> = {
-  failed: 'mcp.reconnectFailed', denied: 'mcp.signInDenied', 'access-needed': 'mcp.accessNeeded', 'sign-in-unsupported': 'mcp.signInUnsupported', 'account-mismatch': 'mcp.account.other',
+  failed: 'mcp.reconnectFailed', denied: 'mcp.signInDenied', 'access-needed': 'mcp.accessNeeded', 'sign-in-unsupported': 'mcp.signInUnsupported', 'account-mismatch': 'mcp.account.other', 'older-data': 'mcp.olderData',
 };
 
 export function McpServerDetail({ entry, entries, client, vaultClient, onBack, onGrants, onLogs, onOpenEntry, onEditConnection }: {
@@ -100,7 +101,7 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
         </p> : null}
       {server.tools
         ? <McpToolBrowser tools={server.tools} skippedToolCount={server.skippedToolCount} titleId="mcp-tools-title" disabled={saving}
-          onClassify={server.canChangePolicy ? (tool, access) => void classify(server.viewId, tool, access) : undefined} />
+          onClassify={server.canChangePolicy && !server.olderThanSeen ? (tool, access) => void classify(server.viewId, tool, access) : undefined} />
         : <p className="entry-status vault-error" role="alert">{t('mcp.toolsFailed')}</p>}
     </section>
   );
@@ -118,10 +119,10 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
         </div>
         {/* A refused API key is replaced by another one, which is an edit. */}
         {server && server.connectionState !== 'connected' && (server.signInOrigins || server.authKind === 'header')
-          ? <Button variant="contrast" loading={reconnect?.phase === 'running'} disabled={reconnect?.phase === 'running'}
+          ? <Button variant="contrast" loading={reconnect?.phase === 'running'} disabled={reconnect?.phase === 'running' || server.olderThanSeen}
             onClick={server.authKind === 'header' ? () => setEditing(true) : startReconnect}>{t('mcp.reconnect')}</Button>
           : null}
-        {server ? <button type="button" className="toolbar-icon" aria-label={t('mcp.edit')} title={t('mcp.edit')} onClick={() => setEditing(true)}><PopupIcon name="edit" /></button> : null}
+        {server ? <button type="button" className="toolbar-icon" aria-label={t('mcp.edit')} title={t('mcp.edit')} disabled={server.olderThanSeen} onClick={() => setEditing(true)}><PopupIcon name="edit" /></button> : null}
       </div>
       {editing && server ? <McpEditDialog entry={entry} server={server} entries={entries} client={client} onClose={() => setEditing(false)} onConnect={onEditConnection}
         onSaved={() => { setEditing(false); void load(); }} /> : null}
@@ -138,6 +139,7 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
           <button type="button" className="toolbar-icon" aria-label={t('mcp.previousSession.dismiss')} onClick={() => sendReconnect('dismiss')}>×</button></h3>
         <p>{t('mcp.previousSession.end', { name: entry.name })}</p>
       </div> : null}
+      {server?.olderThanSeen ? <McpOlderDataNotice /> : null}
       {reconnect?.phase === 'failed' ? <ActionError>{t(RECONNECT_ERRORS[reconnect.error])}</ActionError> : null}
       {server && server.connectionState !== 'connected' && server.authKind === 'oauth' && !server.signInOrigins
         ? <p className="entry-status mcp-classified-status" role="status">{t('mcp.signInElsewhere')}</p> : null}
@@ -150,14 +152,17 @@ export function McpServerDetail({ entry, entries, client, vaultClient, onBack, o
           <Field label={t('mcp.url')}>{server.url}</Field>
           {server.signInHost && server.signInHost !== entry.host ? <Field label={t('mcp.signInHost')}>{server.signInHost}</Field> : null}
           <Field label={t('mcp.authentication')}>{t(`mcp.auth.${server.authKind}`)}</Field>
+          {server.scopes.length ? <Field label={t('mcp.grantedScopes')}>{server.scopes.join(', ')}</Field> : null}
           {linked('mcp.apiKey', server.apiKeyEntryId)}
+          {server.headerPrefix?.trim() ? <Field label={t('mcp.headerPrefix')}>{server.headerPrefix.trim()}</Field> : null}
+          {server.extraHeaderNames.length ? <Field label={t('mcp.extraHeaders')}>{server.extraHeaderNames.join(', ')}</Field> : null}
           <div className="detail-field"><span><small>{t('mcp.status')}</small>
             <span className="detail-field-value" data-attention={server.connectionState === 'reconnectRequired' || undefined}>{t(`mcp.status.${server.connectionState}`)}</span></span></div>
           {server.authKind === 'oauth' ? <Field label={t('mcp.lastRefresh')}>{server.lastRefreshedAt ? <RelativeTime value={server.lastRefreshedAt} /> : t('mcp.never')}</Field> : null}
           {server.autoRefresh === false ? <Field label={t('mcp.refresh')}>{t('mcp.noAutoRefresh')}</Field> : null}
           {linked('mcp.signInCredential', server.signInEntryId)}
           {(['agentsCanReconnect', 'autoApproveToolChanges'] as const).map(setting => (
-            <SettingToggle key={setting} label={t(`mcp.${setting}`)} checked={server[setting]} disabled={saving || !server.canChangePolicy}
+            <SettingToggle key={setting} label={t(`mcp.${setting}`)} checked={server[setting]} disabled={saving || !server.canChangePolicy || server.olderThanSeen}
               onChange={enabled => void setSetting(server.viewId, setting, enabled)} />
           ))}
         </> : null}

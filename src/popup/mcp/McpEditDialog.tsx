@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ENTRY_TYPE_KEY, ENTRY_TYPE_MCP, type EntryMetadata } from '../../background/vault/entry-metadata';
-import type { McpServerView } from '../../shared/workspace/mcp';
+import { MCP_EXTRA_HEADER_CHOICES, type McpExtraHeaderChoice, type McpServerView } from '../../shared/workspace/mcp';
 import { readMcpSource } from '../../shared/workspace/mcp-source';
 import { hidesMcpQuery } from '../../shared/workspace/mcp-url';
 import { Button } from '../components/Button';
@@ -35,6 +35,7 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
   const [headerName, setHeaderName] = useState(shown.headerName ?? '');
   const [keyEntryId, setKeyEntryId] = useState(shown.apiKeyEntryId ?? '');
   const [confirmHost, setConfirmHost] = useState<string | null>(null);
+  const [extraHeaders, setExtraHeaders] = useState<McpExtraHeaderChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TranslationKey | null>(null);
   const { vaultId, id: entryId } = entry;
@@ -44,6 +45,7 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
   const keyChanged = keyEntryId !== shown.apiKeyEntryId;
   const needsConnect = authKind !== shown.authKind || (authKind === 'oauth' && urlChanged);
   const headerChanged = keepsHeaderAuth && (urlChanged || keyChanged || headerName.trim() !== shown.headerName);
+  const hasExtraHeaders = shown.extraHeaderNames.length > 0;
   const changed = needsConnect || headerChanged || icon !== null || name.trim() !== entry.name || description.trim() !== (shown.description ?? '');
 
   function submit() {
@@ -53,22 +55,23 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
       return;
     }
     const host = new URL(address?.url ?? shown.url).host;
-    // The same key would reach a host the member has not given it to.
-    if (headerChanged && !keyChanged && !confirmHost && host !== new URL(shown.url).host) { setConfirmHost(host); return; }
+    // The same key or extra headers would reach a host the member has not given them to.
+    const reachesNewHost = host !== new URL(shown.url).host && (hasExtraHeaders || (headerChanged && !keyChanged));
+    if ((needsConnect || headerChanged) && reachesNewHost && !confirmHost) { setExtraHeaders(null); setConfirmHost(host); return; }
     const edit = { vaultId, entryId, revision: shown.revision, name: name.trim(), description: description.trim(),
-      ...(icon ? { icon: icon.icon ?? null, color: icon.color ?? null } : {}) };
+      ...(icon ? { icon: icon.icon ?? null, color: icon.color ?? null } : {}), ...(confirmHost && extraHeaders ? { extraHeaders } : {}) };
     setBusy(true); setError(null);
     void (needsConnect ? connect(edit) : client.send({ type: 'workspace/mcp-edit', ...edit,
-      ...(headerChanged ? { header: { url: url.trim(), name: headerName.trim(), keyEntryId, ...(confirmHost ? { confirmedHost: confirmHost } : {}) } } : {}) }).then(onSaved))
+      ...(headerChanged ? { header: { url: url.trim(), name: headerName.trim(), keyEntryId, ...(confirmHost && !keyChanged ? { confirmedHost: confirmHost } : {}) } } : {}) }).then(onSaved))
       .catch((cause: unknown) => { setConfirmHost(null); setBusy(false); setError(failureOf(cause)); });
   }
-  async function connect(edit: { vaultId: string; entryId: string; revision: string; name: string; description: string; icon?: string | null; color?: string | null }) {
+  async function connect(edit: { vaultId: string; entryId: string; revision: string; name: string; description: string; icon?: string | null; color?: string | null; extraHeaders?: McpExtraHeaderChoice }) {
     const started = client.send({ type: 'workspace/mcp-edit-connect', ...edit, url: url.trim(), authKind });
     const allowed = requestMcpAccess([url.trim()]);
     const flow = await started;
     if (await allowed) { onConnect(); return; }
     if (flow) await client.send({ type: 'workspace/mcp-add-step', flowId: flow.flowId, action: 'discard' });
-    setBusy(false); setError('mcp.accessNeeded');
+    setConfirmHost(null); setBusy(false); setError('mcp.accessNeeded');
   }
 
   return (
@@ -102,10 +105,22 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
       </> : null}
       {error ? <p className="entry-status vault-error" role="alert">{t(error)}</p> : null}
       {confirmHost ? (
-        <McpChangeDialog title={t('mcp.hostChange.changeTitle', { name: entry.name })} confirmLabel={t('common.save')} busy={busy}
+        <McpChangeDialog title={t('mcp.hostChange.changeTitle', { name: entry.name })} confirmLabel={t(needsConnect ? 'mcp.continue' : 'common.save')} busy={busy} confirmDisabled={hasExtraHeaders && !extraHeaders}
           current={{ label: t('mcp.hostChange.current'), value: new URL(shown.url).host }} next={{ label: t('mcp.hostChange.new'), value: confirmHost }}
           onConfirm={submit} onCancel={() => setConfirmHost(null)}>
-          <DangerNotice title={t('mcp.apiKey')}>{t('mcp.hostChange.keyWarning', { host: confirmHost })}</DangerNotice>
+          {hasExtraHeaders ? (
+            <div className="detail-fields">
+              <div className="detail-field mcp-header-choice">
+                <span><small>{t('mcp.extraHeaders')}</small><span className="detail-field-value">{shown.extraHeaderNames.join(', ')}</span></span>
+                <div className="grant-duration" role="group" aria-label={t('mcp.extraHeaders')}><div className="grant-duration-grid mcp-key-mode">
+                  {MCP_EXTRA_HEADER_CHOICES.map(choice => (
+                    <button key={choice} type="button" aria-pressed={extraHeaders === choice} disabled={busy} onClick={() => setExtraHeaders(choice)}>{t(`mcp.hostChange.headers.${choice}`)}</button>
+                  ))}
+                </div></div>
+              </div>
+            </div>
+          ) : null}
+          {needsConnect || keyChanged ? null : <DangerNotice title={t('mcp.apiKey')}>{t('mcp.hostChange.keyWarning', { host: confirmHost })}</DangerNotice>}
         </McpChangeDialog>
       ) : null}
     </McpDialog>
@@ -114,5 +129,5 @@ export function McpEditDialog({ entry, server, entries, client, onClose, onSaved
 
 function failureOf(error: unknown): TranslationKey {
   const code = error instanceof WorkspaceClientError ? error.code : null;
-  return code === 'conflict' ? 'mcp.changedMeanwhile' : code === 'forbidden' ? 'mcp.editForbidden' : 'mcp.saveFailed';
+  return code === 'older-data' ? 'mcp.olderData' : code === 'conflict' ? 'mcp.changedMeanwhile' : code === 'forbidden' ? 'mcp.editForbidden' : 'mcp.saveFailed';
 }

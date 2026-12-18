@@ -24,7 +24,10 @@ export interface McpToolView {
 
 /** `state` only reads; `dismiss` also refuses another account that waits for a confirmation. */
 export const MCP_RECONNECT_ACTIONS = ['start', 'state', 'confirm', 'dismiss'] as const;
-export type McpReconnectError = 'failed' | 'denied' | 'access-needed' | 'sign-in-unsupported' | 'account-mismatch';
+/** The member's answer about extra headers when a server moves to another origin. */
+export const MCP_EXTRA_HEADER_CHOICES = ['keep', 'remove'] as const;
+export type McpExtraHeaderChoice = (typeof MCP_EXTRA_HEADER_CHOICES)[number];
+export type McpReconnectError = 'older-data' | 'failed' | 'denied' | 'access-needed' | 'sign-in-unsupported' | 'account-mismatch';
 /** The sign-in window closes the popup, so the worker keeps the outcome until the member has seen it or the Vault locks. */
 export type McpReconnectView =
   | { phase: 'running' }
@@ -42,6 +45,14 @@ export interface McpServerView extends Record<McpSetting, boolean> {
   url: string;
   /** The host that signs members in; null for an API key. */
   signInHost: string | null;
+  /** Names only; the values stay in the worker. */
+  extraHeaderNames: string[];
+  /** Of the stored sign-in; empty for an API key. */
+  scopes: string[];
+  /** Sent before the API key, for example `Bearer `; null for a sign-in. */
+  headerPrefix: string | null;
+  /** This device has seen a newer revision; nothing may be changed or granted from this one. */
+  olderThanSeen: boolean;
   /** The header that carries the API key; null for a sign-in. */
   headerName: string | null;
   description: string | null;

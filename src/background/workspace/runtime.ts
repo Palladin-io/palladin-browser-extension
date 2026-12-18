@@ -58,7 +58,9 @@ const mcpPlatform = browserMcpPlatform('Palladin');
 const mcpVaults = new McpVaults({ client: vaultClient, session, keyEpochFloor, writer: credentialWriter, data: vaultData });
 const mcpAdd: McpAddFlow = new McpAddFlow({
   platform: mcpPlatform, vaults: mcpVaults, data: vaultData, run: work => workspaceService.run(work),
-  saved: () => publishVaultChanged(), connect: (...args) => mcpConnections.connect(...args), randomUUID: () => crypto.randomUUID(),
+  saved: () => publishVaultChanged(), connections: {
+    connect: (...args) => mcpConnections.connect(...args), takeSession: (...args) => mcpConnections.takeSession(...args), endSession: (...args) => mcpConnections.endSession(...args),
+  }, randomUUID: () => crypto.randomUUID(),
 });
 
 const mcpConnections = new McpConnections({
@@ -88,7 +90,7 @@ export const workspaceService: WorkspaceService = new WorkspaceService({
       entryActions.clear();
       submissionActions.clear();
       mcpActions.clear();
-      mcpAdd.clear();
+      mcpAdd.discard();
       mcpConnections.clear();
       mcpHandover.clear();
     },

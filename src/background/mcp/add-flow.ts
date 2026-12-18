@@ -25,6 +25,8 @@ interface FlowKey { headerName: string; prefix: string; source: { kind: 'new'; v
 /** The stored server an edit continues, at the revision the member saw. */
 export interface McpEditTarget {
   vaultId: string; entryId: string; revision: string; name: string; description: string; icon?: string | null | undefined; color?: string | null | undefined;
+  /** Where the sign-in that this edit replaces can be ended. */
+  previousIssuer?: string;
 }
 interface Flow {
   id: string;
@@ -51,6 +53,7 @@ interface Flow {
   saved: McpAddView['saved'];
   editing: McpEditTarget | null;
   attempt: AbortController | null;
+  work: Promise<void>;
   /** When an offer of the web panel is dropped, if the member does not take it. */
   offeredUntil: number | null;
 }
@@ -64,8 +67,7 @@ export interface McpAddDeps {
   /** Runs work that outlives the command which started it; a lock or a server change aborts it. */
   run(work: (operation: WorkspaceOperation) => Promise<void>): Promise<void>;
   saved(): void;
-  /** Stores the tokens of an edited server and frees `material`. */
-  connect: McpConnections['connect'];
+  connections: Pick<McpConnections, 'connect' | 'takeSession' | 'endSession'>;
   randomUUID(): string;
 }
 
@@ -76,19 +78,14 @@ export class McpAddFlow {
   private flow: Flow | null = null;
   constructor(private readonly deps: McpAddDeps) {}
 
-  /** Forgets keys, tokens and the draft. */
-  clear(): void {
-    this.flow?.attempt?.abort();
-    this.flow = null;
-  }
-
   view(): McpAddView | null {
     const { flow } = this;
-    if (flow?.offeredUntil && this.deps.platform.clock.now() >= flow.offeredUntil) this.clear();
+    if (flow?.offeredUntil && this.deps.platform.clock.now() >= flow.offeredUntil) this.discard();
     if (!flow || this.flow !== flow) return null;
     const { id, step, busy, error, host, name, vaultId, signIn, connection, key, keyHint, headerOptions, listing, saved, editing } = flow;
     return {
-      flowId: id, editing: editing && { name: editing.name, ...(editing.icon ? { icon: editing.icon } : {}), ...(editing.color ? { color: editing.color } : {}) }, step, busy, error, host, name, vaultId, headerOptions, saved,
+      flowId: id, editing: editing && { name: editing.name, ...(editing.icon ? { icon: editing.icon } : {}), ...(editing.color ? { color: editing.color } : {}) },
+      previousSignInOrigins: editing?.previousIssuer ? [new URL(editing.previousIssuer).origin] : [], step, busy, error, host, name, vaultId, headerOptions, saved,
       signIn: signIn && {
         authorizationServer: new URL(signIn.document.issuer).host, origins: signIn.origins,
         scopes: scopesOf(signIn)(signIn.offered), available: this.deps.platform.identity() !== null,
@@ -161,7 +158,7 @@ export class McpAddFlow {
     this.discard();
     return this.flow = {
       ...server, id: this.deps.randomUUID(), step: 'detecting', busy: null, error: null, signIn: null, connection: null, listing: null,
-      grantedOrigins: new Set(), sealed: null, saved: null, attempt: null, offeredUntil: null,
+      grantedOrigins: new Set(), sealed: null, saved: null, attempt: null, work: Promise.resolve(), offeredUntil: null,
     };
   }
 
@@ -213,7 +210,7 @@ export class McpAddFlow {
       const account = accountOf(grant.idToken, grant.accessToken, grant.scopes ?? pending.scopes);
       const connection: FlowConnection = { accountLabel: account.label, server: pending.server, tokens: tokenStateOf(grant, {
         issuer, serverOrigin: mcpServerOrigin(flow.serverUrl), clientId: pending.clientId, requested: pending.scopes, subject: account.subject, now: oauth.now() }) };
-      if (signal.aborted) { this.revoke(connection); signal.throwIfAborted(); }
+      if (signal.aborted) { await this.revoke(connection); signal.throwIfAborted(); }
       return { step: 'connected', connection, listing: null, key: null };
     }, error => {
       flow.step = error instanceof McpOAuthError && error.code === 'access-denied' ? 'denied' : 'signin';
@@ -235,7 +232,7 @@ export class McpAddFlow {
     const flow = this.current(flowId);
     if (!flow.signIn || flow.busy) throw new WorkspaceError('invalid');
     flow.attempt?.abort();
-    if (flow.connection) this.revoke(flow.connection);
+    if (flow.connection) void this.revoke(flow.connection);
     Object.assign(flow, { step: 'apikey', attempt: null, error: null, connection: null, listing: null,
       headerOptions: flow.headers.length ? flow.headers.map(header => header.name) : null });
   }
@@ -292,20 +289,23 @@ export class McpAddFlow {
   private async update(flow: Flow, editing: McpEditTarget, operation: WorkspaceOperation, { name, keyLabel, icon, color }: McpSaveInput): Promise<string> {
     const target = { vaultId: flow.vaultId, entryId: editing.entryId };
     const { connection } = flow;
-    const material = await this.deps.vaults.open(flow.vaultId, operation, async vault => {
+    const { connections } = this.deps;
+    const { material, previous } = await this.deps.vaults.open(flow.vaultId, operation, async vault => {
       const current = await vault.readShownServer(editing.entryId, editing.revision);
+      const previous = await connections.takeSession(target, current.secret, vault.scope(editing.entryId), operation);
       const newKey = flow.key?.source.kind === 'new' ? { entryId: await vault.newEntryId(), label: keyLabel, value: flow.key.source.value } : undefined;
       const secret = await updateMcpServer(vault, operation, current, {
         name, description: editing.description, icon: icon ?? editing.icon, color: color ?? editing.color, resetConnection: true,
         config: configOf(flow, newKey?.entryId ?? null), ...(newKey ? { newKey } : {}),
       });
-      return takeMcpServerMaterial(secret, vault.scope(editing.entryId));
+      return { previous, material: takeMcpServerMaterial(secret, vault.scope(editing.entryId)) };
     });
     // From here on the tokens belong to a stored server.
     flow.sealed = { input: '', body: {}, entryId: editing.entryId };
     await this.publishTools(flow, target, material, operation).catch(() => undefined);
-    if (connection) await this.deps.connect(target, material, operation, connection).catch(() => undefined);
+    if (connection) await connections.connect(target, material, operation, connection).catch(() => undefined);
     else material.release();
+    if (previous) await connections.endSession(target, previous);
     operation.assertCurrent();
     return editing.entryId;
   }
@@ -345,13 +345,21 @@ export class McpAddFlow {
     });
   }
 
+  /** Also on lock: forgets the draft, revokes tokens nobody will use and gives back access that was asked for in vain. */
   discard(flowId?: string): void {
     const { flow } = this;
     if (!flow || (flowId !== undefined && flow.id !== flowId)) return;
+    flow.attempt?.abort();
+    this.flow = null;
     // A save that has started may already have stored the server with these tokens.
-    if (flow.connection && !flow.sealed) this.revoke(flow.connection);
-    if (!flow.sealed) void this.deps.platform.access.remove([...flow.grantedOrigins]);
-    this.clear();
+    if (!flow.sealed) void this.giveBack(flow);
+  }
+
+  /** Revoking needs the access, so that goes last, and after a step that may still bring tokens. */
+  private async giveBack(flow: Flow): Promise<void> {
+    if (flow.connection) await this.revoke(flow.connection);
+    await flow.work;
+    await this.deps.platform.access.remove([...flow.grantedOrigins]);
   }
 
   private current(flowId: string): Flow {
@@ -367,7 +375,7 @@ export class McpAddFlow {
     const attempt = new AbortController();
     Object.assign(flow, { step, busy, error: null, attempt });
     const isCurrent = () => this.flow === flow && flow.attempt === attempt;
-    void this.deps.run(async operation => {
+    flow.work = this.deps.run(async operation => {
       const change = await work(operation, AbortSignal.any([operation.signal, attempt.signal]));
       operation.assertCurrent();
       if (isCurrent()) Object.assign(flow, change);
@@ -391,8 +399,8 @@ export class McpAddFlow {
     return { ...extra, [key.headerName]: key.prefix + value };
   }
 
-  private revoke({ server, tokens }: FlowConnection): void {
-    void revokeSignIn(detachedOAuth(this.deps.platform), server, tokens);
+  private revoke({ server, tokens }: FlowConnection): Promise<boolean> {
+    return revokeSignIn(detachedOAuth(this.deps.platform), server, tokens);
   }
 }
 
@@ -407,7 +415,7 @@ function configOf(flow: Flow, newKeyEntryId: string | null): McpServerConfig {
 
 const editFailure = (error: unknown): McpAddError => {
   const code = error instanceof WorkspaceError ? error.code : null;
-  return code === 'conflict' ? 'changed-meanwhile' : code === 'forbidden' ? 'forbidden' : 'save-failed';
+  return code === 'older-data' ? 'older-data' : code === 'conflict' ? 'changed-meanwhile' : code === 'forbidden' ? 'forbidden' : 'save-failed';
 };
 
 const isTooLarge = (error: unknown): boolean => error instanceof McpUpstreamError && error.code === 'too-large';

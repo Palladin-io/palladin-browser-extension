@@ -28,7 +28,7 @@ export function useMcpReconnect(client: WorkspaceClient, { vaultId, id: entryId 
 
   async function send(action: Action) {
     try {
-      const next = await client.send({ type: 'workspace/mcp-reconnect', vaultId, entryId, action });
+      const next = await client.send({ type: 'workspace/mcp-reconnect', vaultId, entryId, action, ...(action === 'start' && server ? { revision: server.revision } : {}) });
       setView(next);
       if (action === 'dismiss' && next === null) await reload();
     } catch { setView({ phase: 'failed', error: 'failed' }); }

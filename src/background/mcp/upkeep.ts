@@ -1,7 +1,7 @@
 /** What an unlocked member does for MCP servers without being asked, once per unlock. Every failure is left for the next unlock. */
 import { generateMcpKeys, sealMcpTokenState, type McpTokenStateV1 } from '@palladin/crypto';
 import type { McpConnectionState } from '../../shared/workspace/mcp';
-import { hasGrantManagePermission, hasVaultManagePermission } from '../capture/permissions';
+import { hasVaultManagePermission } from '../capture/permissions';
 import type { McpMemberSecret } from '../vault/protocol2/service';
 import { openMcpPolicy, sealNextMcpPolicy, takeMcpServerMaterial, type McpServerMaterial, type McpServerResponse } from '../workspace/mcp-server';
 import type { WorkspaceOperation } from '../workspace/service';
@@ -20,6 +20,7 @@ const LEASE_WAIT_MS = 60_000;
 export interface McpServerListItem extends McpTarget {
   keyEntryId: string | null;
   connectionState: McpConnectionState;
+  connectionReason: string | null;
   stateKeyRotationRequired: boolean;
 }
 
@@ -56,12 +57,11 @@ export class McpUpkeep {
     await this.deps.data.refreshAfterWrite();
     const token = await this.deps.accessToken();
     if (!hasVaultManagePermission(token)) return;
-    const mayRotate = hasGrantManagePermission(token);
     for (const server of await listMcpServers(operation)) {
-      if (server.stateKeyRotationRequired && mayRotate) await this.attempt(operation, () => this.rotateStateKey(server, operation));
       if (server.keyEntryId !== null) continue;
-      await this.attempt(operation, () => server.connectionState === 'reconnectRequired'
-        ? connections.signInSilently(server, operation) : this.keepAlive(server, operation));
+      if (server.connectionState !== 'reconnectRequired') await this.attempt(operation, () => this.keepAlive(server, operation));
+      // After any other reason a member has to sign in: renewed tokens could not be stored.
+      else if (server.connectionReason === 'invalidGrant') await this.attempt(operation, () => connections.recover(server, operation));
     }
   }
 
@@ -71,6 +71,8 @@ export class McpUpkeep {
   }
 
   /**
+   * Started only by a member until the sealed grant scope names its recipient.
+   *
    * A former Agent still knows the state and policy keys. New ones, with a fresh package for everybody who keeps
    * access, are stored in one request; another client that was faster makes this one fail without effect.
    */
@@ -94,7 +96,7 @@ export class McpUpkeep {
         await operation.request(`${path}/state-key-rotation`, 'POST', {
           update, newStateKeyVersion: after.stateKeyVersion, expectedPolicyRevision: sealed.policyRevision, policy, ...state,
         });
-        vault.noteSaved(current);
+        await vault.noteSaved(current);
       } finally {
         before.release();
         after.release();
@@ -131,7 +133,7 @@ export class McpUpkeep {
       const server = await findAuthorizationServer(oauth, auth.issuer, operation.signal);
       if (!await platform.access.contains(signInOrigins(server))) return;
 
-      const lease = await takeLease(platform.clock, operation, path, { purpose: 'refresh', waitMs: 0 });
+      let lease = await takeLease(platform.clock, operation, path, { purpose: 'refresh', waitMs: 0 });
       // The lease returns the newest state; somebody may have renewed it since.
       const tokens = readTokenState(material, lease);
       if (!tokens || !this.isDue(tokens)) return;
@@ -141,7 +143,9 @@ export class McpUpkeep {
         // The provider may have used the token up. Sending it again can end the whole session, so not while its access token works.
         if (tokens.accessTokenExpiresAt === null || Date.parse(tokens.accessTokenExpiresAt) > platform.clock.now() + RETRY_AFTER_UNKNOWN_MS) return;
         await platform.clock.sleep(RETRY_AFTER_UNKNOWN_MS, operation.signal);
-        await takeLease(platform.clock, operation, path, { purpose: 'refresh', waitMs: 0, leaseToken: lease.leaseToken });
+        const { stateRevision: sent } = lease;
+        lease = await takeLease(platform.clock, operation, path, { purpose: 'refresh', waitMs: 0, leaseToken: lease.leaseToken });
+        if (lease.stateRevision !== sent) return;
         outcome = await refreshTokens(oauth, server, tokens, auth.resource);
       }
       if ('grant' in outcome) {

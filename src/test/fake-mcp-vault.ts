@@ -71,7 +71,8 @@ export class FakeMcpVault {
       const local = this.localRevisions.get(entryId) ?? (this.entries.has(entryId) ? String(this.entries.get(entryId)!.revision) : null);
       return local !== null && BigInt(local) >= (this.floor.get(entryId) ?? 0n) ? local : null;
     },
-    noteEntryRevision: (_vaultId: string, entryId: string, revision: string) => { this.floor.set(entryId, BigInt(revision)); },
+    noteEntryRevision: async (_vaultId: string, entryId: string, revision: string) => { this.floor.set(entryId, BigInt(revision)); },
+    entryRevisionFloor: async (_vaultId: string, entryId: string) => this.floor.has(entryId) ? String(this.floor.get(entryId)) : null,
     sharedCopyVaults: async () => [{ id: VAULT, name: 'Work', isDefault: true }],
     refreshAfterWrite: async () => [],
     revealMcpServer: async (_vaultId: string, entryId: string) => ({ organizationId: ORG, revision: String(this.entries.get(entryId)!.revision), secret: await this.open(entryId) as McpMemberSecret }),

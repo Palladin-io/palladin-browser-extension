@@ -17,7 +17,7 @@ const tool = (name: string, extra: Partial<McpToolView> = {}): McpToolView => ({
   name, description: `About ${name}`, access: 'read', serverAccess: 'read', classifiedByMember: false, recentChange: null, descriptionShortened: false, ...extra,
 });
 const view = (extra: Partial<McpServerView> = {}): McpServerView => ({
-  viewId: 'view-1', revision: '4', url: 'https://mcp.example.com/mcp', headerName: null, signInHost: 'auth.example.com', description: null, authKind: 'oauth', connectionState: 'connected', lastRefreshedAt: null, reconnect: null, signInOrigins: ['https://auth.example.com'], autoRefresh: true, apiKeyEntryId: null, signInEntryId: null,
+  viewId: 'view-1', revision: '4', url: 'https://mcp.example.com/mcp', extraHeaderNames: [], scopes: [], headerPrefix: null, olderThanSeen: false, headerName: null, signInHost: 'auth.example.com', description: null, authKind: 'oauth', connectionState: 'connected', lastRefreshedAt: null, reconnect: null, signInOrigins: ['https://auth.example.com'], autoRefresh: true, apiKeyEntryId: null, signInEntryId: null,
   agentsCanReconnect: true, autoApproveToolChanges: true, canChangePolicy: true, tools: [tool('query-run')], skippedToolCount: 0, ...extra,
 });
 
@@ -65,6 +65,16 @@ describe('McpServerDetail', () => {
     setup(view({ signInHost: 'mcp.example.com' }));
     await screen.findByText('Server URL');
     expect(screen.queryByText('Sign-in host')).not.toBeInTheDocument();
+  });
+
+  it('shows older data than this device has seen, without a way to change it', async () => {
+    const { user } = setup(view({ olderThanSeen: true, connectionState: 'reconnectRequired', scopes: ['mcp', 'files:read'] }));
+    expect(await screen.findByText('Palladin returned older data than this device has seen.')).toBeInTheDocument();
+    expect(field('Granted scopes')).toHaveTextContent('mcp, files:read');
+    for (const name of ['Reconnect', 'Edit MCP server']) expect(screen.getByRole('button', { name })).toBeDisabled();
+    for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: /^Tools/ }));
+    expect(screen.queryByRole('combobox', { name: /Change classification/ })).not.toBeInTheDocument();
   });
 
   it('shortens the ID of a linked Entry that is not in the list and names a sign-in that cannot renew', async () => {

@@ -10,7 +10,7 @@ import { McpAddForm } from './McpAddForm';
 
 const FLOW = 'a0000000-0000-4000-8000-000000000001';
 const view = (extra: Partial<McpAddView> = {}): McpAddView => ({
-  flowId: FLOW, editing: null, step: 'signin', busy: null, error: null, host: 'mcp.example.com', address: 'https://mcp.example.com/mcp', name: 'Example', vaultId: 'vault-1', connection: null,
+  flowId: FLOW, editing: null, previousSignInOrigins: [], step: 'signin', busy: null, error: null, host: 'mcp.example.com', address: 'https://mcp.example.com/mcp', name: 'Example', vaultId: 'vault-1', connection: null,
   signIn: { authorizationServer: 'auth.example.com', scopes: ['mcp'], origins: ['https://auth.example.com'], available: true },
   headerName: 'Authorization', headerOptions: null, hasKey: false, extraHeaderNames: [], tools: null, skippedToolCount: 0, saved: null, ...extra,
 });

@@ -37,7 +37,7 @@ beforeEach(() => {
     clock: { now: () => now, sleep: async (milliseconds, signal) => { signal.throwIfAborted(); slept.push(milliseconds); now += milliseconds; } },
     access: { contains: async origins => origins.every(origin => granted.has(origin)), onAdded: () => () => undefined, remove: async () => undefined },
   };
-  const actions: McpActions = new McpActions({ data: { revealMcpServer: (...args) => vault.data.revealMcpServer(...args), refreshAfterWrite: async () => [] },
+  const actions: McpActions = new McpActions({ data: { revealMcpServer: (...args) => vault.data.revealMcpServer(...args), refreshAfterWrite: async () => [], entryRevisionFloor: (...args) => vault.data.entryRevisionFloor(...args) },
     session: { getAccessToken: () => vault.session.getAccessToken() },
     connections: { view: target => connections.view(target), originsFor: (...args) => connections.originsFor(...args), stateOf: (...args) => connections.stateOf(...args),
       start: target => connections.start(target), confirm: target => connections.confirm(target), dismiss: target => connections.dismiss(target) }, randomUUID: () => crypto.randomUUID() });
@@ -117,6 +117,23 @@ describe('reconnecting', () => {
     await expect(reconnect(target)).resolves.toEqual({ phase: 'failed', error: 'failed' });
     expect(connections.stateOf(target, server)).toBe('reconnectRequired');
     expect(connections.stateOf(target, { ...server, stateRevision: '2' })).toBe('reconnectRecommended');
+  });
+
+  it('stores the first account a member signs in with, then the tokens', async () => {
+    const { target, server } = await stored({ subject: null });
+    await expect(reconnect(target)).resolves.toMatchObject({ phase: 'connected' });
+    expect(vault.requests.filter(request => request.method === 'PUT').map(request => request.path.split('/').at(-1))).toEqual([target.entryId, 'reconnection']);
+    expect(vault.sent('PUT', target.entryId)[0]!.body).toMatchObject({ resetConnection: false });
+    expect((await vault.read(target.entryId)).secret.content.auth).toMatchObject({ subject: 'synthetic-user-1', accountLabel: 'synthetic@example.invalid' });
+    expect(server.stateRevision).toBe('2');
+  });
+
+  it('saves only the tokens of a first account without permission to edit', async () => {
+    const { target, server } = await stored({ subject: null });
+    vault.permissions = 0;
+    await expect(reconnect(target)).resolves.toMatchObject({ phase: 'connected' });
+    expect(vault.sent('PUT', target.entryId)).toEqual([]);
+    expect(server.stateRevision).toBe('2');
   });
 
   it('keeps scopes from growing', async () => {
@@ -207,10 +224,12 @@ describe('signing in with another account', () => {
     await expect(reconnect(unknown.target)).resolves.toMatchObject({ phase: 'connected' });
   });
 
-  it('forgets the waiting tokens on lock', async () => {
+  it('revokes and forgets the waiting tokens on lock', async () => {
     const { target } = await stored();
     await reconnect(target);
+    const [session] = provider.signedIn();
     vault.lock();
+    await vi.waitFor(() => expect(provider.sent('/revoke').at(-1)?.body).toContain(session!.refresh));
     expect(connections.view(target)).toBeNull();
     await expect(send(target, 'confirm')).rejects.toThrow('locked');
   });
@@ -277,28 +296,98 @@ describe('upkeep after an unlock', () => {
     await expect(vault.service.handle({ type: 'workspace/mcp-servers' })).resolves.toEqual({ ok: true, data: { reconnectRequired: [target] } });
   });
 
-  it('signs in without a page only with the metadata document, and takes no other account', async () => {
-    const { target, server } = await stored();
+  describe('of a sign-in reported as lost', () => {
+    const launches = () => provider.launched.length;
+    beforeEach(() => { vault.clientMetadataUrl = CLIENT_DOCUMENT; });
+    /** The provider no longer accepts the stored tokens. */
+    const ended = (extra: Parameters<typeof stored>[0] = {}) => stored({ ...extra, tokens: { refreshToken: 'ended-refresh', ...extra.tokens } }).then(result => { provider.endSession('ended-refresh'); return result; });
+
+    it('keeps a session that still works, whatever was reported', async () => {
+      const { target, server } = await stored();
+      provider.subject = 'synthetic-user-2';
+      await run();
+      expect(launches()).toBe(0);
+      expect(provider.sent('/revoke')).toEqual([]);
+      expect(vault.sent('PUT', '/token-state')).toHaveLength(1);
+      expect(vault.sent('PUT', '/reconnection')).toEqual([]);
+      expect((await vault.read(target.entryId)).tokens).toMatchObject({ clientId: 'old-client', subject: 'synthetic-user-1' });
+      expect(server.stateRevision).toBe('2');
+    });
+
+    it('signs in again as the stored account once the provider refused the tokens', async () => {
+      const { server } = await ended();
+      await run();
+      expect(provider.launched[0]).toMatchObject({ interactive: false });
+      expect(provider.launched[0]!.url.searchParams.get('prompt')).toBe('none');
+      expect(server).toMatchObject({ connectionState: 'connected', stateRevision: '2' });
+    });
+
+    it.each([
+      ['another account', () => { provider.subject = 'synthetic-user-2'; }],
+      ['an account without a name', () => { provider.accountless = true; }],
+    ])('refuses %s without asking and revokes its tokens', async (_name, change) => {
+      const { target, server } = await ended();
+      change();
+      await run();
+      expect(launches()).toBe(1);
+      expect(server.stateRevision).toBe('1');
+      expect(connections.view(target)).toBeNull();
+      await vi.waitFor(() => expect(provider.sent('/revoke')).toHaveLength(1));
+      expect(provider.signedIn()).toEqual([]);
+    });
+
+    it('does not try without a stored account, the metadata document or access to the provider', async () => {
+      await ended({ subject: null });
+      await run();
+      vault.servers.clear();
+      await ended();
+      vault.clientMetadataUrl = null;
+      await run();
+      vault.clientMetadataUrl = CLIENT_DOCUMENT;
+      granted.delete(ISSUER);
+      await run();
+      expect(launches()).toBe(0);
+    });
+
+    it.each([['an unknown outcome', new Response(null, { status: 502 })], ['another refusal', Response.json({ error: 'invalid_client' }, { status: 400 })]])('stops after %s of the refresh', async (_name, answer) => {
+      const { server } = await stored();
+      provider.once('POST /token', answer);
+      await run();
+      expect(launches()).toBe(0);
+      expect(provider.sent('/token')).toHaveLength(1);
+      expect(server.stateRevision).toBe('1');
+    });
+
+    it('waits for an access token without a refresh token to expire', async () => {
+      const { server } = await stored({ tokens: { refreshToken: null } });
+      await run();
+      expect(launches()).toBe(0);
+      now = START + DAY;
+      await run();
+      expect(launches()).toBe(1);
+      expect(server.connectionState).toBe('connected');
+    });
+
+    it('leaves every other reason to the member', async () => {
+      const { server } = await ended();
+      server.connectionReason = 'configurationChanged';
+      await run();
+      expect(provider.requests).toEqual([]);
+    });
+  });
+
+  it('sends no old token again when the lease brings a newer state', async () => {
+    const { server } = await connected(old);
+    provider.once('POST /token', () => { server.stateRevision = '2'; return new Response(null, { status: 502 }); });
     await run();
-    expect(provider.launched).toEqual([]);
-    vault.clientMetadataUrl = CLIENT_DOCUMENT;
-    provider.subject = 'synthetic-user-2';
-    await run();
-    expect(provider.launched).toHaveLength(1);
-    expect(provider.launched[0]).toMatchObject({ interactive: false });
-    expect(provider.launched[0]!.url.searchParams.get('prompt')).toBe('none');
-    expect(server.stateRevision).toBe('1');
-    expect(connections.view(target)).toBeNull();
-    provider.subject = 'synthetic-user-1';
-    await run();
-    expect(server).toMatchObject({ connectionState: 'connected', stateRevision: '2' });
+    expect(provider.sent('/token')).toHaveLength(1);
   });
 
   it('replaces the state and policy keys and gives every remaining Agent a new package', async () => {
     const { target, server, secret } = await connected({});
     const grant = await vault.addGrant(target.entryId);
     server.stateKeyRotationRequired = true;
-    await run();
+    await vault.service.run(operation => upkeep.rotateStateKey(target, operation));
     expect(server).toMatchObject({ stateKeyRotationRequired: false, stateKeyVersion: 2, policyRevision: '2', stateRevision: '2' });
     const after = await vault.read(target.entryId);
     expect(after.secret.content.catalogKey).toEqual(secret.content.catalogKey);
@@ -312,25 +401,29 @@ describe('upkeep after an unlock', () => {
     expect(() => openMcpTokenState(mcpKeyHandles(secret.content).stateKey, { organizationId: ORG, ...target, stateRevision: '2', stateKeyVersion: 2, issuer: ISSUER, serverOrigin: 'https://mcp.example.com' }, server.tokenState!)).toThrow();
   });
 
-  it('leaves the rotation to a member with both permissions and ignores a lost race', async () => {
+  it('does not rotate by itself yet', async () => {
     const { server } = await connected({});
+    await vault.addGrant([...vault.servers.keys()][0]!);
     server.stateKeyRotationRequired = true;
-    vault.permissions = 8;
     await run();
     expect(vault.sent('POST', '/state-key-rotation')).toEqual([]);
-    vault.permissions = 8 | 32;
+    expect(vault.sent('GET', '/mcp-dependents')).toEqual([]);
+  });
+
+  it('ignores a lost race of a rotation', async () => {
+    const { target, server } = await connected({});
+    server.stateKeyRotationRequired = true;
     vault.before('POST', '/state-key-rotation', () => { server.policyRevision = '9'; return undefined; });
-    await run();
+    await expect(vault.service.run(operation => upkeep.rotateStateKey(target, operation))).rejects.toThrow();
     expect(server.stateKeyRotationRequired).toBe(true);
   });
 
-  it('brings the local copy up to date before it signs anything', async () => {
-    const { target, server } = await connected({});
-    server.stateKeyRotationRequired = true;
+  it('brings the local copy up to date before it reads anything', async () => {
+    const { target, server } = await connected(old);
     vault.localRevisions.set(target.entryId, '0');
     vault.data.refreshAfterWrite = async () => { vault.localRevisions.clear(); return []; };
     await run();
-    expect(server.stateKeyRotationRequired).toBe(false);
+    expect(server.stateRevision).toBe('2');
   });
 
   it('rotates nothing from an answer that names an older server revision than the local copy', async () => {
@@ -341,7 +434,7 @@ describe('upkeep after an unlock', () => {
     vault.entries.get(target.entryId)!.revision = 2n;
     vault.entries.get(keyEntryId)!.revision = 2n;
     server.stateKeyRotationRequired = true;
-    await run();
+    await vault.service.run(operation => upkeep.rotateStateKey(target, operation)).catch(() => undefined);
     expect(vault.sent('POST', '/state-key-rotation')).toEqual([]);
     expect(grant.package).toBeNull();
   });
@@ -351,7 +444,7 @@ describe('upkeep after an unlock', () => {
     await vault.addGrant(target.entryId);
     server.stateKeyRotationRequired = true;
     vault.localRevisions.set(target.entryId, '2');
-    await run();
+    await vault.service.run(operation => upkeep.rotateStateKey(target, operation)).catch(() => undefined);
     expect(vault.sent('POST', '/state-key-rotation')).toEqual([]);
   });
 
@@ -360,7 +453,7 @@ describe('upkeep after an unlock', () => {
     server.stateKeyRotationRequired = true;
     const { tokens } = await vault.read(target.entryId);
     server.tokenState = sealMcpTokenState(mcpKeyHandles(secret.content).stateKey, { organizationId: ORG, ...target, stateRevision: '1', stateKeyVersion: 1 }, { ...tokens!, serverOrigin: 'https://other.example.com' });
-    await run();
+    await vault.service.run(operation => upkeep.rotateStateKey(target, operation)).catch(() => undefined);
     expect(vault.sent('POST', '/state-key-rotation')).toEqual([]);
   });
 

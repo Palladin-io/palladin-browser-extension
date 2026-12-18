@@ -37,8 +37,8 @@ beforeEach(() => {
       remove: async origins => { for (const origin of origins) { granted.delete(origin); removed.push(origin); } },
     },
   };
-  vault = new FakeMcpVault({ handle: (command, operation) => handleMcpAdd(flow, vault.vaults, command, operation), clear: () => flow.clear() });
-  flow = new McpAddFlow({ platform, vaults: vault.vaults, data: vault.data, run: work => vault.service.run(work), saved, connect: async () => undefined, randomUUID: () => crypto.randomUUID() });
+  vault = new FakeMcpVault({ handle: (command, operation) => handleMcpAdd(flow, vault.vaults, command, operation), clear: () => flow.discard() });
+  flow = new McpAddFlow({ platform, vaults: vault.vaults, data: vault.data, run: work => vault.service.run(work), saved, connections: {} as never, randomUUID: () => crypto.randomUUID() });
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -112,8 +112,8 @@ describe('adding a server with a sign-in', () => {
     allow(ISSUER);
     await expect(settled()).resolves.toMatchObject({ step: 'connected' });
     await send({ type: 'workspace/mcp-add-step', flowId: view().flowId, action: 'discard' });
-    expect(removed.sort()).toEqual([ISSUER, MCP]);
-    await vi.waitFor(() => expect(provider.sent('/revoke')).toHaveLength(1));
+    await vi.waitFor(() => expect(removed.sort()).toEqual([ISSUER, MCP]));
+    expect(provider.signedIn()).toEqual([]);
   });
 
   it('asks for access to a token endpoint elsewhere before it opens the sign-in', async () => {
@@ -169,16 +169,22 @@ describe('adding a server with a sign-in', () => {
     expect(view().connection).toBeNull();
   });
 
-  it('forgets the draft and the tokens on lock, and lets no late result back in', async () => {
-    await start();
+  it('forgets the draft and revokes the tokens on lock, and lets no late result back in', async () => {
+    granted.clear();
+    await send({ type: 'workspace/mcp-add-start', source: MCP_URL });
+    allow(MCP);
+    await settled();
+    granted.add(ISSUER);
     await step('sign-in');
+    const [session] = provider.signedIn();
     let answer!: () => void;
     provider.once('POST /mcp', async () => { await new Promise<void>(resolve => { answer = resolve; }); return new Response(null, { status: 500 }); });
     await send({ type: 'workspace/mcp-add-step', flowId: view().flowId, action: 'tools' });
     await vi.waitFor(() => expect(answer).toBeDefined());
     vault.lock();
     answer();
-    await new Promise(resolve => setTimeout(resolve));
+    await vi.waitFor(() => expect(provider.sent('/revoke')[0]?.body).toContain(session!.refresh));
+    await vi.waitFor(() => expect(removed).toEqual([MCP]));
     expect(flow.view()).toBeNull();
     await expect(vault.service.handle({ type: 'workspace/mcp-add-state' })).resolves.toMatchObject({ ok: false, code: 'locked' });
   });

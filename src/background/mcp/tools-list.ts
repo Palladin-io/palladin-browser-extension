@@ -36,7 +36,7 @@ export async function listUpstreamTools(
  * and a missing sign-in is all this request has to show.
  */
 export async function probeUpstream(fetcher: typeof fetch, url: URL, signal?: AbortSignal): Promise<{ status: number; challenge: string | null }> {
-  const client = new ToolsClient(fetcher, url, {}, signal, false);
+  const client = new ToolsClient(fetcher, url, {}, signal);
   const modern = await client.probe('tools/list');
   // An older server may refuse the request before it looks at the missing sign-in.
   return [400, 404, 405, 406].includes(modern.status) ? client.probe('initialize') : modern;
@@ -52,7 +52,6 @@ class ToolsClient {
     private readonly url: URL,
     private readonly credential: Readonly<Record<string, string>>,
     private readonly signal?: AbortSignal,
-    private readonly credentialed = true,
   ) {}
 
   async probe(method: 'tools/list' | 'initialize'): Promise<{ status: number; challenge: string | null }> {
@@ -116,7 +115,7 @@ class ToolsClient {
 
   private post(method: string, message: object): Promise<Response> {
     return sendUpstream(this.fetcher, this.url, {
-      method: 'POST', credentialed: this.credentialed, timeoutMs: REQUEST_TIMEOUT_MS, ...(this.signal ? { signal: this.signal } : {}),
+      method: 'POST', timeoutMs: REQUEST_TIMEOUT_MS, ...(this.signal ? { signal: this.signal } : {}),
       headers: {
         ...this.credential,
         'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': this.era.version,

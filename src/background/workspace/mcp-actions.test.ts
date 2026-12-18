@@ -65,6 +65,7 @@ function setup(server: Sealed, { permissions = 8 | 32 } = {}) {
   const data = {
     revealMcpServer: vi.fn(async () => ({ organizationId: SCOPE.organizationId, revision: '4', secret: structuredClone(server.secret) })),
     refreshAfterWrite: vi.fn(async () => []),
+    entryRevisionFloor: vi.fn(async (): Promise<string | null> => null),
   };
   const request = vi.fn(async (path: string, init: RequestInit) => {
     if (init.method === 'GET') return Response.json(structuredClone(server.state));
@@ -128,9 +129,9 @@ describe('MCP server view', () => {
     const { content } = server.secret;
     const text = JSON.stringify(shown);
     for (const secret of [content.stateKey.value, content.catalogKey.value, content.policyKey.value, ACCESS_TOKEN, REFRESH_TOKEN, content.server.url, 'tenant=1',
-      'encodedSuitePayload', 'catalogRef', 'toolDigest', ...content.extraHeaders.map(header => header.name)]) expect(text).not.toContain(secret);
+      'encodedSuitePayload', 'catalogRef', 'toolDigest', ...content.extraHeaders.map(header => `"${header.value}"`)]) expect(text).not.toContain(secret);
     expect(Object.keys(shown).sort()).toEqual(['agentsCanReconnect', 'apiKeyEntryId', 'authKind', 'autoApproveToolChanges', 'autoRefresh', 'canChangePolicy',
-      'connectionState', 'description', 'headerName', 'lastRefreshedAt', 'reconnect', 'revision', 'signInEntryId', 'signInHost', 'signInOrigins', 'skippedToolCount', 'tools', 'url', 'viewId']);
+      'connectionState', 'description', 'extraHeaderNames', 'headerName', 'headerPrefix', 'lastRefreshedAt', 'olderThanSeen', 'reconnect', 'revision', 'scopes', 'signInEntryId', 'signInHost', 'signInOrigins', 'skippedToolCount', 'tools', 'url', 'viewId']);
     if (content.auth.kind === 'header') expect(shown).toMatchObject({ authKind: 'header', apiKeyEntryId: content.auth.keyEntryId, autoRefresh: null });
   });
 
@@ -140,6 +141,16 @@ describe('MCP server view', () => {
     const cut = server.tool('query-run', { description: 'Cut…', reduced: { description: 'A'.repeat(43) } });
     server.state.catalog = sealMcpCatalog(server.keys.catalogKey, { ...SCOPE, catalogRevision: '5' }, server.catalogOf([cut]));
     await expect(setup(server).view()).resolves.toMatchObject({ autoRefresh: false, tools: [{ descriptionShortened: true }] });
+  });
+
+  it('changes nothing from an older revision than this device has seen', async () => {
+    const context = setup(sealedServer());
+    context.data.entryRevisionFloor.mockResolvedValue('5');
+    const { viewId, olderThanSeen } = await context.view();
+    expect(olderThanSeen).toBe(true);
+    await expect(context.setting(viewId, 'agentsCanReconnect', false)).resolves.toMatchObject({ ok: false, code: 'older-data' });
+    await expect(context.classify(viewId, 'query-run', 'write')).resolves.toMatchObject({ ok: false, code: 'older-data' });
+    expect(context.writes).toEqual([]);
   });
 
   it('tells a member without GrantManage that the policy is read-only', async () => {

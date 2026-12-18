@@ -12,7 +12,7 @@ const FLOW = 'a0000000-0000-4000-8000-000000000001';
 const entry: EntryMetadata = { id: 'mcp-1', vaultId: 'vault-1', vaultName: 'Team', name: 'Analytics', type: 5, host: 'mcp.example.com', updatedAt: '1' };
 const keys = ['key-1', 'key-2'].map((id): EntryMetadata => ({ id, vaultId: 'vault-1', vaultName: 'Team', name: `Entry ${id}`, type: 0, updatedAt: '1' }));
 const server = (extra: Partial<McpServerView> = {}) => ({
-  revision: '4', url: 'https://mcp.example.com/mcp', headerName: null, description: 'Old', authKind: 'oauth', apiKeyEntryId: null, ...extra,
+  revision: '4', url: 'https://mcp.example.com/mcp', extraHeaderNames: [] as string[], headerName: null, description: 'Old', authKind: 'oauth', apiKeyEntryId: null, ...extra,
 }) as McpServerView;
 const withKey = server({ authKind: 'header', headerName: 'Authorization', apiKeyEntryId: 'key-1' });
 
@@ -54,6 +54,23 @@ describe('McpEditDialog', () => {
     expect(commands()).toEqual([]);
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(commands()).toMatchObject([{ type: 'workspace/mcp-edit', header: { url: 'https://new.example.com/mcp', name: 'Authorization', keyEntryId: 'key-1', confirmedHost: 'new.example.com' } }]);
+  });
+
+  it.each([
+    ['an API key', withKey, 'Save', 'workspace/mcp-edit'], ['a sign-in', server(), 'Continue', 'workspace/mcp-edit-connect'],
+  ] as const)('asks what happens to extra headers before a server with %s moves', async (_name, view, label, type) => {
+    const { user, type: fill, commands } = setup({ ...view, extraHeaderNames: ['X-Region', 'X-Auth-Token'] });
+    await fill('Server URL', 'https://new.example.com/mcp');
+    await user.click(screen.getByRole('button', { name: label }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change the host for Analytics?' });
+    expect(dialog).toHaveTextContent('X-Region, X-Auth-Token');
+    expect(within(dialog).queryByText(/The API key will be sent/) === null).toBe(type === 'workspace/mcp-edit-connect');
+    expect(within(dialog).getByRole('button', { name: label })).toBeDisabled();
+    expect(commands()).toEqual([]);
+    expect(chrome.permissions.request).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await user.click(within(dialog).getByRole('button', { name: label }));
+    expect(commands()).toMatchObject([{ type, extraHeaders: 'remove' }]);
   });
 
   it('goes on to the connect step for a new address of a sign-in', async () => {

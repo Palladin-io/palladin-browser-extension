@@ -40,7 +40,7 @@ import type {
   CachedItemPage,
   MemberSyncCache,
 } from './cache'
-import { MAXIMUM_PROFILE_CACHE_BYTES } from './cache'
+import { MAXIMUM_PROFILE_CACHE_BYTES, type EntryRevision } from './cache'
 import {
   Protocol2AccessDeniedError,
   Protocol2MutationConflictError,
@@ -334,6 +334,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
     if (userId === null || memberKey === null) return []
 
     const metadata: EntryMetadata[] = []
+    const opened: EntryRevision[] = []
     const activeStates = await this.deps.cache.listActiveStates(userId)
     if (this.connected) {
       activeStates.push(...[...this.volatileDisabledVaults.values()].map((value) => value.active))
@@ -373,7 +374,6 @@ export class Protocol2VaultDataService implements VaultDataSource {
           for (const item of page.items) {
             if (item.kind !== 'head' || item.state !== 'active') continue
             validateCompleteItem(item, page.active)
-            this.noteEntryRevision(vaultId, item.entryId, item.currentRevision)
             let index: Awaited<ReturnType<typeof openMemberIndex>>
             try {
               index = await openMemberIndex(item.entryKey, item.memberIndex, vaultKey, {
@@ -385,6 +385,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
             } catch {
               throw new VaultDataError('decrypt-failed', 'member-index')
             }
+            opened.push({ vaultId, entryId: item.entryId, revision: item.currentRevision })
             const icon = index.icon ? presentationIconReference(index.icon) : undefined
             const type = ENTRY_TYPE_CODES[index.entryType]
             // Without a site or account an MCP server or unsupported Entry cannot match any autofill or capture rule.
@@ -413,6 +414,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
         if (vaultKey !== null) vaultKey.free()
       }
     }
+    // The list does not depend on it; a later read tries again.
+    await this.raiseRevisionFloors(userId, opened).catch(() => undefined)
     return metadata
   }
 
@@ -428,15 +431,43 @@ export class Protocol2VaultDataService implements VaultDataSource {
    * The only way to the content of an MCP server, which holds its keys. An unreadable server is an
    * error of that Entry alone: the Vault cache that the list and autofill use stays.
    */
-  private readonly revisionFloor = new Map<string, bigint>()
+  /** Persisted per account with the cache; loaded once per account into memory. */
+  private revisionFloors: { userId: string; floors: Promise<Map<string, string>> } | null = null
 
-  /** Entries never go back behind a revision this unlock session has read or written. */
-  noteEntryRevision(vaultId: string, entryId: string, revision: string): void {
-    const key = `${vaultId}:${entryId}`
-    if (BigInt(revision) > (this.revisionFloor.get(key) ?? 0n)) this.revisionFloor.set(key, BigInt(revision))
+  private floorsOf(userId: string): Promise<Map<string, string>> {
+    if (this.revisionFloors?.userId !== userId) {
+      const floors = this.deps.cache.readRevisionFloors(userId)
+      this.revisionFloors = { userId, floors }
+      void floors.catch(() => { if (this.revisionFloors?.floors === floors) this.revisionFloors = null })
+    }
+    return this.revisionFloors.floors
   }
 
-  clearRevisionFloor(): void { this.revisionFloor.clear() }
+  /** Entries never go back behind a revision this account has opened or saved on this device. */
+  private async raiseRevisionFloors(userId: string, revisions: readonly EntryRevision[]): Promise<void> {
+    const floors = await this.floorsOf(userId)
+    const higher = revisions.filter(({ vaultId, entryId, revision }) => {
+      const floor = floors.get(`${vaultId}:${entryId}`)
+      return floor === undefined || BigInt(revision) > BigInt(floor)
+    })
+    if (higher.length === 0) return
+    await this.deps.cache.raiseRevisionFloors(userId, higher)
+    for (const { vaultId, entryId, revision } of higher) floors.set(`${vaultId}:${entryId}`, revision)
+  }
+
+  /** After the own save of `revision`. */
+  async noteEntryRevision(vaultId: string, entryId: string, revision: string): Promise<void> {
+    const userId = await this.deps.session.getUserId()
+    if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
+    await this.raiseRevisionFloors(userId, [{ vaultId, entryId, revision }])
+  }
+
+  /** The highest revision of the Entry opened or saved on this device, if any. */
+  async entryRevisionFloor(vaultId: string, entryId: string): Promise<string | null> {
+    const userId = await this.deps.session.getUserId()
+    if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
+    return (await this.floorsOf(userId)).get(`${vaultId}:${entryId}`) ?? null
+  }
 
   /** The current revision in the verified local copy; null when the Entry is not active or that copy went back. */
   async localEntryRevision(vaultId: string, entryId: string): Promise<string | null> {
@@ -446,7 +477,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
     const volatile = this.volatileDisabledVaults.get(vaultId)
     const item = persistent?.item ?? (this.connected ? volatile?.items.get(entryId) : undefined)
     if (item?.kind !== 'head' || item.state !== 'active') return null
-    return BigInt(item.currentRevision) >= (this.revisionFloor.get(`${vaultId}:${entryId}`) ?? 0n) ? item.currentRevision : null
+    const floor = (await this.floorsOf(userId)).get(`${vaultId}:${entryId}`)
+    return floor === undefined || BigInt(item.currentRevision) >= BigInt(floor) ? item.currentRevision : null
   }
 
   revealMcpServer(vaultId: string, entryId: string): Promise<{ organizationId: string; revision: string; secret: McpMemberSecret }> {

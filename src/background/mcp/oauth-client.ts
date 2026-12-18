@@ -68,7 +68,7 @@ export async function findAuthorizationServer(deps: Pick<McpOAuthDeps, 'fetch'>,
 
 async function readMetadata(fetcher: typeof fetch, url: string, signal?: AbortSignal): Promise<{ status: number; redirected: boolean; document: Record<string, unknown> | null }> {
   const response = await sendUpstream(fetcher, new URL(url), {
-    headers: { Accept: 'application/json' }, credentialed: false, timeoutMs: METADATA_TIMEOUT_MS, ...(signal ? { signal } : {}),
+    headers: { Accept: 'application/json' }, followRedirects: true, timeoutMs: METADATA_TIMEOUT_MS, ...(signal ? { signal } : {}),
   });
   const { status, redirected } = response;
   if (status !== 200) {
@@ -166,7 +166,7 @@ function readCode(answer: string | undefined, redirectUri: string, state: string
 /** Each sign-in registers its own public client for exactly the address it uses. */
 async function registerClient(deps: McpOAuthDeps, server: AuthorizationServer, redirectUri: string, signal?: AbortSignal): Promise<string> {
   const response = await sendUpstream(deps.fetch, new URL(server.registrationEndpoint!), {
-    method: 'POST', credentialed: true, timeoutMs: TOKEN_TIMEOUT_MS, ...(signal ? { signal } : {}),
+    method: 'POST', timeoutMs: TOKEN_TIMEOUT_MS, ...(signal ? { signal } : {}),
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
       client_name: deps.clientName, redirect_uris: [redirectUri], application_type: 'native', token_endpoint_auth_method: 'none',
@@ -204,7 +204,7 @@ export async function refreshTokens(deps: McpOAuthDeps, server: AuthorizationSer
 async function postToken(deps: McpOAuthDeps, endpoint: string, form: Record<string, string>, signal?: AbortSignal): Promise<TokenOutcome> {
   if (!await deps.hasAccess([new URL(endpoint).origin])) return { failure: 'refused' };
   const response = await sendUpstream(deps.fetch, new URL(endpoint), {
-    method: 'POST', credentialed: true, timeoutMs: TOKEN_TIMEOUT_MS, ...(signal ? { signal } : {}),
+    method: 'POST', timeoutMs: TOKEN_TIMEOUT_MS, ...(signal ? { signal } : {}),
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(form).toString(),
   });
   return readTokenAnswer(response.status, await readText(response, new ByteAllowance(MAX_TOKEN_BYTES)));
@@ -222,7 +222,7 @@ export async function revokeSignIn(
   try {
     if (!await deps.hasAccess([new URL(server.revocationEndpoint).origin])) return false;
     const response = await sendUpstream(deps.fetch, new URL(server.revocationEndpoint), {
-      method: 'POST', credentialed: true, timeoutMs: REVOCATION_TIMEOUT_MS,
+      method: 'POST', timeoutMs: REVOCATION_TIMEOUT_MS,
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ token: token!, token_type_hint: hint!, client_id: state.clientId }).toString(),
     });

@@ -212,6 +212,8 @@ function harness(
     removeMissingVaults: vi.fn(async () => undefined),
     removeProfile: vi.fn(async () => undefined),
     clearAll: vi.fn(async () => undefined),
+    readRevisionFloors: vi.fn(async () => new Map<string, string>()),
+    raiseRevisionFloors: vi.fn(async () => undefined),
   }
   const memberKey = { memberKeyVersion: 1, privateKey: memberKeyHandle() }
   const session: Protocol2SessionAccessor = {

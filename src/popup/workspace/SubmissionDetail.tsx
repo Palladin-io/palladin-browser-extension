@@ -28,6 +28,7 @@ const failures: Partial<Record<string, TranslationKey>> = {
   'submission-decided': 'submission.alreadyDecided',
   'agent-has-access': 'submission.agentHasAccess',
   'secret-not-nfc': 'submission.secretNotNfc',
+  'used-by-mcp': 'submission.usedByMcp',
 };
 type Conflict = 'stale-target' | 'type-mismatch';
 

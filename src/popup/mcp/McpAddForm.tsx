@@ -26,7 +26,7 @@ interface KeyDraft { headerName?: string; value?: string; mode: 'new' | 'existin
 const POLL_MS = 500;
 const ERRORS: Record<McpAddError, TranslationKey> = {
   'detect-failed': 'mcp.detectFailed', 'auth-not-required': 'mcp.authNotRequired', 'sign-in-unsupported': 'mcp.signInUnsupported', 'access-needed': 'mcp.accessNeeded',
-  'connect-failed': 'mcp.connectFailed', 'tools-failed': 'mcp.toolsFailed', 'tools-too-many': 'mcp.tooManyTools', 'save-failed': 'mcp.saveFailed', 'changed-meanwhile': 'mcp.changedMeanwhile', forbidden: 'mcp.editForbidden',
+  'connect-failed': 'mcp.connectFailed', 'tools-failed': 'mcp.toolsFailed', 'tools-too-many': 'mcp.tooManyTools', 'save-failed': 'mcp.saveFailed', 'changed-meanwhile': 'mcp.changedMeanwhile', 'older-data': 'mcp.olderData', forbidden: 'mcp.editForbidden',
 };
 const isRunning = (view: McpAddView | null): boolean => view !== null && (view.busy !== null || view.step === 'waiting' || (view.step === 'detecting' && !view.error));
 
@@ -112,7 +112,7 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
   function signIn() {
     if (!view?.signIn) return;
     const started = act('sign-in');
-    void requestMcpAccess(view.signIn.origins).then(async allowed => {
+    void requestMcpAccess([...view.signIn.origins, ...view.previousSignInOrigins]).then(async allowed => {
       if (allowed || !await started) return;
       await act('cancel-sign-in');
       setError('mcp.accessNeeded');
@@ -133,9 +133,10 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
   function testConnection() {
     if (!view) return;
     setKeyEdited(false);
-    void send({ type: 'workspace/mcp-add-test', flowId: view.flowId, headerName: headerName.trim(),
-      ...(key.mode === 'existing' && keyEntry ? { keyEntryId: keyEntry.id } : key.value !== undefined ? { value: key.value } : {}) }, 'mcp.connectFailed')
-      .then(next => { if (!next) setKeyEdited(true); });
+    const tested = send({ type: 'workspace/mcp-add-test', flowId: view.flowId, headerName: headerName.trim(),
+      ...(key.mode === 'existing' && keyEntry ? { keyEntryId: keyEntry.id } : key.value !== undefined ? { value: key.value } : {}) }, 'mcp.connectFailed');
+    if (view.previousSignInOrigins.length) void requestMcpAccess(view.previousSignInOrigins);
+    void tested.then(next => { if (!next) setKeyEdited(true); });
   }
 
   const host = step === 'url' ? typed?.host ?? '' : view!.host;

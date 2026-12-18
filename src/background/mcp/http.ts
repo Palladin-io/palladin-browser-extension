@@ -32,11 +32,8 @@ export interface UpstreamRequest {
   method?: 'GET' | 'POST';
   headers?: Record<string, string>;
   body?: string;
-  /**
-   * The request carries a token, a key, a code or an extra header. It follows no redirect: a browser does
-   * not say where one leads before it sends the request again.
-   */
-  credentialed: boolean;
+  /** Only for public metadata: a browser does not say where a redirect leads before it sends the request again. */
+  followRedirects?: boolean;
   timeoutMs: number;
   signal?: AbortSignal;
 }
@@ -50,7 +47,7 @@ export async function sendUpstream(fetcher: typeof fetch, url: URL, request: Ups
       method: request.method ?? 'GET',
       headers: request.headers ?? {},
       ...(request.body === undefined ? {} : { body: request.body }),
-      redirect: request.credentialed ? 'error' : 'follow',
+      redirect: request.followRedirects ? 'follow' : 'error',
       credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
       signal: request.signal ? AbortSignal.any([request.signal, timeout]) : timeout,
     });

@@ -34,7 +34,7 @@ export class McpActions {
   private readonly seenStateRevisions = new Map<string, bigint>();
 
   constructor(private readonly deps: {
-    data: Pick<Protocol2VaultDataService, 'revealMcpServer' | 'refreshAfterWrite'>;
+    data: Pick<Protocol2VaultDataService, 'revealMcpServer' | 'refreshAfterWrite' | 'entryRevisionFloor'>;
     session: Pick<Protocol2SessionAccessor, 'getAccessToken'>;
     connections: Pick<McpConnections, 'view' | 'originsFor' | 'stateOf' | 'start' | 'confirm' | 'dismiss'>;
     randomUUID(): string;
@@ -55,7 +55,8 @@ export class McpActions {
       }
       case 'workspace/mcp-reconnect': {
         const { connections } = this.deps;
-        if (command.action !== 'state') connections[command.action](command);
+        if (command.action === 'start') connections.start(command, command.revision);
+        else if (command.action !== 'state') connections[command.action](command);
         return { ok: true, data: connections.view(command) };
       }
       case 'workspace/mcp-setting':
@@ -85,7 +86,7 @@ export class McpActions {
     const response = await operation.request(serverPath(scope), 'GET') as McpServerResponse;
     this.assertNotReplayed(scope, response.stateRevision);
     const canChangePolicy = hasGrantManagePermission(await this.deps.session.getAccessToken());
-    return this.withMaterial(scope, operation, (material, { description, signInEntryId, revision }) => {
+    return this.withMaterial(scope, operation, (material, { description, signInEntryId, revision, extraHeaderNames, olderThanSeen }) => {
       const policy = openMcpPolicy(material, response);
       const catalog = openCurrentMcpCatalog(material, response, policy);
       const { policyRevision, catalogRevision, proposal, lastRefreshedAt } = response;
@@ -93,7 +94,8 @@ export class McpActions {
       return {
         viewId: this.remember({ vaultId: scope.vaultId, entryId: scope.entryId, policyRevision, policy, catalogRevision, catalog, proposal }),
         revision, url: shownMcpUrl(material.serverUrl), signInHost: material.auth.kind === 'oauth' ? new URL(material.auth.issuer).host : null, headerName: material.auth.kind === 'header' ? material.auth.headerName : null,
-        description, signInEntryId, lastRefreshedAt, canChangePolicy,
+        olderThanSeen, extraHeaderNames, scopes: material.auth.kind === 'oauth' ? material.auth.scopes : [],
+        headerPrefix: material.auth.kind === 'header' ? material.auth.prefix : null, description, signInEntryId, lastRefreshedAt, canChangePolicy,
         connectionState: connections.stateOf(scope, response), reconnect: connections.view(scope),
         signInOrigins: material.auth.kind === 'oauth' ? connections.originsFor(scope, material.auth.issuer) : null,
         authKind: material.auth.kind,
@@ -111,7 +113,8 @@ export class McpActions {
   private async changeSetting(command: Extract<McpCommand, { type: 'workspace/mcp-setting' }>, operation: WorkspaceOperation): Promise<void> {
     const { setting, enabled } = command;
     const shown = this.shownTo(command);
-    await this.withMaterial(command, operation, async material => {
+    await this.withMaterial(command, operation, async (material, { olderThanSeen }) => {
+      if (olderThanSeen) throw new WorkspaceError('older-data');
       if (setting === 'agentsCanReconnect') {
         await this.savePolicy(command, material, { ...shown.policy, agentsCanReconnect: enabled }, operation);
         return;
@@ -133,7 +136,7 @@ export class McpActions {
     if (!tool) throw new WorkspaceError('invalid');
     const from = mcpToolAccess(tool.annotations, classificationOf(policy, tool.name));
     const to = mcpToolAccess(tool.annotations, command.access);
-    await this.withMaterial(command, operation, material => this.savePolicy(
+    await this.withMaterial(command, operation, (material, { olderThanSeen }) => olderThanSeen ? Promise.reject(new WorkspaceError('older-data')) : this.savePolicy(
       command, material, withToolClassification(policy, tool.name, command.access), operation,
       // The same class chosen by hand changes nothing that the audit log compares.
       from === to ? {} : { classificationChange: { toolRef: mcpAuditToolRef(material, tool.name), from, to } },
@@ -158,13 +161,15 @@ export class McpActions {
   /** Opens the keys for one operation and always frees them. */
   private async withMaterial<T>(
     scope: McpScope, operation: WorkspaceOperation,
-    use: (material: McpServerMaterial, entry: { description: string | null; signInEntryId: string | null; revision: string }) => T | Promise<T>,
+    use: (material: McpServerMaterial, entry: { description: string | null; signInEntryId: string | null; revision: string; olderThanSeen: boolean; extraHeaderNames: string[] }) => T | Promise<T>,
   ): Promise<T> {
     const { organizationId, revision, secret } = await this.deps.data.revealMcpServer(scope.vaultId, scope.entryId);
+    const floor = await this.deps.data.entryRevisionFloor(scope.vaultId, scope.entryId);
     operation.assertCurrent();
+    const olderThanSeen = floor !== null && BigInt(revision) < BigInt(floor);
     const material = takeMcpServerMaterial(secret, { organizationId, vaultId: scope.vaultId, entryId: scope.entryId });
     try {
-      return await use(material, { description: secret.description, signInEntryId: secret.content.signInEntryId, revision });
+      return await use(material, { description: secret.description, signInEntryId: secret.content.signInEntryId, revision, olderThanSeen, extraHeaderNames: secret.content.extraHeaders.map(header => header.name) });
     } finally {
       material.release();
     }

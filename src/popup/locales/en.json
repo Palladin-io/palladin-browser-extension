@@ -1082,5 +1082,10 @@
   "mcp.urlInvalid": "Enter the full HTTPS address",
   "mcp.changedMeanwhile": "Someone changed this server in the meantime. Open it again.",
   "mcp.editForbidden": "You do not have permission to change this server",
-  "mcp.signInHost": "Sign-in host"
+  "mcp.signInHost": "Sign-in host",
+  "mcp.hostChange.headers.keep": "Keep",
+  "mcp.hostChange.headers.remove": "Remove",
+  "submission.usedByMcp": "An MCP server with Agent access uses this key. Change the key in the web panel.",
+  "mcp.olderData": "Palladin returned older data than this device has seen.",
+  "mcp.headerPrefix": "Header prefix"
 }

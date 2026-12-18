@@ -417,14 +417,20 @@ tokens are the only copy, so a save that may still succeed is repeated for ten m
 An edit applies to the Entry revision the member saw. A new address of a sign-in, or
 another kind of authentication, goes through the same steps as a new server: the Entry
 changes first and drops the stored tokens, so an old token never reaches a new address.
-A server with an API key is saved in place, but the same key goes to another host only
-after the member saw both hosts; the worker checks that answer too. The popup
-shows every address without the values of its query, which can carry a secret.
+The replaced session is then ended at its own issuer; when that fails, the details show a
+notice. A server with an API key is saved in place. The same key, and any extra header,
+goes to another origin only after the member has seen both hosts and the header names and
+has answered; the worker refuses the edit without that answer, and contacts the new host
+only after it. The popup shows every address without the values of its query, which can
+carry a secret.
 
 Before the worker seals a new revision or an Agent package, the Entry and Key revisions an
-API answer claims must equal the verified local copy, which never goes back within an
-unlock session. Work without a member's action synchronizes first and signs nothing when
-they differ.
+API answer claims must equal the verified local copy. The highest revision this account
+has opened or saved is stored per Entry next to the ciphertext cache; it outlives a lock,
+a worker restart and every new snapshot, and goes only with the account's local data. An
+older revision is shown with a warning, but nothing can be changed or granted from it.
+Work without a member's action synchronizes first and signs nothing when the revisions
+differ.
 
 The web panel can hand a server over with `palladin.mcp.handover.v1`: an address and a
 name, or the IDs of a stored server. Any script of the page can send that, so it is a hint
@@ -435,11 +441,15 @@ memory for two minutes, uncontacted, until the member continues in the extension
 replaces a server the member is adding. The answer about a stored server is the same
 whether the Entry exists or not.
 
-After an unlock the worker does three things once, after a random delay of up to a minute:
-it replaces the state and policy keys a former Agent still knows, renews sign-ins that were
-not used for long, and tries one sign-in without a page where the metadata document is in
-use. None of them shows a prompt, and a failure waits for the next unlock. A refresh token
-is never sent without access to the answer, and an unknown outcome is repeated at most once.
+After an unlock the worker synchronizes and then, after a random delay of up to a minute,
+renews sign-ins that were not used for long and tries to bring back a sign-in that was
+reported as lost. For the last one it first renews with the stored tokens. Only when the
+provider refuses them does it try a sign-in without a page, where the metadata document is
+in use, and it keeps the result only for the stored account. The automatic replacement of
+the state and policy keys is not started yet: it would sign packages for whatever Agents
+the API names. None of this shows a prompt, and a failure waits for the next unlock. A
+refresh token is never sent without access to the answer, and an unknown outcome is
+repeated at most once.
 
 Password-manager coexistence is guidance, not discovery. No target declares
 `management`, reads the installed-extension list, or infers that a built-in or

@@ -1,5 +1,6 @@
 import type { WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
-import { isMcpHeaderName } from '../../shared/workspace/mcp-source';
+import type { McpExtraHeaderChoice } from '../../shared/workspace/mcp';
+import { isMcpHeaderName, type McpHeader } from '../../shared/workspace/mcp-source';
 import { hidesMcpQuery, shownMcpUrl } from '../../shared/workspace/mcp-url';
 import type { McpMemberSecret } from '../vault/protocol2/service';
 import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
@@ -28,20 +29,21 @@ export async function handleMcpEdit({ vaults, flow, data, changed }: McpEditDeps
     return { ok: true, data: null };
   }
   if (command.type === 'workspace/mcp-edit-connect') {
-    const { vaultId, entryId, revision, name, description, icon, color } = command;
+    const { vaultId, entryId, revision, name, description, icon, color, extraHeaders } = command;
     const { content } = await vaults.open(vaultId, operation, async vault => (await vault.readShownServer(entryId, revision)).secret);
-    await flow.startEdit({ vaultId, entryId, revision, name, description, icon, color }, {
-      url: editedUrl(command.url, content.server.url), headers: content.extraHeaders, method: command.authKind,
+    const url = editedUrl(command.url, content.server.url);
+    await flow.startEdit({ vaultId, entryId, revision, name, description, icon, color, ...(content.auth.kind === 'oauth' ? { previousIssuer: content.auth.issuer } : {}) }, {
+      url, headers: headersFor(content, url, extraHeaders), method: command.authKind,
     });
     return { ok: true, data: flow.view() };
   }
   return null;
 }
 
-function inPlaceChange({ content }: McpMemberSecret, { name, description, icon, color, header }: Edit): McpServerChange {
+function inPlaceChange({ content }: McpMemberSecret, { name, description, icon, color, header, extraHeaders: choice }: Edit): McpServerChange {
   const presentation = { name, description, icon, color };
   if (!header) return { ...presentation, resetConnection: false };
-  const { auth, server, extraHeaders } = content;
+  const { auth, server } = content;
   // Anything that concerns a sign-in goes through the connect step: the stored tokens must not meet a new address.
   if (auth.kind !== 'header' || !isMcpHeaderName(header.name)) throw new WorkspaceError('invalid');
   const nextUrl = editedUrl(header.url, server.url);
@@ -53,8 +55,15 @@ function inPlaceChange({ content }: McpMemberSecret, { name, description, icon, 
   return {
     ...presentation, resetConnection: changed,
     config: { url: nextUrl, host: url.hostname, auth: { ...auth, headerName: header.name, keyEntryId: header.keyEntryId, prefix: prefixFor(auth, header.name) },
-      extraHeaders: extraHeaders.filter(item => item.name.toLowerCase() !== header.name.toLowerCase()) },
+      extraHeaders: headersFor(content, nextUrl, choice).filter(item => item.name.toLowerCase() !== header.name.toLowerCase()) },
   };
+}
+
+/** Extra headers can hold secrets too, so they go to another origin only when the member said so. */
+function headersFor({ server, extraHeaders }: McpMemberSecret['content'], url: string, choice: McpExtraHeaderChoice | undefined): McpHeader[] {
+  if (choice === 'remove' || extraHeaders.length === 0) return [];
+  if (choice !== 'keep' && publicHttpsUrl(url)?.origin !== new URL(server.url).origin) throw new WorkspaceError('invalid');
+  return extraHeaders;
 }
 
 /** A scheme belongs to `Authorization`; another header carries the bare key. */

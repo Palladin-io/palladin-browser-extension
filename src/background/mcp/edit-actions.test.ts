@@ -18,21 +18,24 @@ const NEW_URL = 'https://new.example.com/mcp';
 let provider: FakeMcpProvider;
 let vault: FakeMcpVault;
 let flow: McpAddFlow;
+let connections: McpConnections;
+let granted: boolean;
 
 beforeEach(() => {
   provider = new FakeMcpProvider();
+  granted = true;
   const platform: McpPlatform = {
     fetch: provider.fetch, clientName: 'Synthetic client', identity: () => provider.identity(), clock: { now: () => Date.now(), sleep: async () => undefined },
-    access: { contains: async () => true, onAdded: () => () => undefined, remove: async () => undefined },
+    access: { contains: async () => granted, onAdded: () => () => undefined, remove: async () => undefined },
   };
   vault = new FakeMcpVault({
     handle: async (command, operation) => await handleMcpAdd(flow, vault.vaults, command, operation)
       ?? handleMcpEdit({ vaults: vault.vaults, flow, data: vault.data, changed: () => undefined }, command, operation),
-    clear: () => flow.clear(),
+    clear: () => flow.discard(),
   });
   const run = (work: Parameters<typeof vault.service.run<void>>[0]) => vault.service.run(work);
-  const connections = new McpConnections({ platform, vaults: vault.vaults, data: vault.data, accessToken: () => vault.session.getAccessToken(), run, changed: () => undefined });
-  flow = new McpAddFlow({ platform, vaults: vault.vaults, data: vault.data, run, saved: () => undefined, connect: (...args) => connections.connect(...args), randomUUID: () => crypto.randomUUID() });
+  connections = new McpConnections({ platform, vaults: vault.vaults, data: vault.data, accessToken: () => vault.session.getAccessToken(), run, changed: () => undefined });
+  flow = new McpAddFlow({ platform, vaults: vault.vaults, data: vault.data, run, saved: () => undefined, connections, randomUUID: () => crypto.randomUUID() });
 });
 
 const reply = (command: WorkspaceCommand) => vault.service.handle(command);
@@ -56,8 +59,8 @@ async function add(kind: 'oauth' | 'header', headers: Record<string, string> = {
 }
 const edit = (entryId: string, extra: object = {}): Extract<WorkspaceCommand, { type: 'workspace/mcp-edit' }> =>
   ({ type: 'workspace/mcp-edit', vaultId: VAULT, entryId, revision: '1', name: 'Analytics', description: '', ...extra });
-const connectTo = async (entryId: string, url: string, authKind: 'oauth' | 'header') => {
-  await send({ type: 'workspace/mcp-edit-connect', vaultId: VAULT, entryId, revision: '1', name: 'Renamed', description: 'About', url, authKind });
+const connectTo = async (entryId: string, url: string, authKind: 'oauth' | 'header', extraHeaders?: 'keep' | 'remove') => {
+  await send({ type: 'workspace/mcp-edit-connect', vaultId: VAULT, entryId, revision: '1', name: 'Renamed', description: 'About', url, authKind, ...(extraHeaders ? { extraHeaders } : {}) });
   return settled();
 };
 const keyOf = async (entryId: string) => { const { auth } = (await vault.read(entryId)).secret.content; if (auth.kind !== 'header') throw new Error(); return auth.keyEntryId; };
@@ -139,19 +142,21 @@ describe('editing through the connect step', () => {
     const { access, refresh } = provider.signedIn()[0]!;
     move();
     provider.tools = [{ name: 'report-get', annotations: { readOnlyHint: true } }];
-    await expect(connectTo(entryId, NEW_URL, 'oauth')).resolves.toMatchObject({ step: 'signin', host: 'new.example.com', editing: { name: 'Renamed' }, extraHeaderNames: ['X-Region'] });
+    await expect(connectTo(entryId, NEW_URL, 'oauth', 'keep')).resolves.toMatchObject({ step: 'signin', host: 'new.example.com', editing: { name: 'Renamed' }, extraHeaderNames: ['X-Region'] });
     await step('sign-in');
     await step('tools');
     expect(vault.requests.filter(request => request.method !== 'GET')).toEqual([]);
     await save('Renamed');
-    expect(vault.requests.filter(request => request.method !== 'GET').map(request => request.path.split('/').at(-1))).toEqual([entryId, 'catalog', 'refresh-lease', 'reconnection']);
+    expect(vault.requests.filter(request => request.method !== 'GET').map(request => request.path.split('/').at(-1))).toEqual(['refresh-lease', entryId, 'catalog', 'refresh-lease', 'reconnection']);
     const after = await vault.read(entryId);
     expect(after.secret).toMatchObject({ memberLabel: 'Renamed', description: 'About', content: { server: { url: NEW_URL }, auth: { issuer: ISSUER, resource: NEW_URL }, extraHeaders: [{ name: 'X-Region' }] } });
     expect(after.tokens).toMatchObject({ serverOrigin: 'https://new.example.com' });
     expect(after.catalog).toMatchObject({ tools: [{ name: 'report-get', change: { kind: 'added' } }], removedTools: [{ name: 'query-run' }] });
     expect(vault.servers.get(entryId)).toMatchObject({ connectionState: 'connected', stateRevision: '2' });
     expect((await vault.openPackage(grant)).payload.server).toEqual({ url: NEW_URL, host: 'new.example.com' });
-    for (const token of [access, refresh!]) expect(provider.seenBy('mcp.example.com', token) || provider.seenBy('auth.example.com', token)).toBe(false);
+    for (const token of [access, refresh!]) expect(provider.seenBy('mcp.example.com', token)).toBe(false);
+    expect(provider.sent('/revoke').map(request => request.body)).toEqual([expect.stringContaining(refresh!)]);
+    expect(connections.view({ vaultId: VAULT, entryId })).toBeNull();
   });
 
   it('switches between a key and a sign-in', async () => {
@@ -207,7 +212,7 @@ describe('an address with a query', () => {
   });
 });
 
-describe('an answer with another revision than the local copy', () => {
+describe('an answer with another revision than this device knows', () => {
   async function replayed() {
     const entryId = await add('header');
     const keyEntryId = await keyOf(entryId);
@@ -221,14 +226,14 @@ describe('an answer with another revision than the local copy', () => {
 
   it('is refused before anything is sealed', async () => {
     const { entryId } = await replayed();
-    await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false, code: 'conflict' });
+    await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false, code: 'older-data' });
     expect(vault.sent('PUT', entryId)).toEqual([]);
   });
 
   it('is refused also when the local copy goes back', async () => {
     const { entryId } = await replayed();
     vault.localRevisions.set(entryId, '1');
-    await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false, code: 'conflict' });
+    await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false, code: 'older-data' });
     expect(vault.sent('PUT', entryId)).toEqual([]);
   });
 
@@ -241,10 +246,127 @@ describe('an answer with another revision than the local copy', () => {
     expect(vault.sent('PUT', entryId)).toEqual([]);
   });
 
+  it('is refused as older data when this device saw a newer revision', async () => {
+    const entryId = await add('oauth');
+    await vault.data.noteEntryRevision(VAULT, entryId, '3');
+    await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false, code: 'older-data' });
+    expect(vault.sent('PUT', entryId)).toEqual([]);
+  });
+
   it('brings a local copy that is behind up to date for an action of the member', async () => {
     const entryId = await add('oauth');
     vault.localRevisions.set(entryId, '0');
     vault.data.refreshAfterWrite = async () => { vault.localRevisions.clear(); return []; };
     await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: true });
   });
+});
+
+describe('the sign-in an edit replaces', () => {
+  const target = (entryId: string) => ({ vaultId: VAULT, entryId });
+  const REMAINS = { phase: 'connected', previousSessionMayRemain: true };
+  /** Switches a signed-in server to an API key, up to the last click. */
+  async function toKey() {
+    const entryId = await add('oauth');
+    const [session] = provider.signedIn();
+    provider.apiKey = { name: 'authorization', value: `Bearer ${KEY}` };
+    await expect(connectTo(entryId, MCP_URL, 'header')).resolves.toMatchObject({ previousSignInOrigins: [ISSUER] });
+    await send({ type: 'workspace/mcp-add-test', flowId: flow.view()!.flowId, headerName: 'Authorization', value: KEY });
+    await settled();
+    await step('tools');
+    return { entryId, refresh: session!.refresh! };
+  }
+
+  it('ends after the edit is stored, at its own issuer', async () => {
+    const { entryId, refresh } = await toKey();
+    vault.before('PUT', entryId, () => { expect(provider.sent('/revoke')).toEqual([]); return undefined; });
+    await save();
+    expect(provider.sent('/revoke').map(({ host, body }) => [host, body.includes(refresh)])).toEqual([['auth.example.com', true]]);
+    expect(provider.signedIn()).toEqual([]);
+    expect(connections.view(target(entryId))).toBeNull();
+  });
+
+  it('goes on when the edit is refused', async () => {
+    const { entryId } = await toKey();
+    vault.before('PUT', entryId, () => Response.json({ code: 'stale-revision' }, { status: 409 }));
+    await expect(save()).resolves.toMatchObject({ error: 'changed-meanwhile' });
+    expect(provider.sent('/revoke')).toEqual([]);
+    expect(provider.signedIn()).toHaveLength(1);
+  });
+
+  it.each([
+    ['the provider refuses', () => provider.once('POST /revoke', new Response(null, { status: 503 }))],
+    ['the provider has no address for it', () => { delete provider.metadata!.revocation_endpoint; }],
+    ['the extension has no access to the provider', () => { granted = false; }],
+    ['another client keeps the lease', (entryId: string) => { vault.servers.get(entryId)!.lease = { token: 'A'.repeat(43), until: Date.now() + 10 * 60_000 }; }],
+  ])('leaves a notice but stays edited when %s', async (_name, change) => {
+    const { entryId } = await toKey();
+    change(entryId);
+    const now = vi.spyOn(Date, 'now');
+    // Waiting for the lease takes no real time here.
+    let passed = Date.now();
+    now.mockImplementation(() => passed += 1_000);
+    await expect(save()).resolves.toMatchObject({ saved: { entryId } });
+    now.mockRestore();
+    expect((await vault.read(entryId)).secret.content.auth.kind).toBe('header');
+    expect(connections.view(target(entryId))).toEqual(REMAINS);
+  });
+});
+
+describe('extra headers of a server that moves', () => {
+  const REGION = { 'X-Region': 'secret-region' };
+  const keyed = async () => {
+    const entryId = await add('header', REGION);
+    return { entryId, header: { url: NEW_URL, name: 'Authorization', keyEntryId: await keyOf(entryId), confirmedHost: 'new.example.com' } };
+  };
+
+  it('need an answer before anything is saved, also with another key', async () => {
+    const { entryId, header } = await keyed();
+    await expect(reply(edit(entryId, { header }))).resolves.toMatchObject({ ok: false, code: 'invalid' });
+    const other = await vault.addEntry(newKeySecret('Other', 'other-value'));
+    await expect(reply(edit(entryId, { header: { ...header, keyEntryId: other, confirmedHost: undefined } }))).resolves.toMatchObject({ ok: false, code: 'invalid' });
+    expect(vault.sent('PUT', entryId)).toEqual([]);
+  });
+
+  it.each([['keep', [{ name: 'X-Region', value: 'secret-region' }]], ['remove', []]] as const)('follow the answer "%s"', async (extraHeaders, expected) => {
+    const { entryId, header } = await keyed();
+    await send(edit(entryId, { header, extraHeaders }));
+    expect((await vault.read(entryId)).secret.content).toMatchObject({ server: { url: NEW_URL }, extraHeaders: expected });
+  });
+
+  it('stay without a question on the same origin', async () => {
+    const { entryId, header } = await keyed();
+    await send(edit(entryId, { header: { ...header, url: 'https://mcp.example.com/other' } }));
+    expect((await vault.read(entryId)).secret.content.extraHeaders).toEqual([{ name: 'X-Region', value: 'secret-region' }]);
+  });
+
+  it.each([['oauth', 'oauth'], ['oauth', 'header'], ['header', 'oauth']] as const)('need an answer before the new host is contacted (%s to %s)', async (from, to) => {
+    const entryId = await add(from, REGION);
+    await expect(reply({ type: 'workspace/mcp-edit-connect', vaultId: VAULT, entryId, revision: '1', name: 'Analytics', description: '', url: NEW_URL, authKind: to }))
+      .resolves.toMatchObject({ ok: false, code: 'invalid' });
+    expect(flow.view()).toBeNull();
+    expect(provider.requests).toEqual([]);
+    await expect(connectTo(entryId, NEW_URL, to, 'remove')).resolves.toMatchObject({ extraHeaderNames: [] });
+    await step('discard');
+    await expect(connectTo(entryId, NEW_URL, to, 'keep')).resolves.toMatchObject({ extraHeaderNames: ['X-Region'] });
+    expect(provider.requests.some(request => [...request.headers.values()].includes('secret-region'))).toBe(false);
+  });
+});
+
+it('keeps the stored query exactly when a switch of the sign-in leaves the address alone', async () => {
+  const entryId = await add('header');
+  const keyEntryId = await keyOf(entryId);
+  const stored = `${MCP_URL}?tenant=a%20b&empty=&flag`;
+  await send(edit(entryId, { header: { url: stored, name: 'Authorization', keyEntryId } }));
+  await send(edit(entryId, { revision: '2', name: 'Reports' }));
+  expect((await vault.read(entryId)).secret.content.server.url).toBe(stored);
+  await send({ type: 'workspace/mcp-edit-connect', vaultId: VAULT, entryId, revision: '3', name: 'Reports', description: '', url: `${MCP_URL}?tenant=…&empty=…&…`, authKind: 'header' });
+  await settled();
+  provider.resource = { resource: 'unused' };
+  const original = provider.fetch;
+  Object.assign((flow as unknown as { deps: { platform: McpPlatform } }).deps.platform, { fetch: ((url: string, init?: RequestInit) => original(url.split('?')[0]!, init)) as typeof fetch });
+  await send({ type: 'workspace/mcp-add-test', flowId: flow.view()!.flowId, headerName: 'Authorization', keyEntryId });
+  await settled();
+  await step('tools');
+  await save('Reports');
+  expect((await vault.read(entryId)).secret.content.server.url).toBe(stored);
 });

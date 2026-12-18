@@ -41,7 +41,7 @@ export interface McpVaultDeps {
   session: Protocol2SessionAccessor;
   keyEpochFloor: VaultKeyEpochFloor;
   writer: Pick<Protocol2CredentialWriter, 'prepareEntryUpdate'>;
-  data: Pick<Protocol2VaultDataService, 'localEntryRevision' | 'noteEntryRevision' | 'refreshAfterWrite'>;
+  data: Pick<Protocol2VaultDataService, 'localEntryRevision' | 'entryRevisionFloor' | 'noteEntryRevision' | 'refreshAfterWrite'>;
 }
 
 export class McpVaults {
@@ -128,11 +128,16 @@ export class McpVault {
     };
     if (await isCurrent()) return;
     if (!this.unattended) await this.deps.data.refreshAfterWrite();
-    if (this.unattended || !await isCurrent()) throw new WorkspaceError('conflict');
+    if (this.unattended || !await isCurrent()) throw await this.olderThanSeen(entryId, claimed) ? new WorkspaceError('older-data') : new WorkspaceError('conflict');
+  }
+
+  private async olderThanSeen(entryId: string, claimed: string): Promise<boolean> {
+    const floor = await this.deps.data.entryRevisionFloor(this.vault.id, entryId);
+    return floor !== null && BigInt(claimed) < BigInt(floor);
   }
 
   /** The replaced revision must not come back. */
-  noteSaved({ detail }: McpEntry): void { this.deps.data.noteEntryRevision(this.vault.id, detail.id, next(detail.currentRevision)); }
+  noteSaved({ detail }: McpEntry): Promise<void> { return this.deps.data.noteEntryRevision(this.vault.id, detail.id, next(detail.currentRevision)); }
 
   newEntryId(): Promise<string> {
     return authenticated(this.deps.session, this.operation, token => this.deps.client.issueEntryCreationChallenge(token, this.vault.id, this.operation.signal));

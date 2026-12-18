@@ -4,12 +4,13 @@ import { useI18n } from '../i18n';
 import { McpDialog } from './McpDialog';
 
 /** Confirms replacing one connection value (provider account, API key host) with another. */
-export function McpChangeDialog({ title, current, next, confirmLabel, busy, onConfirm, onCancel, children }: {
+export function McpChangeDialog({ title, current, next, confirmLabel, busy, confirmDisabled = false, onConfirm, onCancel, children }: {
   title: string;
   current: { label: string; value: string };
   next: { label: string; value: string };
   confirmLabel: string;
   busy: boolean;
+  confirmDisabled?: boolean;
   onConfirm(): void;
   onCancel(): void;
   /** Consequence shown directly above the actions. */
@@ -19,7 +20,7 @@ export function McpChangeDialog({ title, current, next, confirmLabel, busy, onCo
   return (
     <McpDialog title={title} busy={busy} onClose={onCancel} footer={<>
       <Button variant="subtle" disabled={busy} onClick={onCancel}>{t('common.cancel')}</Button>
-      <Button loading={busy} disabled={busy} onClick={onConfirm}>{confirmLabel}</Button>
+      <Button loading={busy} disabled={busy || confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
     </>}>
       <div className="detail-fields">
         {[current, next].map(({ label, value }) => (

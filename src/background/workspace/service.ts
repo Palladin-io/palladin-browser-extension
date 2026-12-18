@@ -307,6 +307,7 @@ const CONFLICT_KEYS: Readonly<Record<string, WorkspaceErrorCode>> = {
   'submission-already-decided': 'submission-decided',
   'approver-key-rotated': 'submission-decided',
   'agent-already-has-access': 'agent-has-access',
+  'mcp-grant-refresh-incomplete': 'used-by-mcp',
 };
 
 async function errorBody(response: Response): Promise<unknown> {

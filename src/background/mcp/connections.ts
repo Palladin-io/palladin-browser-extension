@@ -1,12 +1,15 @@
 /** Signing in to a stored MCP server again. Tokens wait here only until they are sealed, refused or the Vault locks. */
-import { mcpServerOrigin, type McpAuth, type McpTokenStateV1 } from '@palladin/crypto';
+import { mcpServerOrigin, type McpAuth, type McpEntryScope, type McpTokenStateV1 } from '@palladin/crypto';
 import type { McpConnectionState, McpReconnectError, McpReconnectView } from '../../shared/workspace/mcp';
 import { hasVaultManagePermission } from '../capture/permissions';
 import type { McpMemberSecret } from '../vault/protocol2/service';
-import { takeMcpServerMaterial, type McpServerMaterial } from '../workspace/mcp-server';
+import { takeMcpServerMaterial, type McpServerMaterial, type McpServerResponse } from '../workspace/mcp-server';
 import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
 import { waitForAccess } from './access';
-import { exchangeCode, McpAccessError, requestCode, revokeSignIn, tokenStateOf, type McpOAuthDeps, type PendingCode } from './oauth-client';
+import {
+  exchangeCode, findAuthorizationServer, McpAccessError, refreshTokens, renewedTokenState, requestCode, revokeSignIn, signInOrigins, tokenStateOf,
+  type McpOAuthDeps, type PendingCode,
+} from './oauth-client';
 import { accountNeedsConfirmation, accountOf, McpOAuthError, scopesWithin, type AuthorizationServer } from './oauth-rules';
 import { detachedOAuth, oauthFor, type McpPlatform } from './platform';
 import { updateMcpServer } from './server-update';
@@ -19,6 +22,8 @@ const LEASE_WAIT_MS = 60_000;
 export interface McpTarget { vaultId: string; entryId: string }
 type OAuth = Extract<McpAuth, { kind: 'oauth' }>;
 interface NewSignIn { tokens: McpTokenStateV1; accountLabel: string | null; server: AuthorizationServer; previousSessionMayRemain: boolean }
+/** The sign-in an edit is about to replace. Without `complete` a newer token may exist that nobody here has seen. */
+export interface PreviousSession { issuer: string; tokens: McpTokenStateV1 | null; complete: boolean }
 interface Attempt {
   view: McpReconnectView;
   origins: string[] | null;
@@ -46,7 +51,9 @@ export class McpConnections {
 
   constructor(private readonly deps: McpConnectionsDeps) {}
 
+  /** On lock. Tokens nobody can store any more are revoked. */
   clear(): void {
+    for (const { waiting } of this.attempts.values()) if (waiting) this.refuse(waiting.signIn);
     this.attempts.clear();
     this.broken.clear();
   }
@@ -71,13 +78,14 @@ export class McpConnections {
     this.deps.changed();
   }
 
-  start(target: McpTarget): void {
+  /** `shownRevision` is the one on the screen: the sign-in host the member saw must be the one that opens. */
+  start(target: McpTarget, shownRevision?: string): void {
     const key = keyOf(target);
     const known = this.attempts.get(key);
     if (known?.view.phase === 'running' || known?.waiting) return;
     const attempt: Attempt = { view: { phase: 'running' }, origins: known?.origins ?? null, asking: null, waiting: null };
     this.attempts.set(key, attempt);
-    this.settle(target, attempt, operation => this.signIn(target, operation, attempt));
+    this.settle(target, attempt, operation => this.signIn(target, operation, attempt, shownRevision));
   }
 
   /** The member accepts the other account: the Entry changes first, because it names the account every client checks. */
@@ -109,19 +117,91 @@ export class McpConnections {
     this.attempts.delete(keyOf(target));
   }
 
-  /** One attempt without a page, for a provider that still remembers the member. It never asks and never changes the account. */
-  async signInSilently(target: McpTarget, operation: WorkspaceOperation): Promise<void> {
+  /**
+   * Brings a lost sign-in back without a page. Nobody sees which account the provider would use, and the report
+   * that the sign-in is lost can be wrong, so the stored tokens are tried first and only the stored account counts.
+   */
+  async recover(target: McpTarget, operation: WorkspaceOperation): Promise<void> {
     const key = keyOf(target);
     if (this.attempts.has(key)) return;
     const attempt: Attempt = { view: { phase: 'running' }, origins: null, asking: null, waiting: null };
     this.attempts.set(key, attempt);
     try {
-      const mayRemain = await this.signIn(target, operation, attempt, false);
-      if (mayRemain) attempt.view = { phase: 'connected', previousSessionMayRemain: true };
+      await this.recoverSignIn(target, operation);
     } finally {
-      if (this.attempts.get(key) === attempt && attempt.view.phase === 'running') this.attempts.delete(key);
+      if (this.attempts.get(key) === attempt) this.attempts.delete(key);
       this.deps.changed();
     }
+  }
+
+  private async recoverSignIn(target: McpTarget, operation: WorkspaceOperation): Promise<void> {
+    const { vaults, platform: { access, clock } } = this.deps;
+    const path = mcpServerPath(target.vaultId, target.entryId);
+    const material = await vaults.open(target.vaultId, operation, async vault =>
+      takeMcpServerMaterial((await vault.readServer(target.entryId)).secret, vault.scope(target.entryId)), { unattended: true });
+    let released = false;
+    try {
+      const { auth, serverUrl: url } = material;
+      if (auth.kind !== 'oauth' || !await access.contains([new URL(auth.issuer).origin])) return;
+      const oauth = oauthFor(this.deps.platform, operation);
+      const server = await findAuthorizationServer(oauth, auth.issuer, operation.signal);
+      if (!await access.contains(signInOrigins(server))) return;
+
+      const lease = await takeLease(clock, operation, path, { purpose: 'reconnect', waitMs: 0 });
+      const tokens = readTokenState(material, lease);
+      if (!tokens) return;
+      if (tokens.refreshToken) {
+        const outcome = await refreshTokens(oauth, server, tokens, auth.resource);
+        if ('grant' in outcome) {
+          await storeTokenState(clock, operation, path, 'token-state', material, lease, renewedTokenState(tokens, outcome.grant, clock.now()));
+          this.broken.delete(keyOf(target));
+          return;
+        }
+        if (outcome.failure !== 'invalid-grant') return;
+      } else if (tokens.accessTokenExpiresAt === null || Date.parse(tokens.accessTokenExpiresAt) > clock.now()) return;
+
+      if (auth.subject === null) return;
+      const pending = await requestCode(oauth, { issuer: auth.issuer, resource: auth.resource, scopes: auth.scopes }, { interactive: false, signal: operation.signal });
+      const current = await takeLease(clock, operation, path, { purpose: 'reconnect', waitMs: 0, leaseToken: lease.leaseToken });
+      // An edit, a rotation or another sign-in came first.
+      if (current.stateRevision !== lease.stateRevision || !readTokenState(material, current)) return;
+      const signIn = await this.exchange(oauth, pending, auth, url);
+      if (operation.signal.aborted || signIn.tokens.subject !== auth.subject) { this.refuse(signIn); return; }
+      released = true;
+      await this.connect(target, material, operation, signIn, current);
+    } finally {
+      if (!released) material.release();
+    }
+  }
+
+  /**
+   * Just before an edit drops the stored tokens: afterwards nobody could end that session any more. The edit does
+   * not depend on it. Null when there is nothing to end.
+   */
+  async takeSession(target: McpTarget, secret: McpMemberSecret, scope: McpEntryScope, operation: WorkspaceOperation): Promise<PreviousSession | null> {
+    const { auth } = secret.content;
+    if (auth.kind !== 'oauth') return null;
+    const path = mcpServerPath(target.vaultId, target.entryId);
+    const lease = await takeLease(this.deps.platform.clock, operation, path, { purpose: 'reconnect', waitMs: LEASE_WAIT_MS })
+      .catch(() => { operation.assertCurrent(); return null; });
+    const state = lease ?? await operation.request(path, 'GET') as McpServerResponse;
+    if (!state.tokenState) return null;
+    const material = takeMcpServerMaterial(secret, scope);
+    try {
+      return { issuer: auth.issuer, tokens: readTokenState(material, state), complete: lease !== null };
+    } finally {
+      material.release();
+    }
+  }
+
+  /** After the edit is stored. The old tokens go to the issuer that gave them and to nobody else. */
+  async endSession(target: McpTarget, { issuer, tokens, complete }: PreviousSession): Promise<void> {
+    const oauth = detachedOAuth(this.deps.platform);
+    const server = tokens && await oauth.hasAccess([new URL(issuer).origin]) ? await findAuthorizationServer(oauth, issuer).catch(() => null) : null;
+    const ended = server !== null && await revokeSignIn(oauth, server, tokens!);
+    if (ended && complete) return;
+    this.attempts.set(keyOf(target), { view: { phase: 'connected', previousSessionMayRemain: true }, origins: null, asking: null, waiting: null });
+    this.deps.changed();
   }
 
   /** Stores the tokens of a new sign-in and frees `material`. */
@@ -162,21 +242,19 @@ export class McpConnections {
    * The order matters: the code first, because nothing is lost without it; then the lease, which returns the newest
    * tokens and stops everyone else from renewing them; then the end of the old session; and only then the new one.
    */
-  private async signIn(target: McpTarget, operation: WorkspaceOperation, attempt: Attempt, interactive = true): Promise<boolean | null> {
+  private async signIn(target: McpTarget, operation: WorkspaceOperation, attempt: Attempt, shownRevision?: string): Promise<boolean | null> {
     const { platform, vaults } = this.deps;
     const { signal } = operation;
     const { url, auth } = await vaults.open(target.vaultId, operation, async vault => {
-      const { content } = (await vault.readServer(target.entryId)).secret;
+      const { secret: { content } } = shownRevision ? await vault.readShownServer(target.entryId, shownRevision) : await vault.readServer(target.entryId);
       return { url: content.server.url, auth: content.auth };
     });
     if (auth.kind !== 'oauth') throw new WorkspaceError('invalid');
     const oauth = oauthFor(platform, operation);
-    if (interactive) {
-      attempt.asking = new AbortController();
-      await waitForAccess(platform.access, attempt.origins ?? [new URL(auth.issuer).origin], AbortSignal.any([signal, attempt.asking.signal]));
-      attempt.asking = null;
-    }
-    const pending = await requestCode(oauth, { issuer: auth.issuer, resource: auth.resource, scopes: auth.scopes }, { interactive, signal });
+    attempt.asking = new AbortController();
+    await waitForAccess(platform.access, attempt.origins ?? [new URL(auth.issuer).origin], AbortSignal.any([signal, attempt.asking.signal]));
+    attempt.asking = null;
+    const pending = await requestCode(oauth, { issuer: auth.issuer, resource: auth.resource, scopes: auth.scopes }, { interactive: true, signal });
 
     const path = mcpServerPath(target.vaultId, target.entryId);
     const lease = await takeLease(platform.clock, operation, path, { purpose: 'reconnect', waitMs: LEASE_WAIT_MS });
@@ -188,12 +266,14 @@ export class McpConnections {
     });
     let signIn: NewSignIn;
     try {
-      signIn = await this.replaceSession(target, oauth, pending, { material, lease, auth, url });
-      if (signal.aborted) { this.refuse(signIn); throw new WorkspaceError('locked'); }
       const previous = readTokenState(material, lease);
+      const revoked = previous !== null && await revokeSignIn(oauth, pending.server, previous);
+      if (revoked) this.broken.set(keyOf(target), lease.stateRevision);
+      signIn = { ...await this.exchange(oauth, pending, auth, url), previousSessionMayRemain: lease.tokenState !== null && !revoked };
+      if (signal.aborted) { this.refuse(signIn); throw new WorkspaceError('locked'); }
       if (accountNeedsConfirmation(auth.subject, signIn.tokens.subject, previous?.clientId === pending.clientId)) {
         // A member who may not change the Entry cannot accept another account either.
-        if (!interactive || !hasVaultManagePermission(await this.deps.accessToken())) {
+        if (!hasVaultManagePermission(await this.deps.accessToken())) {
           this.refuse(signIn);
           throw new WorkspaceError('account-mismatch');
         }
@@ -202,6 +282,7 @@ export class McpConnections {
         material.release();
         return null;
       }
+      if (auth.subject === null && signIn.tokens.subject !== null) await this.nameAccount(target, operation, auth, url, signIn);
     } catch (error) {
       material.release();
       throw error;
@@ -210,20 +291,24 @@ export class McpConnections {
     return signIn.previousSessionMayRemain;
   }
 
-  /** Ends the old session and takes the new tokens. Nobody can renew the old one afterwards, also when this fails. */
-  private async replaceSession(
-    target: McpTarget, oauth: McpOAuthDeps, pending: PendingCode, { material, lease, auth, url }: { material: McpServerMaterial; lease: McpLease; auth: OAuth; url: string },
-  ): Promise<NewSignIn> {
-    const previous = readTokenState(material, lease);
-    const revoked = previous !== null && await revokeSignIn(oauth, pending.server, previous);
-    if (revoked) this.broken.set(keyOf(target), lease.stateRevision);
-    // Not aborted by a lock: tokens nobody will use have to be known to be revoked.
+  /** The first account a member signs in with becomes the stored one. Without the permission only the tokens are saved. */
+  private async nameAccount(target: McpTarget, operation: WorkspaceOperation, auth: OAuth, url: string, signIn: NewSignIn): Promise<void> {
+    if (!hasVaultManagePermission(await this.deps.accessToken())) return;
+    await this.deps.vaults.open(target.vaultId, operation, async vault => {
+      const current = await vault.readServer(target.entryId);
+      assertSameServer(current.secret, auth, url);
+      const { server, extraHeaders } = current.secret.content;
+      await updateMcpServer(vault, operation, current, { resetConnection: false,
+        config: { ...server, extraHeaders, auth: { ...auth, subject: signIn.tokens.subject, accountLabel: signIn.accountLabel } } });
+    }).catch(() => operation.assertCurrent());
+  }
+
+  /** Takes the new tokens. Not aborted by a lock: tokens nobody will use have to be known to be revoked. */
+  private async exchange(oauth: McpOAuthDeps, pending: PendingCode, auth: OAuth, url: string): Promise<Omit<NewSignIn, 'previousSessionMayRemain'>> {
     const grant = await exchangeCode(oauth, pending);
     const account = accountOf(grant.idToken, grant.accessToken, grant.scopes ?? pending.scopes);
-    const signIn: NewSignIn = {
-      server: pending.server, accountLabel: account.label, previousSessionMayRemain: lease.tokenState !== null && !revoked,
-      tokens: tokenStateOf(grant, { issuer: auth.issuer, serverOrigin: mcpServerOrigin(url), clientId: pending.clientId, requested: pending.scopes, subject: account.subject, now: oauth.now() }),
-    };
+    const signIn = { server: pending.server, accountLabel: account.label, tokens: tokenStateOf(grant, {
+      issuer: auth.issuer, serverOrigin: mcpServerOrigin(url), clientId: pending.clientId, requested: pending.scopes, subject: account.subject, now: oauth.now() }) };
     if (!scopesWithin(signIn.tokens.scopes, auth.scopes)) {
       this.refuse(signIn);
       throw new McpOAuthError('mcp-scope-exceeded');
@@ -251,6 +336,6 @@ function failureOf(error: unknown): McpReconnectError | null {
     if (error.code === 'cancelled') return null;
     return error.code === 'access-denied' ? 'denied' : error.code.startsWith('mcp-') ? 'sign-in-unsupported' : 'failed';
   }
-  if (error instanceof WorkspaceError && (error.code === 'access-needed' || error.code === 'account-mismatch')) return error.code;
+  if (error instanceof WorkspaceError && (error.code === 'access-needed' || error.code === 'account-mismatch' || error.code === 'older-data')) return error.code;
   return 'failed';
 }

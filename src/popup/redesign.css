@@ -1832,6 +1832,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .entry-create-fields .mcp-section { margin-top: 16px; }
 .entry-create-fields .detail-field > span > small:only-child { margin-bottom: 0; }
 .mcp-key-mode { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mcp-header-choice > .grant-duration { flex: 0 0 180px; }
 .mcp-server-card .entry-icon { width: 40px; height: 40px; flex-shrink: 0; margin: -4px 0; }
 /* Same geometry as the authenticator warning, in the danger colour. */
 .danger-notice { margin: 12px 0; padding: 16px; border: 1px solid var(--cv-primary); border-radius: 12px; background: var(--cv-surface); }

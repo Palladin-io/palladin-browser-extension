@@ -22,6 +22,8 @@ export class FakeMcpProvider {
   legacy = false;
   subject = 'synthetic-user-1';
   email: string | null = 'synthetic@example.invalid';
+  /** The answer names nobody. */
+  accountless = false;
   scopes = ['mcp', 'offline_access', 'openid'];
   resource: Record<string, unknown> | null = { resource: MCP_URL, authorization_servers: [ISSUER], scopes_supported: ['mcp'] };
   metadata: Record<string, unknown> | null = {
@@ -45,6 +47,7 @@ export class FakeMcpProvider {
   }
   sent(path: string): FakeRequest[] { return this.requests.filter(request => request.path === path); }
   signedIn(): { clientId: string; access: string; refresh: string | null }[] { return [...new Set(this.live.values())]; }
+  endSession(token: string): void { const session = this.live.get(token); for (const [key, value] of this.live) if (value === session) this.live.delete(key); }
   startSession(clientId: string, access: string, refresh: string | null): void {
     const session = { clientId, access, refresh };
     this.live.set(access, session);
@@ -142,6 +145,6 @@ export class FakeMcpProvider {
     const [access, refresh] = [`synthetic-access-${++this.serial}`, `synthetic-refresh-${this.serial}`];
     this.startSession(field('client_id'), access, refresh);
     return json({ access_token: access, token_type: 'Bearer', expires_in: 3600, refresh_token: refresh, scope: scopes.join(' '),
-      id_token: jwt({ sub: this.subject, ...(this.email ? { email: this.email } : {}) }) });
+      ...(this.accountless ? {} : { id_token: jwt({ sub: this.subject, ...(this.email ? { email: this.email } : {}) }) }) });
   }
 }
