@@ -1,8 +1,8 @@
 /** Reads, creates and updates MCP server Entries: everything that needs the Vault key. Worker only. */
 import {
-  currentVaultPlaintext, encodeBase64Url, fromBase64, mcpCheckMemberSecretSuccessor, generateMcpKeys, mcpCatalogRef, mcpToolChanged, mcpToolDigest, openCurrentMemberSecret, openMcpGrantScope,
-  sealCurrentCanonicalEntry, sealMcpAccessPackage, sealMcpCatalog, sealMcpGrantScope, sealMcpTokenState, sealMcpToolPolicy, vaultSigningPublication, wipe,
-  type McpAccessPackageV1, type McpAuth, type McpCatalogTool, type McpCatalogV1, type McpListedTool, type McpObjectEnvelope, type McpReducedTool,
+  currentVaultPlaintext, fromBase64, mcpCheckMemberSecretSuccessor, generateMcpKeys, mcpCatalogRef, mcpToolChanged, mcpToolDigest, openCurrentMemberSecret, openMcpGrantScope,
+  sealCurrentCanonicalEntry, sealMcpAccessPackage, sealMcpCatalog, sealMcpTokenState, sealMcpToolPolicy, vaultSigningPublication, wipe,
+  type McpAccessPackageV1, type McpAuth, type McpCatalogTool, type McpCatalogV1, type McpListedTool, type McpObjectEnvelope, type McpReducedTool, type McpScope,
   type McpTokenStateV1, type SecretKeyHandle,
 } from '@palladin/crypto';
 import { openMemberVaultProjection } from '../../shared/crypto/member-key';
@@ -184,33 +184,25 @@ export class McpVault {
     try {
       return grants.flatMap(grant => {
         const context = { ...scope, grantId: grant.grantId };
-        // The copy opens only at the revision the API names next to it and for the keys of the current server.
-        const opened = openMcpGrantScope(this.vaultKey,
+        // Read only for the tool scope; the core opens the encrypted copy again and reseals it itself.
+        const { kind, ...rest } = openMcpGrantScope(this.vaultKey,
           { ...context, packageRevision: grant.packageRevision, vaultKeyVersion, stateKeyVersion: before.stateKeyVersion }, grant.memberScope);
-        // An expired access gets nothing new.
-        if (opened.expiresAt !== null && Date.parse(opened.expiresAt) <= Date.parse(now)) return [];
-        const copy = { ...opened, stateKeyVersion: after.stateKeyVersion };
-        const { schema: _schema, recipient: _recipient, expiresAt, stateKeyVersion: _version, ...toolScope } = copy;
-        const packageRevision = next(grant.packageRevision);
-        const publicKey = fromBase64(grant.recipientPublicKey);
-        const recipient = { keySuiteId: grant.recipientKeySuiteId, keyVersion: grant.recipientKeyVersion, publicKey };
+        const toolScope = ('tools' in rest ? { kind, tools: rest.tools } : { kind }) as McpScope;
+        const copy = { copy: grant.memberScope, vaultKey: this.vaultKey, vaultKeyVersion, now };
         try {
-          return [{
+          const sealed = sealMcpAccessPackage({
+            ...context, packageRevision: next(grant.packageRevision), scope: toolScope, agentId: grant.agentId, agentAccessEpoch: grant.agentAccessEpoch,
+            mcpRevision: next(currentRevision), encodedMemberSecret: encoded[0]!,
+            ...(key ? { keyEntry: { entryId: key.entryId, entryRevision: key.revision, encodedMemberSecret: encoded[1]! } } : {}),
+            recipientAgentKey: { keySuiteId: grant.recipientKeySuiteId, keyVersion: grant.recipientKeyVersion, publicKey: fromBase64(grant.recipientPublicKey) },
+            vaultSigningPublication: vaultSigningPublication(this.vault.vaultManifestSigningPublicKey), vaultSigningPrivateKey: signingKey,
             // The core refuses an Agent, epoch or key other than the one a member gave access to.
-            package: sealMcpAccessPackage({
-              ...context, packageRevision, scope: toolScope, agentId: grant.agentId, agentAccessEpoch: grant.agentAccessEpoch,
-              mcpRevision: next(currentRevision), encodedMemberSecret: encoded[0]!,
-              ...(key ? { keyEntry: { entryId: key.entryId, entryRevision: key.revision, encodedMemberSecret: encoded[1]! } } : {}),
-              recipientAgentKey: recipient, vaultSigningPublication: vaultSigningPublication(this.vault.vaultManifestSigningPublicKey), vaultSigningPrivateKey: signingKey,
-              basis: previous ? { kind: 'rotatedScope', copy: opened, previous, now } : { kind: 'openedScope', copy, now },
-            }),
-            memberScope: sealMcpGrantScope(this.vaultKey, { ...context, packageRevision, vaultKeyVersion }, {
-              scope: toolScope, expiresAt, stateKeyVersion: after.stateKeyVersion,
-              recipient: { agentId: grant.agentId, agentAccessEpoch: grant.agentAccessEpoch, agentKeyVersion: grant.recipientKeyVersion,
-                keySuiteId: grant.recipientKeySuiteId, publicKey: encodeBase64Url(publicKey) },
-            }),
-          }];
+            basis: previous ? { ...copy, kind: 'rotatedScope', previous } : { ...copy, kind: 'openedScope' },
+          });
+          return [{ package: sealed.package, memberScope: sealed.memberScope! }];
         } catch (error) {
+          // An expired access gets nothing new.
+          if (String(error).includes('mcp-grant-expired')) return [];
           throw String(error).includes('mcp-recipient-changed') ? new WorkspaceError('recipient-changed', undefined, undefined, undefined, grant.agentId) : error;
         }
       });

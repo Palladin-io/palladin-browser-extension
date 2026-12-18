@@ -1,5 +1,5 @@
 import { generateAgentKeyPair } from '@palladin/crypto-testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { FakeMcpProvider, ISSUER, MCP_URL } from '../../test/fake-mcp-provider';
 import { FakeMcpVault } from '../../test/fake-mcp-vault';
 import { VAULT } from '../../test/fake-vault-keys';
@@ -10,7 +10,7 @@ import { McpConnections } from './connections';
 import { handleMcpEdit } from './edit-actions';
 import type { McpPlatform } from './platform';
 import { newKeySecret } from './vault';
-import { generateMcpKeys } from '@palladin/crypto';
+import { generateMcpKeys, type McpObjectEnvelope, type sealMcpAccessPackage } from '@palladin/crypto';
 import type { McpMemberSecret } from '../vault/protocol2/service';
 
 vi.mock('../../shared/crypto/member-key', async () => (await import('../../test/fake-vault-keys')).memberKeyModule);
@@ -93,6 +93,23 @@ describe('editing a server in place', () => {
     kept.agent = generateAgentKeyPair();
     await expect(reply(edit(entryId, { revision: '2', name: 'Other' }))).resolves.toEqual({ ok: false, code: 'recipient-changed', agentId: kept.agentId });
     expect(vault.sent('PUT', entryId)).toHaveLength(1);
+  });
+
+  it('seals no package from a members\' copy other than the one stored for that grant', async () => {
+    const entryId = await add('oauth');
+    const grant = await vault.addGrant(entryId);
+    const other = await vault.addGrant(entryId);
+    vault.grants.splice(vault.grants.indexOf(other), 1);
+    const stored = grant.memberScope;
+    const payload = Buffer.from(stored.encodedSuitePayload, 'base64url');
+    payload[payload.length - 1]! ^= 1;
+    for (const copy of [other.memberScope, { ...stored, encodedSuitePayload: payload.toString('base64url') }]) {
+      grant.memberScope = copy;
+      await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false });
+    }
+    expect(vault.sent('PUT', entryId)).toEqual([]);
+    // No plaintext copy can be handed to the core, so none can be edited on the way.
+    expectTypeOf<Extract<Parameters<typeof sealMcpAccessPackage>[0]['basis'], { copy: unknown }>['copy']>().toEqualTypeOf<McpObjectEnvelope>();
   });
 
   it('seals no revision whose keys changed outside one state key rotation', async () => {
