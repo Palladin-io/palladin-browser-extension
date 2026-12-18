@@ -17,6 +17,7 @@ import {
   type ScriptInterpreter,
   type TotpParams,
 } from '@palladin/crypto'
+import { assertMcpSuccessor } from './mcp-successor'
 
 import { openMemberVaultProjection, type MemberKey } from '@shared/crypto/member-key'
 import { matchesTab, registrableDomain } from '@shared/security/domain'
@@ -636,6 +637,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
               ...scope,
               revision: detail.currentRevision,
             })
+          if (secret !== null) assertMcpSuccessor(secret, secret)
           // The deleted revision carries this content on, so an MCP server or Key must be the one this device verified.
           if ((secret?.entryType === 'mcp' || secret?.entryType === 'key')
             && await this.localEntryRevision(vaultId, entryId) !== detail.currentRevision) {

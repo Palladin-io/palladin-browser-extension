@@ -38,6 +38,7 @@ const rawVaultKey = new Uint8Array(randomBytes(32))
 const floors = new Map<string, string>()
 let openVaultKey: () => Promise<SecretKeyHandle>
 let discoveryKey: SecretKeyHandle
+let openDiscoveryKey: () => Promise<SecretKeyHandle>
 
 beforeAll(async () => {
   const pair = await generateRecipientKeyPairHandle()
@@ -52,10 +53,12 @@ beforeAll(async () => {
   const recipient = { keySuiteId: pair.keySuiteId, keyKind: RECIPIENT_KEY_KIND.memberEncryption, keyVersion: 1, publicKey: pair.publicKey, privateKey: pair.privateKey }
   openVaultKey = () => openKeyHandle(descriptor, sealed, recipient, 'vault-key')
   const vaultKey = await openVaultKey()
-  discoveryKey = openVaultDerivedKey(await sealVaultDerivedEnvelope(vaultKey, {
+  const envelope = await sealVaultDerivedEnvelope(vaultKey, {
     protocolVersion: 2, cryptoSuiteId: 'palladin-vault-xchacha-v1', purpose: ENVELOPE_PURPOSE.vaultDiscoveryKeyByVk, scope: { organizationId: USER, vaultId: VAULT },
     resourceRevision: '1', keyVersion: 1, binding: { wrappingVaultKeyVersion: 1 },
-  }, new Uint8Array(randomBytes(32))), vaultKey, { organizationId: USER, vaultId: VAULT, keyVersion: 1 }, 'vault-discovery-key')
+  }, new Uint8Array(randomBytes(32)))
+  openDiscoveryKey = async () => openVaultDerivedKey(envelope, await openVaultKey(), { organizationId: USER, vaultId: VAULT, keyVersion: 1 }, 'vault-discovery-key')
+  discoveryKey = await openDiscoveryKey()
 })
 
 const index = (entryType: string, memberLabel: string) => ({
@@ -122,7 +125,7 @@ function setup(items = [futureHead(), loginHead()]) {
     getEntry: vi.fn(async (_token: string, vaultId: string, id: string) => ({
       ...items.find(item => item.entryId === id)!, id, vaultId, organizationId: USER, agentDiscoveryRevisionHighWatermark: '0', deliveryPolicy: 'standard',
     })),
-    updateEntry: vi.fn(), createEntry: vi.fn(),
+    updateEntry: vi.fn(), createEntry: vi.fn(), getActiveGrants: vi.fn(async () => []),
     deleteEntry: vi.fn<Protocol2VaultClient['deleteEntry']>(async () => undefined),
   }
   const cache = {
@@ -306,6 +309,16 @@ describe('an MCP server', () => {
     expect(sent).toMatchObject({ vaultId: VAULT, entryId: FUTURE, baseRevision: '1', memberSecret: { descriptor: { resourceRevision: '2', binding: { operation: 5 } } } })
     await expect(openCurrentMemberSecret(sent.newEntryKey, sent.memberSecret, await openVaultKey(), { organizationId: USER, vaultId: VAULT, entryId: FUTURE, revision: '2' }))
       .resolves.toMatchObject({ entryType: 'mcp', content: mcpSecret.content })
+  })
+
+  it('gets no next revision from any writer when its keys change outside one state key rotation', async () => {
+    const { writer, client } = setup([mcpHead(), loginHead()])
+    const [vault, detail] = [await client.getVault(), await client.getEntry('token', VAULT, FUTURE)]
+    const update = async (content: typeof mcpSecret.content) => writer.prepareEntryUpdate(vault as never, detail as never, mcpSecret as never,
+      { ...mcpSecret, content } as never, await openVaultKey(), await openDiscoveryKey(), () => undefined)
+    await expect(update({ ...mcpSecret.content, catalogKey: { value: 'B'.repeat(42) + 'E' } })).rejects.toThrow()
+    expect(client.getActiveGrants).not.toHaveBeenCalled()
+    await expect(update({ ...mcpSecret.content, notes: 'kept keys' } as never)).resolves.toBeDefined()
   })
 
   it.each([

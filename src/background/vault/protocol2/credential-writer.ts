@@ -30,6 +30,7 @@ import { VaultClientError } from '../transport'
 import { Protocol2MutationConflictError, type Protocol2VaultClient, type UpdateCanonicalEntryRequest } from './client'
 import type { EncryptedVaultSummary } from './contracts'
 import type { EntryGrantContext } from './grant-context'
+import { assertMcpSuccessor } from './mcp-successor'
 import type { VaultKeyEpochFloor } from './key-epoch-floor'
 import type { Protocol2SessionAccessor, Protocol2VaultDataService } from './service'
 
@@ -477,6 +478,7 @@ export class Protocol2CredentialWriter {
     vaultKey: SecretKeyHandle, discoveryKey: SecretKeyHandle, assertEpoch: () => void,
   ): Promise<UpdateCanonicalEntryRequest> {
     if (next.entryType !== previous.entryType) throw new Error('Entry update changed the Entry type')
+    assertMcpSuccessor(previous, next)
     const revision = (BigInt(detail.currentRevision) + 1n).toString()
     assertEpoch()
     const coordinates = { organizationId: vault.organizationId, vaultId: vault.id,

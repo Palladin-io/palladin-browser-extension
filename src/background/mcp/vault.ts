@@ -1,6 +1,6 @@
 /** Reads, creates and updates MCP server Entries: everything that needs the Vault key. Worker only. */
 import {
-  currentVaultPlaintext, fromBase64, mcpCheckMemberSecretSuccessor, generateMcpKeys, mcpCatalogRef, mcpToolChanged, mcpToolDigest, openCurrentMemberSecret, openMcpGrantScope,
+  currentVaultPlaintext, fromBase64, generateMcpKeys, mcpCatalogRef, mcpToolChanged, mcpToolDigest, openCurrentMemberSecret, openMcpGrantScope,
   sealCurrentCanonicalEntry, sealMcpAccessPackage, sealMcpCatalog, sealMcpTokenState, sealMcpToolPolicy, vaultSigningPublication, wipe,
   type McpAccessPackageV1, type McpAuth, type McpCatalogTool, type McpCatalogV1, type McpListedTool, type McpObjectEnvelope, type McpReducedTool, type McpScope,
   type McpTokenStateV1, type SecretKeyHandle,
@@ -10,6 +10,7 @@ import type { Protocol2VaultClient } from '../vault/protocol2/client';
 import type { EncryptedVaultSummary } from '../vault/protocol2/contracts';
 import type { Protocol2CredentialWriter } from '../vault/protocol2/credential-writer';
 import type { VaultKeyEpochFloor } from '../vault/protocol2/key-epoch-floor';
+import { assertMcpSuccessor } from '../vault/protocol2/mcp-successor';
 import type { McpMemberSecret, Protocol2SessionAccessor, Protocol2VaultDataService } from '../vault/protocol2/service';
 import { openVaultDiscoveryKey, openVaultManifestSigningKey } from '../vault/protocol2/vault-keys';
 import { authenticated } from '../workspace/authenticated';
@@ -233,17 +234,9 @@ export class McpVault {
   }
 }
 
-/** The keys stay, or one state key rotation renews the state and policy keys. Call it before anything of `next` is sealed. */
+/** {@link assertMcpSuccessor} with the answer a member sees. */
 export function assertSuccessor(previous: McpMemberSecret, next: McpMemberSecret): void {
-  const [before, after] = [previous, next].map(value => currentVaultPlaintext.encodeMemberSecret(value));
-  try {
-    mcpCheckMemberSecretSuccessor(before!, after!);
-  } catch {
-    throw new WorkspaceError('invalid');
-  } finally {
-    wipe(before!);
-    wipe(after!);
-  }
+  try { assertMcpSuccessor(previous, next); } catch { throw new WorkspaceError('invalid'); }
 }
 
 export function newKeySecret(label: string, value: string): MemberSecret {
