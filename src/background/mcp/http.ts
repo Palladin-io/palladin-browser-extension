@@ -33,33 +33,28 @@ export interface UpstreamRequest {
   method?: 'GET' | 'POST';
   headers?: Record<string, string>;
   body?: string;
-  /** Only for public metadata: a browser does not say where a redirect leads before it sends the request again. */
-  followRedirects?: boolean;
   timeoutMs: number;
   signal?: AbortSignal;
 }
 
-/** Cookies and the referrer never go along; a redirected answer counts only from another public https address. */
+/**
+ * Cookies and the referrer never go along. No redirect is followed: a browser does not say where one leads
+ * before it sends the request again, so no hop could be checked.
+ */
 export async function sendUpstream(fetcher: typeof fetch, url: URL, request: UpstreamRequest): Promise<Response> {
   const timeout = AbortSignal.timeout(request.timeoutMs);
-  let response: Response;
   try {
-    response = await fetcher(url.href, {
+    return await fetcher(url.href, {
       method: request.method ?? 'GET',
       headers: request.headers ?? {},
       ...(request.body === undefined ? {} : { body: request.body }),
-      redirect: request.followRedirects ? 'follow' : 'error',
+      redirect: 'error',
       credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
       signal: request.signal ? AbortSignal.any([request.signal, timeout]) : timeout,
     });
   } catch {
     throw new McpUpstreamError(timeout.aborted ? 'timeout' : 'unreachable');
   }
-  if (response.redirected && !publicHttpsUrl(response.url)) {
-    void response.body?.cancel().catch(() => undefined);
-    throw new McpUpstreamError('invalid-url');
-  }
-  return response;
 }
 
 /** What one operation may still read, over all its answers and after decompression. */

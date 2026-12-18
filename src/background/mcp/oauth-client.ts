@@ -38,12 +38,12 @@ export async function findSignIn(deps: Pick<McpOAuthDeps, 'fetch'>, serverUrl: s
   let onlyMissing = challengeParameter(challenge, 'resource_metadata') === null;
   for (const candidate of protectedResourceMetadataUrls(url, challenge)) {
     // One address that fails must not hide the others, but only a plain 404 proves that there is no document.
-    const answer = await readMetadata(deps.fetch, candidate.href, signal).catch(() => ({ status: 0, redirected: false, document: null }));
+    const answer = await readMetadata(deps.fetch, candidate.href, signal).catch(() => ({ status: 0, document: null }));
     signal?.throwIfAborted();
     const document = answer.document && readResourceMetadata(serverUrl, candidate.href, answer.document);
     if (document && document !== 'mismatch') return document;
     if (document === 'mismatch') mismatch = true;
-    if (answer.status !== 404 || answer.redirected) onlyMissing = false;
+    if (answer.status !== 404) onlyMissing = false;
   }
   if (mismatch) throw new McpOAuthError('mcp-resource-mismatch');
   if (!onlyMissing) throw new McpOAuthError('unavailable');
@@ -66,16 +66,16 @@ export async function findAuthorizationServer(deps: Pick<McpOAuthDeps, 'fetch'>,
   throw failure;
 }
 
-async function readMetadata(fetcher: typeof fetch, url: string, signal?: AbortSignal): Promise<{ status: number; redirected: boolean; document: Record<string, unknown> | null }> {
+async function readMetadata(fetcher: typeof fetch, url: string, signal?: AbortSignal): Promise<{ status: number; document: Record<string, unknown> | null }> {
   const response = await sendUpstream(fetcher, new URL(url), {
-    headers: { Accept: 'application/json' }, followRedirects: true, timeoutMs: METADATA_TIMEOUT_MS, ...(signal ? { signal } : {}),
+    headers: { Accept: 'application/json' }, timeoutMs: METADATA_TIMEOUT_MS, ...(signal ? { signal } : {}),
   });
-  const { status, redirected } = response;
+  const { status } = response;
   if (status !== 200) {
     void response.body?.cancel().catch(() => undefined);
-    return { status, redirected, document: null };
+    return { status, document: null };
   }
-  return { status, redirected, document: parseObject(await readText(response, new ByteAllowance(MAX_METADATA_BYTES))) };
+  return { status, document: parseObject(await readText(response, new ByteAllowance(MAX_METADATA_BYTES))) };
 }
 
 /** The origins one sign-in talks to; access to them is asked for together. */

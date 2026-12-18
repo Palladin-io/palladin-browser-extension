@@ -69,9 +69,14 @@ describe('finding the sign-in of a server', () => {
     const endless = () => new Response(new ReadableStream({ pull: controller => controller.enqueue(new Uint8Array(65_536)) }));
     for (const path of ['oauth-authorization-server', 'openid-configuration']) provider.once(`GET /.well-known/${path}`, endless);
     await expect(code(findAuthorizationServer(deps, ISSUER))).resolves.toBe('too-large');
+  });
+
+  it.each(['https://127.0.0.1/metadata', 'http://auth.example.com/metadata', 'https://other.example.com/metadata'])('follows no metadata redirect, not even to a public address (%s)', async location => {
     for (const path of ['oauth-authorization-server', 'openid-configuration'])
-      provider.once(`GET /.well-known/${path}`, new Response(null, { status: 302, headers: { location: 'https://127.0.0.1/metadata' } }));
-    await expect(code(findAuthorizationServer(deps, ISSUER))).resolves.toBe('invalid-url');
+      provider.once(`GET /.well-known/${path}`, new Response(null, { status: 302, headers: { location } }));
+    await expect(code(findAuthorizationServer(deps, ISSUER))).resolves.toBe('unreachable');
+    expect(provider.requests.every(request => request.redirect === 'error' && request.path.startsWith('/.well-known/'))).toBe(true);
+    expect(provider.requests).toHaveLength(2);
   });
 });
 
