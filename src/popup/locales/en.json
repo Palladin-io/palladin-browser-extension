@@ -513,6 +513,7 @@
   "grant.lifetimeWarning": "Access remains active until you revoke it.",
   "grant.methods": "Delivery",
   "grant.allChannels": "All",
+  "grant.methodsHint": "How the secret reaches the agent. The higher on the list, the less the agent sees.",
   "grant.get": "Direct",
   "grant.exec": "Script",
   "grant.hermes": "Hermes",

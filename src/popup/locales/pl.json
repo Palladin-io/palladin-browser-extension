@@ -513,6 +513,7 @@
   "grant.lifetimeWarning": "Dostęp pozostanie aktywny do jego odwołania.",
   "grant.methods": "Sposób przekazania",
   "grant.allChannels": "Wszystkie",
+  "grant.methodsHint": "Jak sekret trafia do agenta. Im wyżej na liście, tym mniej agent widzi.",
   "grant.get": "Bezpośrednio",
   "grant.exec": "Skrypt",
   "grant.hermes": "Hermes",

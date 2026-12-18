@@ -3,7 +3,7 @@ import {
   ExternalLink, ArrowLeft, Share2, Bot, Check, ChevronDown, ChevronRight, CodeXml,
   Copy, CreditCard, Dice5, Eye, EyeOff, History, KeyRound,
   LockKeyhole, LogOut, MessageCircle, PanelRight, Pencil, Plus, Settings, TerminalSquare, TextCursorInput, UserRound,
-  AtSign, CircleQuestionMark, Download, KeySquare, Link, UserCog, UserRoundKey,
+  AtSign, CircleQuestionMark, Download, KeySquare, Link, UserCog, UserRoundKey, Info, TriangleAlert,
 } from 'lucide-react';
 
 const icons = {
@@ -48,6 +48,8 @@ const icons = {
   role: UserCog,
   passkey: UserRoundKey,
   unsupported: CircleQuestionMark,
+  info: Info,
+  warning: TriangleAlert,
 };
 export type PopupIconName = keyof typeof icons;
 

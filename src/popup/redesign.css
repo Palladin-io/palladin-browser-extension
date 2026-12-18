@@ -1854,3 +1854,8 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .danger-notice[data-tone='warning'] h3 > :first-child { color: var(--cv-pending); }
 .sign-in-method-form > .danger-notice { margin: 0; }
 .detail-fields > .danger-zone { margin: 0 16px 16px; }
+
+.grant-methods-label { display: flex; align-items: center; gap: 4px; }
+.grant-methods-hint { display: inline-flex; color: var(--cv-t3); cursor: help; }
+.grant-methods-hint .popup-icon, .grant-direct-warning .popup-icon { width: 14px; height: 14px; }
+.grant-direct-warning { display: inline-flex; margin-left: 6px; color: var(--cv-pending); }

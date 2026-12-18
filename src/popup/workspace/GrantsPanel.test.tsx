@@ -220,10 +220,26 @@ it('preselects requested operations and keeps unrequested ones disabled in a col
   fireEvent.click(screen.getByText('Other delivery methods'));
   expect(other.open).toBe(true);
   expect(screen.getByRole('checkbox', { name: /^Direct$/ })).toBeDisabled();
-  expect(screen.queryByRole('checkbox', { name: /^All$/ })).toBeNull();
 });
 
-it('offers All only when the agent requested every delivery method', async () => {
+it('All selects exactly the requested delivery methods', async () => {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
+  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
+    ? { grant, entryId: 'entry', revision: 4, methods: 4 | 8, fields: [] }
+    : { items: [grant], nextCursor: null } }));
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
+  const all = await screen.findByRole('checkbox', { name: /^All$/ });
+  expect(all).toBeChecked();
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Hermes$/ }));
+  expect(all).not.toBeChecked();
+  fireEvent.click(all);
+  expect(screen.getByRole('checkbox', { name: /^Hermes$/ })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: /Palladin extension/ })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: /^Script$/ })).not.toBeChecked();
+});
+
+it('All clears every channel when the agent requested all of them', async () => {
   const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, entryId: 'entry', revision: 4, methods: 31, fields: [] }
