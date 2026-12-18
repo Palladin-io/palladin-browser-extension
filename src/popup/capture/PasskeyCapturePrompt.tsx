@@ -43,6 +43,7 @@ export function PasskeyCapturePrompt({ review, send, onDone, onOpenSaved }: {
       <FilterSelect floating aria-label={t('captureReview.vault')} value={vaultId} disabled={busy} onValueChange={setVaultId}>
         {review.vaults.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
       </FilterSelect>
+      {review.login ? <p className="capture-field-hint">{t('passkey.loginExists', { vault: review.login.vaultName })}</p> : null}
     </div>
   </CaptureReview>;
 }

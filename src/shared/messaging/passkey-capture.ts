@@ -11,6 +11,8 @@ export interface PasskeySaveReview {
   readonly defaultVaultId: string;
   /** Set when a passkey for this account already exists; nothing can be saved then. */
   readonly duplicate?: { readonly name: string; readonly vaultName: string };
+  /** The account's existing login; its Vault is then the default. */
+  readonly login?: { readonly vaultName: string };
 }
 export type PasskeyCaptureCommand = { readonly channel: typeof PASSKEY_CAPTURE_CHANNEL } & (
   | { readonly type: 'get' }

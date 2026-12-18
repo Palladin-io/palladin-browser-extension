@@ -1642,6 +1642,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .capture-review-fields:empty { padding-bottom:0; }
 .capture-username-choice, .capture-vault-choice { display:flex; flex-direction:column; }
 .capture-username-choice { gap:6px; }
+.capture-vault-choice > .capture-field-hint { margin-top:6px; }
 .capture-compact-row { display:flex; align-items:flex-end; gap:8px; }
 .capture-compact-row > .capture-vault-choice { flex:1 1 auto; min-width:0; }
 .capture-compact-row > [data-capture-more] { flex:0 0 auto; }

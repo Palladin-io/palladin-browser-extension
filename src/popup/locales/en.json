@@ -992,6 +992,7 @@
   "passkey.lockedSignIn": "Unlock to sign in",
   "passkey.signInError": "Sign-in failed. Try again.",
   "passkey.duplicate": "A passkey for this account is already in {vault}.",
+  "passkey.loginExists": "This account already has a login in {vault}.",
   "passkey.otherExtension": "Another extension handles passkeys on this site",
   "passkey.service": "Service",
   "passkey.account": "Account",

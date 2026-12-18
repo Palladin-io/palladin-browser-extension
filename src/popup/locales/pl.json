@@ -992,6 +992,7 @@
   "passkey.lockedSignIn": "Odblokuj, aby się zalogować",
   "passkey.signInError": "Nie udało się zalogować. Spróbuj ponownie.",
   "passkey.duplicate": "Passkey dla tego konta jest już w sejfie {vault}.",
+  "passkey.loginExists": "To konto ma już login w sejfie {vault}.",
   "passkey.otherExtension": "Inna wtyczka obsługuje passkeye na tej stronie",
   "passkey.service": "Serwis",
   "passkey.account": "Konto",
