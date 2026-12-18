@@ -326,6 +326,17 @@ describe('the highest revision seen on this device', () => {
     await expect(data.localEntryRevision(VAULT, AGENT)).resolves.toBeNull()
   })
 
+  it('keeps nothing changeable when it could not be stored', async () => {
+    const { data, cache } = setup()
+    cache.raiseRevisionFloors = async () => { throw new Error('read-only store') }
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await data.refresh()
+    expect(error.mock.calls.map(call => String(call[0]))).toEqual(['[palladin] entry revision floor not stored'])
+    await expect(data.localEntryRevision(VAULT, LOGIN)).resolves.toBeNull()
+    expect(BigInt((await data.entryRevisionFloor(VAULT, LOGIN))!)).toBeGreaterThan(1n)
+    error.mockRestore()
+  })
+
   it('survives a restart, and a copy that went back is not current', async () => {
     await setup().data.noteEntryRevision(VAULT, LOGIN, '2')
     const restarted = setup()

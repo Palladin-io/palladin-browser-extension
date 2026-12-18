@@ -6,6 +6,7 @@ import { McpActions } from './mcp-actions';
 import { handleMcpAdd } from '../mcp/add-actions';
 import { McpAddFlow } from '../mcp/add-flow';
 import { handleMcpEdit } from '../mcp/edit-actions';
+import { refusedRecovery } from '../mcp/recovery-runtime';
 import { McpConnections } from '../mcp/connections';
 import { McpUpkeep } from '../mcp/upkeep';
 import { McpHandover } from '../mcp/handover';
@@ -65,6 +66,7 @@ const mcpAdd: McpAddFlow = new McpAddFlow({
 
 const mcpConnections = new McpConnections({
   platform: mcpPlatform, vaults: mcpVaults, data: vaultData, accessToken: session.getAccessToken, run: work => workspaceService.run(work), changed: () => publishVaultChanged(),
+  recovery: refusedRecovery(() => serverConfig.apiUrl),
 });
 const mcpUpkeep = new McpUpkeep({
   platform: mcpPlatform, vaults: mcpVaults, connections: mcpConnections, data: vaultData, accessToken: session.getAccessToken, changed: () => publishVaultChanged(), random: Math.random,

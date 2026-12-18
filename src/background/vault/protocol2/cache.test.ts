@@ -318,7 +318,7 @@ describe('highest Entry revisions', () => {
   const other = '44444444-4444-4444-8444-444444444444'
   const raise = (subject: IndexedDbProtocol2Cache, user: string, revision: string) => subject.raiseRevisionFloors(user, [{ vaultId, entryId, revision }])
 
-  it('only ever rise, outlive a rebuilt cache and a new connection, and go with the account', async () => {
+  it('only ever rise, per account, and outlive a sign-out, a rebuilt cache and a new connection', async () => {
     const databaseName = `palladin-vault-ciphertext-cache-test-${++databaseSequence}`
     const subject = new IndexedDbProtocol2Cache(databaseName)
     await raise(subject, userId, '4')
@@ -326,13 +326,11 @@ describe('highest Entry revisions', () => {
     await raise(subject, other, '9')
     await subject.removeVault(userId, vaultId)
     await subject.removeMissingVaults(userId, new Set())
+    await subject.removeProfile(userId)
+    await subject.clearAll()
     const reopened = new IndexedDbProtocol2Cache(databaseName)
     expect(await reopened.readRevisionFloors(userId)).toEqual(new Map([[`${vaultId}:${entryId}`, '4']]))
-    await reopened.removeProfile(userId)
-    expect(await reopened.readRevisionFloors(userId)).toEqual(new Map())
     expect(await reopened.readRevisionFloors(other)).toEqual(new Map([[`${vaultId}:${entryId}`, '9']]))
-    await reopened.clearAll()
-    expect(await reopened.readRevisionFloors(other)).toEqual(new Map())
   })
 
   it('keep the cache of version 5 when the store is added', async () => {

@@ -34,7 +34,7 @@ beforeEach(() => {
     clear: () => flow.discard(),
   });
   const run = (work: Parameters<typeof vault.service.run<void>>[0]) => vault.service.run(work);
-  connections = new McpConnections({ platform, vaults: vault.vaults, data: vault.data, accessToken: () => vault.session.getAccessToken(), run, changed: () => undefined });
+  connections = new McpConnections({ platform, vaults: vault.vaults, data: vault.data, accessToken: () => vault.session.getAccessToken(), run, changed: () => undefined, recovery: { refused: async () => false, refuse: async () => undefined } });
   flow = new McpAddFlow({ platform, vaults: vault.vaults, data: vault.data, run, saved: () => undefined, connections, randomUUID: () => crypto.randomUUID() });
 });
 

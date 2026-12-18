@@ -425,12 +425,13 @@ only after it. The popup shows every address without the values of its query, wh
 carry a secret.
 
 Before the worker seals a new revision or an Agent package, the Entry and Key revisions an
-API answer claims must equal the verified local copy. The highest revision this account
-has opened or saved is stored per Entry next to the ciphertext cache; it outlives a lock,
-a worker restart and every new snapshot, and goes only with the account's local data. An
-older revision is shown with a warning, but nothing can be changed or granted from it.
-Work without a member's action synchronizes first and signs nothing when the revisions
-differ.
+API answer claims must equal the verified local copy. The highest revision an account has
+opened or saved is stored per Entry, Palladin origin and account in its own IndexedDB
+store. It outlives a lock, a worker restart, a sign-out and every new snapshot or rebuilt
+cache, because a server can cause all of them. An older revision is shown with a warning,
+but nothing can be changed or granted from it; the same applies when the highest revision
+could not be stored. Work without a member's action synchronizes first and signs nothing
+when the revisions differ.
 
 The web panel can hand a server over with `palladin.mcp.handover.v1`: an address and a
 name, or the IDs of a stored server. Any script of the page can send that, so it is a hint
@@ -443,13 +444,14 @@ whether the Entry exists or not.
 
 After an unlock the worker synchronizes and then, after a random delay of up to a minute,
 renews sign-ins that were not used for long and tries to bring back a sign-in that was
-reported as lost. For the last one it first renews with the stored tokens. Only when the
-provider refuses them does it try a sign-in without a page, where the metadata document is
-in use, and it keeps the result only for the stored account. The automatic replacement of
-the state and policy keys is not started yet: it would sign packages for whatever Agents
-the API names. None of this shows a prompt, and a failure waits for the next unlock. A
-refresh token is never sent without access to the answer, and an unknown outcome is
-repeated at most once.
+reported as lost. For the last one it first renews with the stored tokens. If the Palladin
+server refuses to store them, it revokes them and does not try again with that server for
+30 days, because the stored refresh token is used up. Only when the provider refuses them
+does it try a sign-in without a page, where the metadata document is in use, and it keeps
+the result only for the stored account. The automatic replacement of the state and policy
+keys is not started yet: it would sign packages for whatever Agents the API names. None of
+this shows a prompt, and a failure waits for the next unlock. A refresh token is never
+sent without access to the answer, and an unknown outcome is repeated at most once.
 
 Password-manager coexistence is guidance, not discovery. No target declares
 `management`, reads the installed-extension list, or infers that a built-in or

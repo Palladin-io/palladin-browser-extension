@@ -26,6 +26,7 @@ let upkeep: McpUpkeep;
 let granted: Set<string>;
 let now: number;
 let slept: number[];
+let recoveryRefused: boolean;
 
 beforeEach(() => {
   now = START;
@@ -44,7 +45,8 @@ beforeEach(() => {
   vault = new FakeMcpVault({ handle: (command, operation) => actions.handle(command, operation), clear: () => { actions.clear(); connections.clear(); } });
   vault.now = () => now;
   const deps = { platform, vaults: vault.vaults, data: vault.data, accessToken: () => vault.session.getAccessToken(), changed: () => undefined };
-  connections = new McpConnections({ ...deps, run: work => vault.service.run(work) });
+  recoveryRefused = false;
+  connections = new McpConnections({ ...deps, run: work => vault.service.run(work), recovery: { refused: async () => recoveryRefused, refuse: async () => { recoveryRefused = true; } } });
   upkeep = new McpUpkeep({ ...deps, connections, random: () => 0.5 });
 });
 
@@ -312,6 +314,21 @@ describe('upkeep after an unlock', () => {
       expect(vault.sent('PUT', '/reconnection')).toEqual([]);
       expect((await vault.read(target.entryId)).tokens).toMatchObject({ clientId: 'old-client', subject: 'synthetic-user-1' });
       expect(server.stateRevision).toBe('2');
+    });
+
+    it('stops for good when this Palladin server cannot store the renewed tokens', async () => {
+      const { target, server } = await stored();
+      vault.before('PUT', '/token-state', () => Response.json({ code: 'mcp-reconnect-required' }, { status: 409 }));
+      await run();
+      expect(recoveryRefused).toBe(true);
+      // The renewed tokens are revoked; only the used-up old pair remains known to the provider.
+      await vi.waitFor(() => expect(provider.signedIn().map(session => session.access)).toEqual(['old-access']));
+      await run();
+      await run();
+      expect(provider.sent('/token')).toHaveLength(1);
+      expect(launches()).toBe(0);
+      expect(server.stateRevision).toBe('1');
+      expect(connections.stateOf(target, server)).toBe('reconnectRequired');
     });
 
     it('signs in again as the stored account once the provider refused the tokens', async () => {

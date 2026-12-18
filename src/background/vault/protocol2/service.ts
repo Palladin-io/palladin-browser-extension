@@ -40,6 +40,7 @@ import type {
   CachedItemPage,
   MemberSyncCache,
 } from './cache'
+import { logger } from '../../telemetry/logger'
 import { MAXIMUM_PROFILE_CACHE_BYTES, type EntryRevision } from './cache'
 import {
   Protocol2AccessDeniedError,
@@ -145,6 +146,8 @@ export interface Protocol2VaultDataServiceDeps {
   readonly cache: MemberSyncCache
   readonly session: Protocol2SessionAccessor
   readonly keyEpochFloor: VaultKeyEpochFloor
+  /** The Palladin API in use; revision floors are kept per origin and account. */
+  readonly apiUrl?: () => string
   readonly createNamespace?: () => string
   readonly now?: () => number
   readonly monotonicNow?: () => number
@@ -415,7 +418,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       }
     }
     // The list does not depend on it; a later read tries again.
-    await this.raiseRevisionFloors(userId, opened).catch(() => undefined)
+    await this.raiseRevisionFloors(userId, opened).catch(() => logger.error('entry revision floor not stored'))
     return metadata
   }
 
@@ -434,10 +437,14 @@ export class Protocol2VaultDataService implements VaultDataSource {
   /** Persisted per account with the cache; loaded once per account into memory. */
   private revisionFloors: { userId: string; floors: Promise<Map<string, string>> } | null = null
 
+  /** Entries whose highest revision could not be stored: no MCP change may rest on them until it is. */
+  private readonly unrecordedFloors = new Set<string>()
+
   private floorsOf(userId: string): Promise<Map<string, string>> {
-    if (this.revisionFloors?.userId !== userId) {
-      const floors = this.deps.cache.readRevisionFloors(userId)
-      this.revisionFloors = { userId, floors }
+    const account = `${this.deps.apiUrl ? new URL(this.deps.apiUrl()).origin : ''}|${userId}`
+    if (this.revisionFloors?.userId !== account) {
+      const floors = this.deps.cache.readRevisionFloors(account)
+      this.revisionFloors = { userId: account, floors }
       void floors.catch(() => { if (this.revisionFloors?.floors === floors) this.revisionFloors = null })
     }
     return this.revisionFloors.floors
@@ -451,8 +458,16 @@ export class Protocol2VaultDataService implements VaultDataSource {
       return floor === undefined || BigInt(revision) > BigInt(floor)
     })
     if (higher.length === 0) return
-    await this.deps.cache.raiseRevisionFloors(userId, higher)
-    for (const { vaultId, entryId, revision } of higher) floors.set(`${vaultId}:${entryId}`, revision)
+    try {
+      await this.deps.cache.raiseRevisionFloors(this.revisionFloors!.userId, higher)
+    } catch (error) {
+      for (const { vaultId, entryId } of higher) this.unrecordedFloors.add(`${vaultId}:${entryId}`)
+      throw error
+    }
+    for (const { vaultId, entryId, revision } of higher) {
+      floors.set(`${vaultId}:${entryId}`, revision)
+      this.unrecordedFloors.delete(`${vaultId}:${entryId}`)
+    }
   }
 
   /** After the own save of `revision`. */
@@ -466,7 +481,10 @@ export class Protocol2VaultDataService implements VaultDataSource {
   async entryRevisionFloor(vaultId: string, entryId: string): Promise<string | null> {
     const userId = await this.deps.session.getUserId()
     if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
-    return (await this.floorsOf(userId)).get(`${vaultId}:${entryId}`) ?? null
+    const floors = await this.floorsOf(userId)
+    // Higher than any revision: the Entry is shown, but nothing changes until the floor is stored.
+    if (this.unrecordedFloors.has(`${vaultId}:${entryId}`)) return UNRECORDED_FLOOR
+    return floors.get(`${vaultId}:${entryId}`) ?? null
   }
 
   /** The current revision in the verified local copy; null when the Entry is not active or that copy went back. */
@@ -477,8 +495,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
     const volatile = this.volatileDisabledVaults.get(vaultId)
     const item = persistent?.item ?? (this.connected ? volatile?.items.get(entryId) : undefined)
     if (item?.kind !== 'head' || item.state !== 'active') return null
-    const floor = (await this.floorsOf(userId)).get(`${vaultId}:${entryId}`)
-    return floor === undefined || BigInt(item.currentRevision) >= BigInt(floor) ? item.currentRevision : null
+    const floor = await this.entryRevisionFloor(vaultId, entryId)
+    return floor === null || BigInt(item.currentRevision) >= BigInt(floor) ? item.currentRevision : null
   }
 
   revealMcpServer(vaultId: string, entryId: string): Promise<{ organizationId: string; revision: string; secret: McpMemberSecret }> {
@@ -1773,6 +1791,8 @@ function customFieldAccess(
 }
 
 // Exhaustive, so a type added to the crypto package cannot pass for a Credential with a site.
+const UNRECORDED_FLOOR = (2n ** 64n).toString()
+
 const ENTRY_TYPE_CODES: Record<ReadVaultEntryTypeName, EntryTypeCode> = {
   credential: ENTRY_TYPE_CREDENTIAL,
   key: ENTRY_TYPE_KEY,

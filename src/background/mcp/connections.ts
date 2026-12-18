@@ -39,6 +39,11 @@ export interface McpConnectionsDeps {
   accessToken(): Promise<string | null>;
   run(work: (operation: WorkspaceOperation) => Promise<void>): Promise<void>;
   changed(): void;
+  /**
+   * Whether this Palladin server refused to store renewed tokens for a lost sign-in. Kept across restarts: the
+   * stored refresh token is used up then, and sending it again could end the session at the provider.
+   */
+  recovery: { refused(): Promise<boolean>; refuse(): Promise<void> };
 }
 
 export class McpConnections {
@@ -151,9 +156,19 @@ export class McpConnections {
       const tokens = readTokenState(material, lease);
       if (!tokens) return;
       if (tokens.refreshToken) {
+        if (await this.deps.recovery.refused()) return;
         const outcome = await refreshTokens(oauth, server, tokens, auth.resource);
         if ('grant' in outcome) {
-          await storeTokenState(clock, operation, path, 'token-state', material, lease, renewedTokenState(tokens, outcome.grant, clock.now()));
+          const renewed = renewedTokenState(tokens, outcome.grant, clock.now());
+          try {
+            await storeTokenState(clock, operation, path, 'token-state', material, lease, renewed);
+          } catch (error) {
+            if (error instanceof WorkspaceError && error.reason === 'mcp-reconnect-required') {
+              await this.deps.recovery.refuse();
+              this.refuse({ server, tokens: renewed });
+            }
+            throw error;
+          }
           this.broken.delete(keyOf(target));
           return;
         }

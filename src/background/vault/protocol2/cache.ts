@@ -116,10 +116,13 @@ export interface MemberSyncCache {
   removeMissingVaults(userId: string, retainedVaultIds: ReadonlySet<string>): Promise<void>
   removeProfile(userId: string): Promise<void>
   clearAll(): Promise<void>
-  /** The highest revision this account has opened, by `vaultId:entryId`. */
-  readRevisionFloors(userId: string): Promise<Map<string, string>>
+  /**
+   * The highest revision an account has opened, by `vaultId:entryId`. `account` also names the Palladin origin.
+   * A sign-out or a new cache keeps it, because a server can cause both.
+   */
+  readRevisionFloors(account: string): Promise<Map<string, string>>
   /** Only ever raises; a lower revision is ignored. */
-  raiseRevisionFloors(userId: string, revisions: readonly EntryRevision[]): Promise<void>
+  raiseRevisionFloors(account: string, revisions: readonly EntryRevision[]): Promise<void>
 }
 
 const DATABASE_NAME = 'palladin-vault-ciphertext-cache'
@@ -332,26 +335,25 @@ export class IndexedDbProtocol2Cache implements MemberSyncCache {
 
   async clearAll(): Promise<void> {
     const database = await this.getDatabase()
-    const transaction = database.transaction([VAULT_STORE, ITEM_STORE, FLOOR_STORE], 'readwrite')
+    const transaction = database.transaction([VAULT_STORE, ITEM_STORE], 'readwrite')
     const done = transactionDone(transaction)
     await Promise.all([
       request(transaction.objectStore(VAULT_STORE).clear()),
       request(transaction.objectStore(ITEM_STORE).clear()),
-      request(transaction.objectStore(FLOOR_STORE).clear()),
     ])
     await done
   }
 
-  async readRevisionFloors(userId: string): Promise<Map<string, string>> {
+  async readRevisionFloors(account: string): Promise<Map<string, string>> {
     const database = await this.getDatabase()
     const transaction = database.transaction(FLOOR_STORE, 'readonly')
     const done = transactionDone(transaction)
-    const rows = await request(transaction.objectStore(FLOOR_STORE).index(USER_INDEX).getAll(userId)) as { scope: string; revision: string }[]
+    const rows = await request(transaction.objectStore(FLOOR_STORE).index(USER_INDEX).getAll(account)) as { scope: string; revision: string }[]
     await done
     return new Map(rows.map(row => [row.scope, row.revision]))
   }
 
-  async raiseRevisionFloors(userId: string, revisions: readonly EntryRevision[]): Promise<void> {
+  async raiseRevisionFloors(account: string, revisions: readonly EntryRevision[]): Promise<void> {
     if (revisions.length === 0) return
     const database = await this.getDatabase()
     const transaction = database.transaction(FLOOR_STORE, 'readwrite')
@@ -359,8 +361,8 @@ export class IndexedDbProtocol2Cache implements MemberSyncCache {
     const store = transaction.objectStore(FLOOR_STORE)
     await Promise.all(revisions.map(async ({ vaultId, entryId, revision }) => {
       const scope = `${vaultId}:${entryId}`
-      const stored = await request(store.get([userId, scope])) as { revision: string } | undefined
-      if (!stored || BigInt(revision) > BigInt(stored.revision)) await request(store.put({ userId, scope, revision }))
+      const stored = await request(store.get([account, scope])) as { revision: string } | undefined
+      if (!stored || BigInt(revision) > BigInt(stored.revision)) await request(store.put({ userId: account, scope, revision }))
     }))
     await done
   }
@@ -739,15 +741,12 @@ export class IndexedDbProtocol2Cache implements MemberSyncCache {
 
   async removeProfile(userId: string): Promise<void> {
     const database = await this.getDatabase()
-    const transaction = database.transaction([VAULT_STORE, ITEM_STORE, FLOOR_STORE], 'readwrite')
+    const transaction = database.transaction([VAULT_STORE, ITEM_STORE], 'readwrite')
     const done = transactionDone(transaction)
     const vaultStore = transaction.objectStore(VAULT_STORE)
     const states = await request(vaultStore.index(USER_INDEX).getAll(userId)) as CachedVaultState[]
     await Promise.all(states.map((state) => request(vaultStore.delete(state.scopeId))))
     await deleteNamespacePrefix(transaction.objectStore(ITEM_STORE), `${userId}:`)
-    const floors = transaction.objectStore(FLOOR_STORE)
-    const keys = await request(floors.index(USER_INDEX).getAllKeys(userId))
-    await Promise.all(keys.map(key => request(floors.delete(key))))
     await done
   }
 }
