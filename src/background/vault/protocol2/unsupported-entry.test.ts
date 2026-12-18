@@ -74,6 +74,11 @@ const mcpSecret = {
     signInEntryId: null, notes: null, customFields: [],
   },
 }
+const keySecret = {
+  schema: 'palladin.member-secret.v1', entryType: 'key', memberLabel: 'Key', agentLabel: null, discoverable: false, description: null, icon: null, color: null,
+  agentFieldAccess: Object.fromEntries(['memberLabel', 'agentLabel', 'description', 'icon', 'color', 'entryType', 'key.value', 'notes'].map(field => [field, 'never'])),
+  content: { value: 'synthetic-key', notes: null, customFields: [] },
+}
 const loginSecret = {
   schema: 'palladin.member-secret.v1', entryType: 'credential', memberLabel: 'Login', agentLabel: null, discoverable: false,
   description: null, icon: null, color: null,
@@ -303,10 +308,13 @@ describe('an MCP server', () => {
       .resolves.toMatchObject({ entryType: 'mcp', content: mcpSecret.content })
   })
 
-  it('is not moved to Recently Deleted from a revision other than the verified one', async () => {
+  it.each([
+    ['MCP server', mcpHead],
+    ['Key', () => sealedHead(FUTURE, { ...index('key', 'Key'), username: null, urlDomain: null }, keySecret)],
+  ])('%s is not moved to Recently Deleted from a revision other than the verified one', async (_type, head) => {
     projection.discoveryKey.mockReturnValue(discoveryKey)
     floors.set(`${VAULT}:${FUTURE}`, '2')
-    const { data, client } = setup([mcpHead(), loginHead()])
+    const { data, client } = setup([head(), loginHead()])
     const repair = vi.spyOn(data, 'repair')
     await expect(data.deleteEntry(VAULT, FUTURE)).rejects.toBeInstanceOf(Protocol2MutationConflictError)
     expect(client.deleteEntry).not.toHaveBeenCalled()

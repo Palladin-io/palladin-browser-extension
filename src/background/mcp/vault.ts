@@ -176,6 +176,8 @@ export class McpVault {
     const signingKey = openVaultManifestSigningKey(this.vault, signing, this.vaultKey);
     const [before, after] = [takeMcpServerMaterial(current.secret, scope), takeMcpServerMaterial(secret, scope)];
     const encoded = [secret, ...(key ? [key.secret] : [])].map(value => currentVaultPlaintext.encodeMemberSecret(value));
+    // The copies were made under the replaced keys; the core checks that this secret follows it by one rotation.
+    const previous = after.stateKeyVersion === before.stateKeyVersion ? null : currentVaultPlaintext.encodeMemberSecret(current.secret);
     // The version of the Vault key this member opened; never one named in the answer.
     const { vaultKeyVersion } = this.vault.currentKeyEpoch;
     const now = wholeSeconds(Date.now());
@@ -200,7 +202,7 @@ export class McpVault {
               mcpRevision: next(currentRevision), encodedMemberSecret: encoded[0]!,
               ...(key ? { keyEntry: { entryId: key.entryId, entryRevision: key.revision, encodedMemberSecret: encoded[1]! } } : {}),
               recipientAgentKey: recipient, vaultSigningPublication: vaultSigningPublication(this.vault.vaultManifestSigningPublicKey), vaultSigningPrivateKey: signingKey,
-              basis: { kind: 'openedScope', copy, now },
+              basis: previous ? { kind: 'rotatedScope', copy: opened, previous, now } : { kind: 'openedScope', copy, now },
             }),
             memberScope: sealMcpGrantScope(this.vaultKey, { ...context, packageRevision, vaultKeyVersion }, {
               scope: toolScope, expiresAt, stateKeyVersion: after.stateKeyVersion,
@@ -214,6 +216,7 @@ export class McpVault {
       });
     } finally {
       for (const bytes of encoded) wipe(bytes);
+      if (previous) wipe(previous);
       before.release();
       after.release();
       signingKey.free();

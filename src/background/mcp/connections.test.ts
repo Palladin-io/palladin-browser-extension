@@ -431,6 +431,19 @@ describe('upkeep after an unlock', () => {
     expect(() => openMcpTokenState(mcpKeyHandles(secret.content).stateKey, { organizationId: ORG, ...target, stateRevision: '2', stateKeyVersion: 2, issuer: ISSUER, serverOrigin: 'https://mcp.example.com' }, server.tokenState!)).toThrow();
   });
 
+  it('after a revocation seals the new keys for the remaining Agent and nothing for the revoked one', async () => {
+    const { target, server } = await connected({});
+    const remaining = await vault.addGrant(target.entryId);
+    const revoked = await vault.addGrant(target.entryId);
+    vault.grants.splice(vault.grants.indexOf(revoked), 1);
+    server.stateKeyRotationRequired = true;
+    await vault.service.run(operation => upkeep.rotateStateKey(target, operation));
+    const after = await vault.read(target.entryId);
+    expect((await vault.openPackage(remaining)).payload.stateKey).toEqual(after.secret.content.stateKey);
+    expect(vault.sent('POST', '/state-key-rotation')[0]).toMatchObject({ body: { update: { mcpGrantPackages: [{ package: { grantId: remaining.grantId } }] } } });
+    expect(revoked).toMatchObject({ package: null, packageRevision: 4n });
+  });
+
   it('rotates after an unlock only for a member with both permissions', async () => {
     const { target, server } = await connected({});
     const grant = await vault.addGrant(target.entryId);
