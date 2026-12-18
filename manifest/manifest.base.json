@@ -33,7 +33,7 @@
     },
     {
       "matches": ["<all_urls>"],
-      "js": ["src/content/main/index.ts"],
+      "js": ["src/content/main/index.iife.ts"],
       "world": "MAIN",
       "run_at": "document_start",
       "all_frames": true

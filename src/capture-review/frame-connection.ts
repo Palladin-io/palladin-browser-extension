@@ -2,8 +2,9 @@ import { INLINE_CAPTURE_REVIEW_CHANNEL, type InlineCaptureKind, type InlineCaptu
 import type { NativeLoginCaptureCommand } from '../shared/messaging/native-login-capture';
 import type { SecretCapturePopupCommand } from '../shared/messaging/secret-capture';
 import type { TotpPopupCommand } from '../shared/messaging/totp-capture';
+import type { PasskeyCaptureCommand } from '../shared/messaging/passkey-capture';
 
-type CaptureCommand = InlineCaptureNavigation | NativeLoginCaptureCommand | SecretCapturePopupCommand | TotpPopupCommand;
+type CaptureCommand = InlineCaptureNavigation | NativeLoginCaptureCommand | SecretCapturePopupCommand | TotpPopupCommand | PasskeyCaptureCommand;
 interface Gesture { x: number; y: number; keyboard: boolean; at: number }
 export interface CaptureFrameConnection {
   kind: InlineCaptureKind;
@@ -56,7 +57,7 @@ export function bindCaptureFrame(
     const data: unknown = event.data;
     if (!data || typeof data !== 'object' || !('channel' in data) || data.channel !== 'palladin.inline-capture-review.boot.v1'
       || !('capability' in data) || typeof data.capability !== 'string' || !/^[a-f0-9]{64}$/.test(data.capability)
-      || !('kind' in data) || !['login', 'secret', 'totp'].includes(String(data.kind))) return;
+      || !('kind' in data) || !['login', 'secret', 'totp', 'passkey'].includes(String(data.kind))) return;
     booted = true;
     const capability = data.capability, kind = data.kind as InlineCaptureKind;
     parentPort = event.ports[0]!;

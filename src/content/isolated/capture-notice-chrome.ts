@@ -13,6 +13,9 @@ import brandLogoUrl from '../../../icons/icon-128.png?inline';
 import brandHeaderStyles from '../../shared/ui/brand-header.css?inline';
 import actionRowStyles from '../../shared/ui/action-row.css?inline';
 
+/** Lucide UserRoundKey, the popup's passkey type icon. */
+export const PASSKEY_GLYPH = 'M19 11v6M19 13h2M2 21a8 8 0 0 1 12.868-6.349M15 8A5 5 0 1 1 5 8a5 5 0 0 1 10 0ZM21 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z';
+
 export function captureNoticeHeader(doc: Document): HTMLDivElement {
   const header = doc.createElement('div');
   header.className = 'header cv-brand-header';
@@ -124,7 +127,7 @@ export function captureNoticeIdentity(doc: Document, identity: CaptureNoticeIden
   else {
     const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.5');svg.setAttribute('aria-hidden','true');
     const path=doc.createElementNS('http://www.w3.org/2000/svg','path');
-    path.setAttribute('d',identity.kind==='card'?'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20M5 15h5':identity.kind==='totp'?'M12 2 3 6v6c0 5 9 10 9 10s9-5 9-10V6ZM8 12l3 3 5-6':'M10 11a4 4 0 1 0-6-6 4 4 0 0 0 6 6Zm0 0 10 10m-4-4 2-2m-5-1 2-2');
+    path.setAttribute('d',identity.kind==='card'?'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20M5 15h5':identity.kind==='totp'?'M12 2 3 6v6c0 5 9 10 9 10s9-5 9-10V6ZM8 12l3 3 5-6':identity.kind==='passkey'?PASSKEY_GLYPH:'M10 11a4 4 0 1 0-6-6 4 4 0 0 0 6 6Zm0 0 10 10m-4-4 2-2m-5-1 2-2');
     svg.append(path);icon.append(svg);
   }
   const text=doc.createElement('span');text.className='notice-identity-text';
