@@ -4,7 +4,7 @@ import { hasVaultManagePermission } from '../capture/permissions';
 import { serverConfig } from '../config/server-runtime';
 import { sessionManager } from '../session/runtime';
 import { loadInlineIcon } from '../vault/inline-icon';
-import { vaultData } from '../vault/runtime';
+import { credentialWriter, vaultData } from '../vault/runtime';
 import { PasskeyRequests } from './requests';
 
 
@@ -14,8 +14,8 @@ export const passkeyRequests = new PasskeyRequests({
   metadata: () => vaultData.getMetadata(),
   reveal: (vaultId, entryId) => vaultData.revealCurrentEntry(vaultId, entryId),
   vaults: async () => hasVaultManagePermission(await sessionManager.getAccessToken()) ? vaultData.sharedCopyVaults() : [],
-  save: async (secret, vaultId, isCurrent) => {
-    const result = await vaultData.saveCurrentEntry(secret, vaultId, isCurrent);
+  save: async (secret, vaultId, isCurrent, icon) => {
+    const result = await vaultData.saveCurrentEntry(secret, vaultId, isCurrent, icon);
     return result.status === 'saved' && result.entryId && result.vaultId ? { vaultId: result.vaultId, entryId: result.entryId } : null;
   },
   current: ({ browserDocumentId, ...source }) => source.frameId === 0 && browserDocumentId
@@ -26,4 +26,5 @@ export const passkeyRequests = new PasskeyRequests({
     await chrome.tabs.sendMessage(source.tabId, message, { documentId: source.browserDocumentId });
   },
   loadIcon: icon => loadInlineIcon(serverConfig.apiUrl, icon),
+  icon: rpId => credentialWriter.captureIcon(`https://${rpId}`),
 });

@@ -26,7 +26,9 @@ export interface PasskeyRequestDeps {
   reveal(vaultId: string, entryId: string): Promise<MemberSecretV1>;
   vaults(): Promise<readonly PasskeyVault[]>;
   /** Resolves only after the Entry is durably stored. `isCurrent` is checked right before the write. */
-  save(secret: MemberSecretV1, vaultId: string, isCurrent: () => boolean): Promise<{ vaultId: string; entryId: string } | null>;
+  save(secret: MemberSecretV1, vaultId: string, isCurrent: () => boolean, icon?: string): Promise<{ vaultId: string; entryId: string } | null>;
+  /** The site's public catalog icon reference, shown in the review and stored with the Entry. */
+  icon?(rpId: string): Promise<string | undefined>;
   /** The source document is still the live top document of its tab. */
   current(source: PasskeySource): Promise<boolean>;
   /** Delivers an outcome settled outside the page's own request to that document. */
@@ -43,6 +45,7 @@ interface Pending {
   readonly expires: number;
   readonly candidates?: ReadonlyMap<string, Candidate>;
   duplicate?: PasskeySaveReview['duplicate'] | null;
+  icon?: string | undefined;
   saving?: Promise<PasskeyCaptureResult> | undefined;
   result?: PasskeyPageResult;
   ended?: boolean;
@@ -157,6 +160,7 @@ export class PasskeyRequests {
     const [metadata, vaults] = await Promise.all([this.deps.metadata(), this.deps.vaults()]);
     if (vaults.length === 0) return { status: 'stale' };
     pending.duplicate = await this.duplicate(pending, metadata);
+    pending.icon ??= await this.deps.icon?.(pending.scope.rpId).catch(() => undefined);
     const account = request.user.name.trim().toLowerCase();
     const login = metadata.filter(entry => entry.type === ENTRY_TYPE_CREDENTIAL && account.length > 0
       && entry.username?.trim().toLowerCase() === account && withinRpId(entry.urlDomain, pending.scope.rpId)
@@ -166,6 +170,7 @@ export class PasskeyRequests {
     return { status: 'passkey', review: {
       rpId: pending.scope.rpId, name: entryName(request, pending.scope), account: request.user.name,
       vaults: vaults.map(({ id, name }) => ({ id, name })), defaultVaultId,
+      ...(pending.icon ? { icon: pending.icon } : {}),
       ...(pending.duplicate ? { duplicate: pending.duplicate } : {}),
       ...(login ? { login: { vaultName: login.vaultName } } : {}),
     } };
@@ -214,7 +219,7 @@ export class PasskeyRequests {
       publicKey: toBase64Url(created.publicKey), publicKeyAlgorithm: created.publicKeyAlgorithm };
     let saved: { vaultId: string; entryId: string } | null;
     try {
-      saved = await this.deps.save(secret, vaultId, () => this.pending.get(pending.source.tabId) === pending && !pending.ended);
+      saved = await this.deps.save(secret, vaultId, () => this.pending.get(pending.source.tabId) === pending && !pending.ended, pending.icon);
     } catch { return { status: 'failed' }; }
     if (!saved) return { status: 'failed' };
     this.lastVaultId = saved.vaultId;

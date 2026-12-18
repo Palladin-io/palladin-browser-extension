@@ -7,7 +7,8 @@ import type { PasskeyCredential, PasskeyPageRequest, PasskeyPageResult } from '@
  * origin, never sees a key, and a page that tampers with it can affect only its own requests.
  */
 export interface PasskeyBridge {
-  ready(): boolean;
+  /** Resolves false when the extension does not answer the handshake in time. */
+  ready(): Promise<boolean>;
   request(requestId: string, request: PasskeyPageRequest): void;
   cancel(requestId: string): void;
 }
@@ -37,7 +38,7 @@ export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridg
   }
 
   async function create(options?: CredentialCreationOptions): Promise<Credential | null> {
-    const request = options?.publicKey && !options.signal?.aborted && bridge.ready() ? createRequest(options.publicKey) : null;
+    const request = options?.publicKey && await bridge.ready() && !options.signal?.aborted ? createRequest(options.publicKey) : null;
     if (!request) return nativeCreate(options);
     const result = await ask(request, options!.signal).promise;
     if (result.status !== 'credential' || result.credential.kind !== 'create') return nativeCreate(options);
@@ -47,8 +48,8 @@ export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridg
   async function get(options?: CredentialRequestOptions): Promise<Credential | null> {
     const mediation = options?.mediation;
     const conditional = mediation === 'conditional';
-    const request = options?.publicKey && !options.signal?.aborted && bridge.ready() && (conditional || mediation === undefined
-      || mediation === 'optional' || mediation === 'required') ? getRequest(options.publicKey, conditional) : null;
+    const request = options?.publicKey && (conditional || mediation === undefined || mediation === 'optional' || mediation === 'required')
+      && await bridge.ready() && !options.signal?.aborted ? getRequest(options.publicKey, conditional) : null;
     if (!request) return nativeGet(options);
     if (!conditional) {
       const result = await ask(request, options!.signal).promise;

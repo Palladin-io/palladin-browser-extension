@@ -22,6 +22,9 @@ const selfOrigin = window.location.origin;
 // Pinned once the isolated world completes the handshake; until then we accept
 // the bootstrap `bridge/hello` with no prior nonce (origin + source still gate).
 let sessionNonce: string | null = null;
+let bridgeReady!: (ready: boolean) => void;
+// A page may call WebAuthn before the isolated world has loaded; wait for its handshake briefly.
+const bridgeReadiness = new Promise<boolean>(resolve => { bridgeReady = resolve; setTimeout(() => resolve(false), 3000); });
 
 window.addEventListener("message", (event: MessageEvent) => {
   const result = validateInboundEnvelope(event, {
@@ -36,6 +39,7 @@ window.addEventListener("message", (event: MessageEvent) => {
   if (message.type === "bridge/hello") {
     sessionNonce = message.nonce;
     sendToIsolated({ type: "bridge/ready" });
+    bridgeReady(true);
   } else if (message.type === "webauthn/result") {
     settlePasskey?.(message.requestId, message.result);
   }
@@ -50,7 +54,7 @@ function sendToIsolated(payload: Parameters<typeof createEnvelope>[2]): void {
 }
 
 const settlePasskey = installWebAuthnInterceptor(window, {
-  ready: () => sessionNonce !== null,
+  ready: () => sessionNonce !== null ? Promise.resolve(true) : bridgeReadiness,
   request: (requestId, request) => sendToIsolated({ type: "webauthn/request", requestId, request }),
   cancel: requestId => sendToIsolated({ type: "webauthn/cancel", requestId }),
 }, generateNonce);

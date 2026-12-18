@@ -7,7 +7,7 @@ class AuthenticatorAttestationResponse {}
 class AuthenticatorAssertionResponse {}
 const bytes = (...values: number[]) => new Uint8Array(values).buffer;
 
-function page(overrides: { top?: unknown; protocol?: string } = {}) {
+function page(overrides: { top?: unknown; protocol?: string; ready?: boolean } = {}) {
   const nativeCreate = vi.fn(async (_options?: CredentialCreationOptions) => ({ native: 'create' }) as unknown as Credential);
   const nativeGet = vi.fn((_options?: CredentialRequestOptions) => new Promise<Credential | null>(() => undefined));
   const credentials = { create: nativeCreate, get: nativeGet };
@@ -17,7 +17,7 @@ function page(overrides: { top?: unknown; protocol?: string } = {}) {
   const requests: { requestId: string; request: PasskeyPageRequest }[] = [];
   const cancel = vi.fn();
   let id = 0;
-  const settle = installWebAuthnInterceptor(win, { ready: () => true, request: (requestId, request) => requests.push({ requestId, request }), cancel },
+  const settle = installWebAuthnInterceptor(win, { ready: async () => overrides.ready ?? true, request: (requestId, request) => requests.push({ requestId, request }), cancel },
     () => String(++id).padStart(32, '0'));
   return { credentials, nativeCreate, nativeGet, requests, cancel, settle: settle! , installed: settle !== null };
 }
@@ -28,6 +28,7 @@ describe('installWebAuthnInterceptor', () => {
   it('forwards only WebAuthn request fields and answers with a PublicKeyCredential', async () => {
     const subject = page();
     const pending = subject.credentials.create({ publicKey: { ...publicKey, extensions: { credProps: true } } });
+    await vi.waitFor(() => expect(subject.requests).toHaveLength(1));
     expect(subject.requests[0]!.request).toEqual({ kind: 'create', rp: { id: 'example.com', name: 'Example' }, user: { id: 'CQk', name: 'ada', displayName: 'Ada' },
       challenge: 'AQIDBA', algorithms: [-49, -7], excludeCredentials: [] });
     subject.settle(subject.requests[0]!.requestId, { status: 'credential', credential: { kind: 'create', id: 'AAEC', clientDataJSON: 'e30',
@@ -47,6 +48,7 @@ describe('installWebAuthnInterceptor', () => {
     const subject = page();
     const options = { publicKey };
     const pending = subject.credentials.create(options);
+    await vi.waitFor(() => expect(subject.requests).toHaveLength(1));
     subject.settle(subject.requests[0]!.requestId, { status: 'fallback' });
     await pending;
     expect(subject.nativeCreate).toHaveBeenCalledWith(options);
@@ -57,6 +59,7 @@ describe('installWebAuthnInterceptor', () => {
     const controller = new AbortController();
     const options = { publicKey, signal: controller.signal };
     const pending = subject.credentials.create(options);
+    await vi.waitFor(() => expect(subject.requests).toHaveLength(1));
     controller.abort();
     await pending;
     expect(subject.cancel).toHaveBeenCalledWith(subject.requests[0]!.requestId);
@@ -68,12 +71,17 @@ describe('installWebAuthnInterceptor', () => {
     await subject.credentials.create({ publicKey: { ...publicKey, authenticatorSelection: { authenticatorAttachment: 'cross-platform' } } });
     expect(subject.requests).toEqual([]);
     expect(page({ top: {} }).installed).toBe(false);
+    const unanswered = page({ ready: false });
+    await unanswered.credentials.create({ publicKey });
+    expect(unanswered.requests).toEqual([]);
+    expect(unanswered.nativeCreate).toHaveBeenCalled();
     expect(page({ protocol: 'http:' }).installed).toBe(false);
   });
 
   it('races conditional suggestions with the browser and cancels the one not chosen', async () => {
     const ours = page();
     const pending = ours.credentials.get({ mediation: 'conditional', publicKey: { challenge: bytes(1), rpId: 'example.com' } });
+    await vi.waitFor(() => expect(ours.nativeGet).toHaveBeenCalled());
     expect(ours.requests[0]!.request).toEqual({ kind: 'get', rpId: 'example.com', challenge: 'AQ', allowCredentials: [], conditional: true });
     const nativeSignal = ours.nativeGet.mock.calls[0]![0]!.signal!;
     ours.settle(ours.requests[0]!.requestId, { status: 'credential', credential: { kind: 'get', id: 'AAEC', clientDataJSON: 'e30',
