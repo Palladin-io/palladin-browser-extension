@@ -30,8 +30,9 @@ function setup(options: { status?: SessionStatus; saveFails?: boolean } = {}) {
     metadata: async () => metadata,
     reveal: vi.fn(async (vaultId: string, entryId: string) => secrets.get(`${vaultId}/${entryId}`)!),
     vaults: async () => [{ id: 'personal', name: 'Personal', isDefault: true }, { id: 'work', name: 'Work', isDefault: false }],
-    save: vi.fn(async (secret: MemberSecretV1, vaultId: string, isCurrent: () => boolean) => {
-      if (options.saveFails || !isCurrent()) return null;
+    save: vi.fn(async (secret: MemberSecretV1, vaultId: string, assertCurrent: () => Promise<void>) => {
+      if (options.saveFails) return null;
+      await assertCurrent();
       const entryId = `passkey-${secrets.size}`;
       secrets.set(`${vaultId}/${entryId}`, secret);
       metadata.push({ id: entryId, vaultId, vaultName: vaultId, name: secret.memberLabel, type: ENTRY_TYPE_PASSKEY,
@@ -79,6 +80,16 @@ describe('PasskeyRequests registration', () => {
     expect(await register(subject)).toEqual({ status: 'failed' });
     expect(subject.settled).toEqual([]);
     expect(await subject.requests.end(source, requestId)).toEqual({ status: 'fallback' });
+  });
+
+  it('does not write or answer when the capture authorization ends during preparation', async () => {
+    const subject = setup();
+    await subject.requests.begin(source, requestId, create());
+    let checks = 0;
+    expect(await subject.requests.save(source, requestId, 'personal', async () => ++checks === 1)).toEqual({ status: 'failed' });
+    expect(checks).toBe(2);
+    expect(subject.metadata.some(entry => entry.type === ENTRY_TYPE_PASSKEY)).toBe(false);
+    expect(subject.settled).toEqual([]);
   });
 
   it('defaults to the Vault of the account login and reports an existing passkey as a duplicate', async () => {

@@ -78,6 +78,28 @@ describe('installWebAuthnInterceptor', () => {
     expect(page({ protocol: 'http:' }).installed).toBe(false);
   });
 
+  it('hands requests beyond the bridge limits to the browser', async () => {
+    const subject = page();
+    const options = { publicKey: { challenge: bytes(1), allowCredentials: Array.from({ length: 65 }, () => ({ type: 'public-key' as const, id: bytes(1, 2) })) } };
+    void subject.credentials.get(options);
+    await vi.waitFor(() => expect(subject.nativeGet).toHaveBeenCalledWith(options));
+    expect(subject.requests).toEqual([]);
+  });
+
+  it('rejects an unanswered request after its timeout and withdraws the window', async () => {
+    vi.useFakeTimers();
+    try {
+      const subject = page();
+      const pending = subject.credentials.get({ publicKey: { challenge: bytes(1), timeout: 60_000 } });
+      const rejected = expect(pending).rejects.toMatchObject({ name: 'NotAllowedError' });
+      await vi.waitFor(() => expect(subject.requests).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(60_000);
+      await rejected;
+      expect(subject.cancel).toHaveBeenCalledWith(subject.requests[0]!.requestId);
+      expect(subject.nativeGet).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('races conditional suggestions with the browser and cancels the one not chosen', async () => {
     const ours = page();
     const pending = ours.credentials.get({ mediation: 'conditional', publicKey: { challenge: bytes(1), rpId: 'example.com' } });

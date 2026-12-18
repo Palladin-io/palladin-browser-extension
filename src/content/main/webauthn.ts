@@ -1,4 +1,4 @@
-import type { PasskeyCredential, PasskeyPageRequest, PasskeyPageResult } from '@shared/messaging/passkey';
+import { passkeyPageRequest, type PasskeyCredential, type PasskeyPageRequest, type PasskeyPageResult } from '@shared/messaging/passkey';
 
 /**
  * Page-world WebAuthn interceptor. It runs in the page's JavaScript context and sees only what the
@@ -14,22 +14,27 @@ export interface PasskeyBridge {
 }
 
 type PageWindow = Window & typeof globalThis;
-interface Pending { readonly promise: Promise<PasskeyPageResult>; cancel(): void }
+type Outcome = PasskeyPageResult | { readonly status: 'timeout' };
+interface Pending { readonly promise: Promise<Outcome>; cancel(): void }
+// WebAuthn's recommended range for a request timeout; a conditional request has none.
+const deadline = (timeout: number | undefined) => Math.min(Math.max(Number.isFinite(timeout) ? timeout! : 300_000, 30_000), 600_000);
+const timedOut = () => new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError');
 
 export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridge, newId: () => string): ((requestId: string, result: PasskeyPageResult) => void) | null {
   const container = win.navigator.credentials;
   if (!container || win.top !== win || win.location.protocol !== 'https:' || typeof container.get !== 'function') return null;
   const nativeCreate = container.create.bind(container);
   const nativeGet = container.get.bind(container);
-  const waiting = new Map<string, (result: PasskeyPageResult) => void>();
+  const waiting = new Map<string, (result: Outcome) => void>();
 
-  function ask(request: PasskeyPageRequest, signal: AbortSignal | undefined): Pending {
+  function ask(request: PasskeyPageRequest, signal: AbortSignal | undefined, timeoutMs?: number): Pending {
     const id = newId();
-    let finish!: (result: PasskeyPageResult) => void;
-    const promise = new Promise<PasskeyPageResult>(resolve => {
+    let finish!: (result: Outcome) => void;
+    const promise = new Promise<Outcome>(resolve => {
       // An aborted page signal hands the call back; the browser then rejects with the page's own reason.
       const abort = () => { bridge.cancel(id); finish({ status: 'fallback' }); };
-      finish = result => { if (!waiting.delete(id)) return; signal?.removeEventListener('abort', abort); resolve(result); };
+      const timer = timeoutMs === undefined ? undefined : setTimeout(() => { bridge.cancel(id); finish({ status: 'timeout' }); }, timeoutMs);
+      finish = result => { if (!waiting.delete(id)) return; clearTimeout(timer); signal?.removeEventListener('abort', abort); resolve(result); };
       waiting.set(id, finish);
       signal?.addEventListener('abort', abort, { once: true });
     });
@@ -40,7 +45,8 @@ export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridg
   async function create(options?: CredentialCreationOptions): Promise<Credential | null> {
     const request = options?.publicKey && await bridge.ready() && !options.signal?.aborted ? createRequest(options.publicKey) : null;
     if (!request) return nativeCreate(options);
-    const result = await ask(request, options!.signal).promise;
+    const result = await ask(request, options!.signal, deadline(options!.publicKey!.timeout)).promise;
+    if (result.status === 'timeout') throw timedOut();
     if (result.status !== 'credential' || result.credential.kind !== 'create') return nativeCreate(options);
     return registrationCredential(win, result.credential, options!.publicKey!.extensions?.credProps === true);
   }
@@ -52,7 +58,8 @@ export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridg
       && await bridge.ready() && !options.signal?.aborted ? getRequest(options.publicKey, conditional) : null;
     if (!request) return nativeGet(options);
     if (!conditional) {
-      const result = await ask(request, options!.signal).promise;
+      const result = await ask(request, options!.signal, deadline(options!.publicKey!.timeout)).promise;
+      if (result.status === 'timeout') throw timedOut();
       return result.status === 'credential' && result.credential.kind === 'get' ? assertionCredential(win, result.credential) : nativeGet(options);
     }
     // Field suggestions: Palladin's and the browser's run side by side; the first choice cancels the other.
@@ -78,30 +85,35 @@ export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridg
   return (requestId, result) => waiting.get(requestId)?.(result);
 }
 
+/** A request outside the bridge limits goes straight to the browser instead of waiting for an answer that cannot come. */
+function bridgeable(request: PasskeyPageRequest): PasskeyPageRequest | null {
+  return passkeyPageRequest.safeParse(request).success ? request : null;
+}
+
 function createRequest(options: PublicKeyCredentialCreationOptions): PasskeyPageRequest | null {
   try {
     // A request for a security key or phone goes straight to the browser.
     if (options.authenticatorSelection?.authenticatorAttachment === 'cross-platform') return null;
-    return {
+    return bridgeable({
       kind: 'create',
       rp: { ...(options.rp.id === undefined ? {} : { id: String(options.rp.id) }), name: String(options.rp.name ?? '') },
       user: { id: base64Url(options.user.id), name: String(options.user.name ?? ''), displayName: String(options.user.displayName ?? '') },
       challenge: base64Url(options.challenge),
       algorithms: [...options.pubKeyCredParams ?? []].filter(item => item.type === 'public-key').map(item => Number(item.alg)),
       excludeCredentials: [...options.excludeCredentials ?? []].filter(item => item.type === 'public-key').map(item => base64Url(item.id)),
-    };
+    });
   } catch { return null; }
 }
 
 function getRequest(options: PublicKeyCredentialRequestOptions, conditional: boolean): PasskeyPageRequest | null {
   try {
-    return {
+    return bridgeable({
       kind: 'get',
       ...(options.rpId === undefined ? {} : { rpId: String(options.rpId) }),
       challenge: base64Url(options.challenge),
       allowCredentials: [...options.allowCredentials ?? []].filter(item => item.type === 'public-key').map(item => base64Url(item.id)),
       conditional,
-    };
+    });
   } catch { return null; }
 }
 

@@ -14,8 +14,8 @@ export const passkeyRequests = new PasskeyRequests({
   metadata: () => vaultData.getMetadata(),
   reveal: (vaultId, entryId) => vaultData.revealCurrentEntry(vaultId, entryId),
   vaults: async () => hasVaultManagePermission(await sessionManager.getAccessToken()) ? vaultData.sharedCopyVaults() : [],
-  save: async (secret, vaultId, isCurrent, icon) => {
-    const result = await vaultData.saveCurrentEntry(secret, vaultId, isCurrent, icon);
+  save: async (secret, vaultId, assertCurrent, icon) => {
+    const result = await vaultData.saveCurrentEntry(secret, vaultId, assertCurrent, icon);
     return result.status === 'saved' && result.entryId && result.vaultId ? { vaultId: result.vaultId, entryId: result.entryId } : null;
   },
   current: ({ browserDocumentId, ...source }) => source.frameId === 0 && browserDocumentId

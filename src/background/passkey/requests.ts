@@ -25,8 +25,8 @@ export interface PasskeyRequestDeps {
   metadata(): Promise<EntryMetadata[]>;
   reveal(vaultId: string, entryId: string): Promise<MemberSecretV1>;
   vaults(): Promise<readonly PasskeyVault[]>;
-  /** Resolves only after the Entry is durably stored. `isCurrent` is checked right before the write. */
-  save(secret: MemberSecretV1, vaultId: string, isCurrent: () => boolean, icon?: string): Promise<{ vaultId: string; entryId: string } | null>;
+  /** Resolves only after the Entry is durably stored. `assertCurrent` runs immediately before the write and throws when stale. */
+  save(secret: MemberSecretV1, vaultId: string, assertCurrent: () => Promise<void>, icon?: string): Promise<{ vaultId: string; entryId: string } | null>;
   /** The site's public catalog icon reference, shown in the review and stored with the Entry. */
   icon?(rpId: string): Promise<string | undefined>;
   /** The source document is still the live top document of its tab. */
@@ -219,7 +219,9 @@ export class PasskeyRequests {
       publicKey: toBase64Url(created.publicKey), publicKeyAlgorithm: created.publicKeyAlgorithm };
     let saved: { vaultId: string; entryId: string } | null;
     try {
-      saved = await this.deps.save(secret, vaultId, () => this.pending.get(pending.source.tabId) === pending && !pending.ended, pending.icon);
+      saved = await this.deps.save(secret, vaultId, async () => {
+        if (this.pending.get(pending.source.tabId) !== pending || pending.ended || !await authorized()) throw new Error('Passkey request is no longer authorized');
+      }, pending.icon);
     } catch { return { status: 'failed' }; }
     if (!saved) return { status: 'failed' };
     this.lastVaultId = saved.vaultId;
