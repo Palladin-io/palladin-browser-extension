@@ -120,6 +120,38 @@ describe("submission outcome observation", () => {
     await vi.advanceTimersByTimeAsync(800);
     expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "rejected" }));
   });
+  it("does not let the previous attempt's error reject a corrected password", async () => {
+    const target = form(username + current);
+    document.body.insertAdjacentHTML("afterbegin", '<div id="previous" role="alert">Your password is incorrect</div>');
+    target.querySelector('input[type="password"]')!.setAttribute("aria-invalid", "true");
+    observer.capture(target);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(send).toHaveBeenCalledTimes(1);
+    document.body.innerHTML = "<h1>Welcome</h1>";
+    await vi.advanceTimersByTimeAsync(800);
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ type: "outcome", outcome: "form-dismissed" }));
+  });
+  it.each(["replaced", "changed", "cleared and repeated", "quickly repeated"])("still rejects a corrected attempt whose error is %s", async (scenario) => {
+    const target = form(username + current);
+    document.body.insertAdjacentHTML("afterbegin", '<div id="previous" role="alert">Your password is incorrect</div>');
+    observer.capture(target);
+    const previous = document.querySelector("#previous")!;
+    if (scenario === "replaced") previous.outerHTML = '<div role="alert">Your password is incorrect</div>';
+    if (scenario === "changed") previous.textContent = "Too many attempts";
+    if (scenario === "cleared and repeated") {
+      previous.textContent = "";
+      await vi.advanceTimersByTimeAsync(800);
+      expect(send).toHaveBeenCalledTimes(1);
+      previous.textContent = "Your password is incorrect";
+    }
+    if (scenario === "quickly repeated") {
+      previous.textContent = "";
+      await vi.advanceTimersByTimeAsync(100);
+      previous.textContent = "Your password is incorrect";
+    }
+    await vi.advanceTimersByTimeAsync(800);
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ type: "outcome", outcome: "rejected" }));
+  });
   it("does not use a stale success banner as evidence", async () => {
     const target = form(username + current + next);
     document.body.insertAdjacentHTML("beforeend", '<div role="status">Password updated</div>');
