@@ -39,22 +39,8 @@ it('keeps expiry visible for a pending grant before approval', async () => {
   expect(screen.getByText('Expires')).toBeInTheDocument();
 });
 
-it.each([
-  ['convenience', 'Convenience', "The system the Agent runs on, for example a hosted AI sandbox, has no secure key storage, so other programs there can read the Agent's key. The level depends on what that system supports."],
-  ['hardened', 'Hardened', "The system the Agent runs on offers secure key storage, for example the macOS Keychain or a dedicated Linux account, so other programs cannot read the Agent's key. The level depends on what that system supports."],
-] as const)('shows the Agent key protection level with its explanation (%s)', async (level, label, hint) => {
-  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', agentKeyProtection: level, status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
-  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
-    ? { grant, methods: 1, fields: [] }
-    : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
-  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
-  expect(await screen.findByText('Key protection')).toBeInTheDocument();
-  expect(screen.getByText(label)).toHaveAttribute('title', hint);
-});
-
-it('omits key protection when the Agent did not declare it', async () => {
-  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
+it('does not show Agent key protection in grant details', async () => {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', agentKeyProtection: 'hardened', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, methods: 1, fields: [] }
     : { items: [grant], nextCursor: null } }));
