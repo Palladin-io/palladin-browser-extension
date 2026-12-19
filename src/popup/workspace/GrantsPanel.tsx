@@ -4,6 +4,7 @@ import { useWorkspaceListRevision } from './useWorkspaceListRevision';
 import { EntryScopeHeader, ScopeHeader } from '../components/EntryScopeHeader';
 import { EntryIcon } from '../components/EntryIcon';
 import { WarningZone } from '../components/WarningZone';
+import { GrantMethodsSelect } from './GrantMethodsSelect';
 import { PopupIcon } from '../components/PopupIcon';
 import { FilterSelect } from '../components/FilterSelect';
 import { RefreshButton } from '../components/RefreshButton';
@@ -39,16 +40,6 @@ const states: Record<string, TranslationKey> = {
   superseded: 'grant.superseded',
 };
 const shortId = (value: string) => `${value.slice(0, 8)}…${value.slice(-6)}`;
-// Grant method bits in display order, from the Palladin extension to Direct (get).
-const CHANNELS = [4, 2, 8, 16, 1] as const;
-type Channel = (typeof CHANNELS)[number];
-const CHANNEL_LABELS: Record<Channel, TranslationKey> = {
-  4: 'grant.inject',
-  2: 'grant.exec',
-  8: 'grant.hermes',
-  16: 'grant.playwright',
-  1: 'grant.get',
-};
 
 export function GrantsPanel({
   client,
@@ -457,50 +448,7 @@ export function GrantsPanel({
                           <PopupIcon name="info" />
                         </span>
                       </p>
-                      {/* "All" = every requested channel, stored as that explicit mask. */}
-                      <label className="workspace-check">
-                        <input
-                          type="checkbox"
-                          checked={(methods & review.methods) === review.methods}
-                          onChange={(event) =>
-                            setMethods(event.target.checked ? review.methods : 0)
-                          }
-                        />
-                        {t('grant.allChannels')}
-                      </label>
-                      {CHANNELS
-                        .filter((bit) => review.methods & bit)
-                        .map((bit) => (
-                          <label key={bit} className="workspace-check">
-                            <input
-                              type="checkbox"
-                              checked={!!(methods & bit)}
-                              onChange={(event) =>
-                                setMethods((mask) =>
-                                  event.target.checked
-                                    ? mask | bit
-                                    : mask & ~bit,
-                                )
-                              }
-                            />
-                            {t(CHANNEL_LABELS[bit])}
-                            {bit === 1 ? <span className="grant-direct-warning"><PopupIcon name="warning" /></span> : null}
-                          </label>
-                        ))}
-                      {CHANNELS.some(bit => !(review.methods & bit)) ? (
-                        <details className="grant-other-methods">
-                          <summary>{t('grant.otherMethods')}<PopupIcon name="chevron" /></summary>
-                          <div className="grant-other-method-options">
-                            {CHANNELS.filter(bit => !(review.methods & bit)).map(bit => (
-                              <label key={bit} className="workspace-check">
-                                <input type="checkbox" checked={false} disabled />
-                                {t(CHANNEL_LABELS[bit])}
-                                {bit === 1 ? <span className="grant-direct-warning"><PopupIcon name="warning" /></span> : null}
-                              </label>
-                            ))}
-                          </div>
-                        </details>
-                      ) : null}
+                      <GrantMethodsSelect requested={review.methods} value={methods} disabled={busy} onChange={setMethods} />
                       {methods & 1 ? (
                         <WarningZone title={t('grant.getWarningTitle')}>{t('grant.getWarning')}</WarningZone>
                       ) : null}

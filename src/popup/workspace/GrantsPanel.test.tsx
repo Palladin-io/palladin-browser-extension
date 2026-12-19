@@ -204,53 +204,54 @@ it('discards old pagination while a replacement filter is loading', async () => 
   expect(send.mock.calls.some(([command]) => command.cursor === 'old-page')).toBe(false);
 });
 
-it('preselects requested operations and keeps unrequested ones disabled in a collapsed section', async () => {
+async function reviewWith(methods: number) {
   const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
-    ? { grant, entryId: 'entry', revision: 4, methods: 4, fields: [] }
+    ? { grant, entryId: 'entry', revision: 4, methods, fields: [] }
     : { items: [grant], nextCursor: null } }));
   render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
-  expect(await screen.findByRole('checkbox', { name: /Palladin extension/ })).toBeChecked();
-  const other = screen.getByText('Other delivery methods').closest('details')!;
-  expect(other.open).toBe(false);
-  const hiddenOptions = other.querySelectorAll('input');
-  expect(hiddenOptions).toHaveLength(4);
-  hiddenOptions.forEach(input => { expect(input).toBeDisabled(); expect(input).not.toBeChecked(); });
-  fireEvent.click(screen.getByText('Other delivery methods'));
-  expect(other.open).toBe(true);
-  expect(screen.getByRole('checkbox', { name: /^Direct$/ })).toBeDisabled();
+}
+const methodOption = (name: RegExp) => screen.getByRole('option', { name });
+
+it('preselects requested delivery methods and keeps unrequested ones disabled in the list', async () => {
+  await reviewWith(4);
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  expect(delivery).toHaveTextContent('Palladin extension');
+  fireEvent.click(delivery);
+  expect(methodOption(/^Palladin extension/)).toHaveAttribute('aria-selected', 'true');
+  for (const name of [/^Script/, /^Hermes/, /^Playwright/, /^Direct/]) {
+    expect(methodOption(name)).toBeDisabled();
+    expect(methodOption(name)).toHaveAttribute('aria-selected', 'false');
+  }
+  expect(screen.queryByText('The agent sees the secret')).toBeNull();
 });
 
-it('All selects exactly the requested delivery methods', async () => {
-  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
-  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
-    ? { grant, entryId: 'entry', revision: 4, methods: 4 | 8, fields: [] }
-    : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
-  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
-  const all = await screen.findByRole('checkbox', { name: /^All$/ });
-  expect(all).toBeChecked();
-  fireEvent.click(screen.getByRole('checkbox', { name: /^Hermes$/ }));
-  expect(all).not.toBeChecked();
+it('All selects exactly the requested delivery methods and the summary names them', async () => {
+  await reviewWith(4 | 8);
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  fireEvent.click(delivery);
+  const all = methodOption(/^All/);
+  expect(all).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(methodOption(/^Hermes/));
+  expect(all).toHaveAttribute('aria-selected', 'false');
   fireEvent.click(all);
-  expect(screen.getByRole('checkbox', { name: /^Hermes$/ })).toBeChecked();
-  expect(screen.getByRole('checkbox', { name: /Palladin extension/ })).toBeChecked();
-  expect(screen.getByRole('checkbox', { name: /^Script$/ })).not.toBeChecked();
+  expect(methodOption(/^Hermes/)).toHaveAttribute('aria-selected', 'true');
+  expect(methodOption(/^Script/)).toHaveAttribute('aria-selected', 'false');
+  expect(delivery).toHaveTextContent('Palladin extension, Hermes');
 });
 
-it('All clears every channel when the agent requested all of them', async () => {
-  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
-  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
-    ? { grant, entryId: 'entry', revision: 4, methods: 31, fields: [] }
-    : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
-  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
-  const all = await screen.findByRole('checkbox', { name: /^All$/ });
-  expect(all).toBeChecked();
-  fireEvent.click(all);
-  all.closest('.grant-control-section')!.querySelectorAll('input').forEach(input => expect(input).not.toBeChecked());
-  expect(screen.queryByText('Other delivery methods')).toBeNull();
+it('All clears every channel when the agent requested all of them and Direct shows the Warning Zone', async () => {
+  await reviewWith(31);
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  expect(delivery).toHaveTextContent(/^All$/);
+  expect(screen.getByText('The agent sees the secret')).toBeInTheDocument();
+  fireEvent.click(delivery);
+  fireEvent.click(methodOption(/^All/));
+  screen.getAllByRole('option').forEach(option => expect(option).toHaveAttribute('aria-selected', 'false'));
+  expect(delivery).toHaveTextContent('Select delivery');
+  expect(screen.queryByText('The agent sees the secret')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Approve access' })).toBeDisabled();
 });
 
 it('reuses the list when returning to Inbox and refreshes visible rows after invalidation', async () => {
