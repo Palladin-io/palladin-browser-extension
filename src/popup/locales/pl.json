@@ -1115,5 +1115,7 @@
   "mcp.scope.readWriteUnmarked": "Odczyt i zapis",
   "mcp.scope.unmarkedTool": "Obejmuje nieoznaczone narzędzia: {count}",
   "mcp.scope.unmarkedTools": "Obejmuje nieoznaczone narzędzia: {count}",
-  "mcp.scopeChangeFailed": "Nie udało się zmienić zakresu. Spróbuj ponownie."
+  "mcp.scopeChangeFailed": "Nie udało się zmienić zakresu. Spróbuj ponownie.",
+  "passkey.agentWarning": "Agent będzie mógł logować się bez kolejnych pytań, dopóki dostęp jest ważny.",
+  "passkey.inject": "Inject - zaloguj w przeglądarce"
 }

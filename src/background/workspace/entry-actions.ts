@@ -7,6 +7,7 @@ import {
   generateTotp,
   parseOtpauthUri,
   buildCanonicalGrantEnvelope,
+  buildCanonicalGrantEnvelopeV4,
   listCanonicalGrantableFieldIds,
   GRANT_DELIVERY_POLICY,
   type currentVaultPlaintext,
@@ -380,7 +381,6 @@ export class EntryActions {
       operation,
       command.type === 'workspace/approve-grant' ? 'write' : 'read',
       async ({ vault, detail, secret, vaultKey, assertEpoch }) => {
-        if (secret.entryType === 'passkey') throw new WorkspaceError('invalid');
         const requestedMethods = methodsMask(grant.methods);
         const fieldIds = listCanonicalGrantableFieldIds(secret);
         if (
@@ -392,7 +392,9 @@ export class EntryActions {
         if (
           command.type === 'workspace/approve-grant' &&
           ((command.methods & requestedMethods) !== command.methods ||
-            secret.entryType === 'creditCard')
+            secret.entryType === 'creditCard' ||
+            // A passkey is used, never read: the Agent may only sign through Inject.
+            (secret.entryType === 'passkey' && (command.methods !== 4 || detail.deliveryPolicy !== 'injectOnly' || command.selection !== 'all')))
         )
           throw new WorkspaceError('invalid');
         const reasonEnvelope = encryptedReasonEnvelopeSchema.safeParse(
@@ -511,7 +513,7 @@ export class EntryActions {
           )
             throw new WorkspaceError('invalid');
           material = {
-            grantEntry: await buildCanonicalGrantEnvelope({
+            grantEntry: await (secret.entryType === 'passkey' ? buildCanonicalGrantEnvelopeV4 : buildCanonicalGrantEnvelope)({
               secret,
               organizationId: vault.organizationId,
               vaultId: command.vaultId,

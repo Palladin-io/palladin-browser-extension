@@ -1115,5 +1115,7 @@
   "mcp.scope.readWriteUnmarked": "Read & write",
   "mcp.scope.unmarkedTool": "Includes {count} unmarked tool",
   "mcp.scope.unmarkedTools": "Includes {count} unmarked tools",
-  "mcp.scopeChangeFailed": "Could not change the scope. Try again."
+  "mcp.scopeChangeFailed": "Could not change the scope. Try again.",
+  "passkey.agentWarning": "The agent can sign in without further prompts while access is valid.",
+  "passkey.inject": "Inject - sign in on the website"
 }

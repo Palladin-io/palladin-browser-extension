@@ -17,8 +17,10 @@ const cryptoMocks = vi.hoisted(() => ({
   openMemberVaultProjection: vi.fn(),
   openCurrentMemberSecret: vi.fn(),
   buildCanonicalGrantEnvelope: vi.fn(),
+  buildCanonicalGrantEnvelopeV4: vi.fn(),
   openEncryptedReason: vi.fn(),
 }));
+import { createPasskey } from '@palladin/crypto';
 vi.mock('@palladin/crypto', async (original) => ({
   ...(await original<typeof import('@palladin/crypto')>()),
   ...cryptoMocks,
@@ -482,6 +484,34 @@ describe('encrypted workspace operations', () => {
       'Signature invalid',
     );
     expect(request.mock.calls.some((call) => call[1] === 'PUT')).toBe(false);
+  });
+
+  it('seals a passkey Grant only as an inject-only GrantPayload v4', async () => {
+    const { actions, operation, request, client } = setup();
+    mockGrantRequests(request);
+    const passkeySource = { ...source, entryType: 'passkey', agentFieldAccess: {
+      memberLabel: 'never', agentLabel: 'discovery', description: 'never', icon: 'never', color: 'never', entryType: 'discovery',
+      'passkey.credentialId': 'onGrantRuntime', 'passkey.rpId': 'discovery', 'passkey.rpName': 'onGrantRuntime',
+      'passkey.userHandle': 'onGrantRuntime', 'passkey.username': 'discovery', 'passkey.userDisplayName': 'onGrantRuntime',
+      'passkey.algorithm': 'onGrantRuntime', 'passkey.privateKey': 'onGrantRuntime', 'passkey.createdAt': 'onGrantRuntime', notes: 'never' },
+      content: createPasskey({ rpId: 'example.com', rpName: null, userHandle: 'AQ', username: 'ada', userDisplayName: null,
+        algorithms: [-7], createdAt: null }).content };
+    cryptoMocks.openCurrentMemberSecret.mockResolvedValue(passkeySource);
+    client.getEntry.mockResolvedValue({ ...(await client.getEntry()), deliveryPolicy: 'injectOnly' });
+    const fields = ['passkey.algorithm', 'passkey.credentialId', 'passkey.privateKey', 'passkey.rpId', 'passkey.userHandle'];
+    const approve = (methods: number, selection: 'all' | 'selected') => actions.handle({ type: 'workspace/approve-grant', vaultId, grantId, entryId,
+      revision: '4', methods, fields, selection, policy: { kind: 'lifetime' } }, operation);
+    await expect(actions.handle({ type: 'workspace/review-grant', vaultId, grantId }, operation))
+      .resolves.toMatchObject({ ok: true, data: { methods: 4, fields: fields.map(id => ({ id })) } });
+    await expect(approve(4, 'selected')).rejects.toMatchObject({ code: 'invalid' });
+    expect(await approve(4, 'all')).toEqual({ ok: true, data: null });
+    expect(cryptoMocks.buildCanonicalGrantEnvelope).not.toHaveBeenCalled();
+    expect(cryptoMocks.buildCanonicalGrantEnvelopeV4).toHaveBeenCalledWith(expect.objectContaining({
+      approvedMethods: 4, approvedFieldIds: fields, deliveryPolicy: 2 }));
+    client.getEntry.mockResolvedValue({ ...(await client.getEntry()), deliveryPolicy: 'standard' });
+    cryptoMocks.buildCanonicalGrantEnvelopeV4.mockClear();
+    await expect(approve(4, 'all')).rejects.toMatchObject({ code: 'invalid' });
+    expect(cryptoMocks.buildCanonicalGrantEnvelopeV4).not.toHaveBeenCalled();
   });
 
   it('does not expand the methods requested by the agent', async () => {
