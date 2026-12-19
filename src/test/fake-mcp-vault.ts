@@ -146,8 +146,8 @@ export class FakeMcpVault {
     const grantId = randomUUID();
     const agentId = randomUUID();
     const agent = generateAgentKeyPair();
-    const grant: StoredGrant = { grantId, agentId, agent, mcpEntryId, packageRevision: 4n, package: null, expiresAt,
-      memberScope: sealMcpGrantScope(keys.vaultKey, { organizationId: ORG, vaultId: VAULT, entryId: mcpEntryId, grantId, packageRevision: '4', vaultKeyVersion: 1 }, {
+    const grant: StoredGrant = { grantId, agentId, agent, mcpEntryId, packageRevision: 1n, package: null, expiresAt,
+      memberScope: sealMcpGrantScope(keys.vaultKey, { organizationId: ORG, vaultId: VAULT, entryId: mcpEntryId, grantId, packageRevision: '1', vaultKeyVersion: 1 }, {
         scope: { kind: 'readOnly' }, expiresAt, stateKeyVersion: content.stateKey.version,
         recipient: { agentId, agentAccessEpoch: 1, agentKeyVersion: 1, keySuiteId: agent.keySuiteId, publicKey: encodeBase64Url(agent.publicKey) },
       }) };

@@ -1,8 +1,8 @@
 /** Reads, creates and updates MCP server Entries: everything that needs the Vault key. Worker only. */
 import {
-  currentVaultPlaintext, fromBase64, generateMcpKeys, mcpCatalogRef, mcpToolChanged, mcpToolDigest, openCurrentMemberSecret, openMcpGrantScope,
+  currentVaultPlaintext, fromBase64, generateMcpKeys, mcpCatalogRef, mcpToolChanged, mcpToolDigest, openCurrentMemberSecret,
   sealCurrentCanonicalEntry, sealMcpAccessPackage, sealMcpCatalog, sealMcpTokenState, sealMcpToolPolicy, vaultSigningPublication, wipe,
-  type McpAccessPackageV1, type McpAuth, type McpCatalogTool, type McpCatalogV1, type McpListedTool, type McpObjectEnvelope, type McpReducedTool, type McpScope,
+  type McpAccessPackageV1, type McpAuth, type McpCatalogTool, type McpCatalogV1, type McpListedTool, type McpObjectEnvelope, type McpReducedTool,
   type McpTokenStateV1, type SecretKeyHandle,
 } from '@palladin/crypto';
 import { openMemberVaultProjection } from '../../shared/crypto/member-key';
@@ -15,7 +15,7 @@ import type { McpMemberSecret, Protocol2SessionAccessor, Protocol2VaultDataServi
 import { openVaultDiscoveryKey, openVaultManifestSigningKey } from '../vault/protocol2/vault-keys';
 import { authenticated } from '../workspace/authenticated';
 import { wholeSeconds } from './oauth-client';
-import { mcpAuditToolRef, takeMcpServerMaterial, type McpCatalogChanges, type McpServerMaterial } from '../workspace/mcp-server';
+import { mcpAuditToolRef, type McpCatalogChanges, type McpServerMaterial } from '../workspace/mcp-server';
 import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
 
 type MemberSecret = currentVaultPlaintext.MemberSecretV1;
@@ -175,24 +175,20 @@ export class McpVault {
     if (!signing || signing.descriptor.keyVersion !== this.vault.currentKeyEpoch.manifestSigningKeyVersion) throw new WorkspaceError('invalid');
     const scope = this.scope(entryId);
     const signingKey = openVaultManifestSigningKey(this.vault, signing, this.vaultKey);
-    const [before, after] = [takeMcpServerMaterial(current.secret, scope), takeMcpServerMaterial(secret, scope)];
     const encoded = [secret, ...(key ? [key.secret] : [])].map(value => currentVaultPlaintext.encodeMemberSecret(value));
     // The copies were made under the replaced keys; the core checks that this secret follows it by one rotation.
-    const previous = after.stateKeyVersion === before.stateKeyVersion ? null : currentVaultPlaintext.encodeMemberSecret(current.secret);
+    const previous = secret.content.stateKey.version === current.secret.content.stateKey.version ? null : currentVaultPlaintext.encodeMemberSecret(current.secret);
     // The version of the Vault key this member opened; never one named in the answer.
     const { vaultKeyVersion } = this.vault.currentKeyEpoch;
     const now = wholeSeconds(Date.now());
     try {
       return grants.flatMap(grant => {
         const context = { ...scope, grantId: grant.grantId };
-        // Read only for the tool scope; the core opens the encrypted copy again and reseals it itself.
-        const { kind, ...rest } = openMcpGrantScope(this.vaultKey,
-          { ...context, packageRevision: grant.packageRevision, vaultKeyVersion, stateKeyVersion: before.stateKeyVersion }, grant.memberScope);
-        const toolScope = ('tools' in rest ? { kind, tools: rest.tools } : { kind }) as McpScope;
+        // The core opens the encrypted copy itself and keeps its tool scope.
         const copy = { copy: grant.memberScope, vaultKey: this.vaultKey, vaultKeyVersion, now };
         try {
           const sealed = sealMcpAccessPackage({
-            ...context, packageRevision: next(grant.packageRevision), scope: toolScope, agentId: grant.agentId, agentAccessEpoch: grant.agentAccessEpoch,
+            ...context, packageRevision: next(grant.packageRevision), agentId: grant.agentId, agentAccessEpoch: grant.agentAccessEpoch,
             mcpRevision: next(currentRevision), encodedMemberSecret: encoded[0]!,
             ...(key ? { keyEntry: { entryId: key.entryId, entryRevision: key.revision, encodedMemberSecret: encoded[1]! } } : {}),
             recipientAgentKey: { keySuiteId: grant.recipientKeySuiteId, keyVersion: grant.recipientKeyVersion, publicKey: fromBase64(grant.recipientPublicKey) },
@@ -210,8 +206,6 @@ export class McpVault {
     } finally {
       for (const bytes of encoded) wipe(bytes);
       if (previous) wipe(previous);
-      before.release();
-      after.release();
       signingKey.free();
     }
   }

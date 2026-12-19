@@ -103,8 +103,16 @@ describe('editing a server in place', () => {
     const stored = grant.memberScope;
     const payload = Buffer.from(stored.encodedSuitePayload, 'base64url');
     payload[payload.length - 1]! ^= 1;
-    for (const copy of [other.memberScope, { ...stored, encodedSuitePayload: payload.toString('base64url') }]) {
+    const sealed = () => vault.service.run(operation => vault.vaults.open(VAULT, operation, async vault => {
+      const current = await vault.readServer(entryId);
+      await vault.sealUpdate(current, { ...current.secret, memberLabel: 'Reports' });
+    }));
+    for (const [copy, error] of [
+      [other.memberScope, 'cryptographic envelope descriptor is invalid'],
+      [{ ...stored, encodedSuitePayload: payload.toString('base64url') }, 'cryptographic authentication failed'],
+    ] as const) {
       grant.memberScope = copy;
+      await expect(sealed()).rejects.toThrow(error);
       await expect(reply(edit(entryId, { name: 'Reports' }))).resolves.toMatchObject({ ok: false });
     }
     expect(vault.sent('PUT', entryId)).toEqual([]);

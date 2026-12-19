@@ -441,7 +441,7 @@ describe('upkeep after an unlock', () => {
     const after = await vault.read(target.entryId);
     expect((await vault.openPackage(remaining)).payload.stateKey).toEqual(after.secret.content.stateKey);
     expect(vault.sent('POST', '/state-key-rotation')[0]).toMatchObject({ body: { update: { mcpGrantPackages: [{ package: { grantId: remaining.grantId } }] } } });
-    expect(revoked).toMatchObject({ package: null, packageRevision: 4n });
+    expect(revoked).toMatchObject({ package: null, packageRevision: 1n });
   });
 
   it('rotates after an unlock only for a member with both permissions', async () => {
