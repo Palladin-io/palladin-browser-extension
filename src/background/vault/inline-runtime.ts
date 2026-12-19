@@ -2,6 +2,7 @@ import {
   isInlineAutofillCommand,
   type InlineAutofillCommand,
   type InlineAutofillResult,
+  type InlineAutofillSuggestion,
 } from "@shared/messaging";
 
 import type { SessionStatus } from "../session/types";
@@ -30,6 +31,8 @@ export interface InlineAutofillDeps {
     assertCurrent?: () => void,
   ): Promise<FillResult>;
   readonly recency?: InlineAutofillRecency;
+  /** Passkeys of a conditional WebAuthn request pending in this exact document; never filled automatically. */
+  passkeys?(source: ActiveTab, frameId: number): readonly InlineAutofillSuggestion[];
   /** Federated sign-in: explicit provider-account choice for this tab, and Palladin-filled accounts. */
   readonly signIn?: {
     preferred(tabId: number, url: string, candidates: readonly EntryMetadata[]): EntryMetadata | null;
@@ -145,7 +148,7 @@ export async function handleInlineAutofillContentMessage(
   extensionId: string,
 ): Promise<InlineAutofillResult | null> {
   if (!isInlineAutofillCommand(raw)) return null;
-  if (raw.type === "inline/open-palladin" || raw.type === "inline/submit-unavailable") return null;
+  if (raw.type === "inline/open-palladin" || raw.type === "inline/submit-unavailable" || raw.type === "inline/passkey") return null;
   try {
     const source = inlineAutofillSource(raw, sender, extensionId)
       ?? (sender.documentId == null ? await deps.resolveLegacySource?.(raw.documentId, sender) : null);
@@ -213,7 +216,8 @@ export async function handleInlineAutofillContentMessage(
       if (deps.recency?.pendingNative?.(source.id, source.url))
         return handleInlineAutofillContentMessage(deps, raw, sender, extensionId);
       if (operationBeforeStatus && !operationBeforeStatus()) return { ok: false, code: "unavailable" };
-      return { ok: true, kind: "suggestions", status: "ready", entries, ...(continuation ? { continuation: { vaultId: continuation.vaultId, entryId: continuation.entryId } } : {}) };
+      const passkeys = raw.purpose === "totp" ? [] : deps.passkeys?.(source, sender.frameId ?? -1) ?? [];
+      return { ok: true, kind: "suggestions", status: "ready", entries: [...passkeys, ...entries], ...(continuation ? { continuation: { vaultId: continuation.vaultId, entryId: continuation.entryId } } : {}) };
     }
     if (status !== "unlocked") return { ok: true, kind: "fill", status: "blocked" };
     if (raw.intent === "automatic" && deps.recency?.pendingNative?.(source.id, source.url))

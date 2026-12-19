@@ -135,9 +135,26 @@ provider's own sign-in page in that tab or its popup. It promotes exactly one
 exact-host candidate with the same username; it never adds a host, overwrites a
 value or submits. See [FEDERATED-SIGNIN.md](FEDERATED-SIGNIN.md).
 
-Passkey Entries never take part in autofill, capture, TOTP, one-click sign-in or
-Agent Inject. The popup list alone may place one first on an HTTPS page whose host
-is its rpId or a subdomain of it; this is display only and releases nothing.
+Passkey Entries never take part in automatic fill, capture, TOTP, one-click
+sign-in or Agent Inject, and never write a page field. The popup list may place
+one first on an HTTPS page whose host is its rpId or a subdomain of it; this is
+display only and releases nothing.
+
+Passkeys answer `navigator.credentials.create/get` intercepted by the main-world
+script in a top-level HTTPS document (no `webAuthenticationProxy`, no injected
+`<script>`). The worker takes the origin from the browser-authenticated sender
+and accepts an rpId only when it is that host or a registrable parent, never a
+public suffix; it builds the client data itself. HTTP pages, frames, other hosts
+and private windows (registration) get the browser's own WebAuthn. A signature
+requires a click on an extension-owned passkey surface - the closed-surface
+sign-in window or, for a pending conditional request, a passkey row in the field
+suggestions; an unlocked Vault plus that click is the user verification (UV).
+Registration is answered only after the passkey Entry is stored through the
+capture-only review frame; a failed save leaves the site without a credential.
+"Use another device", closing the window, no matching passkey, a security-key or
+hybrid hint and the `prf` or `largeBlob` extensions hand the call to the browser.
+An unanswered request fails after its timeout, and a newer call from the same
+document replaces a pending one; neither opens the browser's own prompt.
 
 ## Non-negotiable gates
 

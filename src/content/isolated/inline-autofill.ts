@@ -5,6 +5,7 @@ import pl from "../../popup/locales/pl.json";
 import palladinIconUrl from "../../../icons/icon-32.png?inline";
 import brandGrainUrl from "../../popup/assets/brand-grain.svg?inline";
 import { createClosedSurface } from "./closed-surface";
+import { PASSKEY_GLYPH } from "./capture-notice-chrome";
 import {
   DEFAULT_UI_PREFERENCES,
   UI_PREFERENCES_STORAGE_KEY,
@@ -78,6 +79,8 @@ export function startInlineAutofillIfAllowed(
 }
 
 type InlineKey =
+  | "passkey.signInTitle"
+  | "entry.typePasskey"
   | "inline.open"
   | "inline.title"
   | "inline.loading"
@@ -1144,28 +1147,31 @@ class InlineWidget {
       text.append(primary);
       const detail = this.options.doc.createElement("span");
       detail.className = "entry-name";
-      detail.textContent = suggestionDetail(entry);
+      const passkey = entry.kind === "passkey";
+      detail.textContent = passkey ? `${message(this.options.locale(), "entry.typePasskey")} · ${suggestionDetail(entry)}` : suggestionDetail(entry);
       text.append(detail);
+      const typeIcon = () => passkey ? createPasskeyIcon(this.options.doc) : createCredentialIcon(this.options.doc);
       const icon = this.options.doc.createElement("span");
       icon.className = "entry-icon";
       icon.setAttribute("aria-hidden", "true");
-      icon.append(createCredentialIcon(this.options.doc));
+      icon.append(typeIcon());
       if (entry.iconDataUrl) {
         const image = this.options.doc.createElement("img");
         image.alt = "";
         image.src = entry.iconDataUrl;
-        image.addEventListener("error", () => icon.replaceChildren(createCredentialIcon(this.options.doc)), { once: true });
+        image.addEventListener("error", () => icon.replaceChildren(typeIcon()), { once: true });
         icon.replaceChildren(image);
       }
       option.append(icon, text);
       const submit = this.options.doc.createElement("button");
       submit.type = "button";
       submit.className = "submit-login";
-      submit.title = message(this.options.locale(), "inline.fillAndLogin");
+      submit.title = message(this.options.locale(), passkey ? "passkey.signInTitle" : "inline.fillAndLogin");
       submit.setAttribute("aria-label", `${submit.title}: ${entry.username || entry.name}`);
       submit.append(createIcon(this.options.doc, "M3 8h9M8.5 4.5 12 8l-3.5 3.5", "0 0 16 16"));
       const choose = (submitAfterFill: boolean) => {
         this.showBusy(row, submit);
+        if (passkey) { void this.signInWithPasskey(entry); return; }
         void this.fill(entry, submitAfterFill, false, true);
       };
       option.addEventListener("click", () => choose(false));
@@ -1176,6 +1182,16 @@ class InlineWidget {
     const from = this.panel.hidden ? 0 : this.panel.getBoundingClientRect().height;
     this.panel.replaceChildren(title, this.createCountdown(), list);
     this.growFrom(from);
+  }
+
+  /** One click signs the page's pending request; no field is written. */
+  private async signInWithPasskey(entry: InlineAutofillSuggestion): Promise<void> {
+    const generation = this.openGeneration;
+    const raw = await this.options.send({ channel: INLINE_AUTOFILL_CHANNEL, type: "inline/passkey",
+      documentId: this.options.documentId, vaultId: entry.vaultId, entryId: entry.entryId }).catch(() => null);
+    if (this.destroyed || generation !== this.openGeneration) return;
+    if (isInlineAutofillResult(raw) && raw.ok && raw.kind === "fill" && raw.status === "filled") this.close();
+    else this.renderStatus("inline.unavailable");
   }
 
   private growFrom(from: number): void {
@@ -1400,6 +1416,12 @@ function createCredentialIcon(doc: Document): SVGSVGElement {
   return icon;
 }
 
+function createPasskeyIcon(doc: Document): SVGSVGElement {
+  const icon = createIcon(doc, PASSKEY_GLYPH, "0 0 24 24");
+  icon.setAttribute("class", "credential-icon");
+  return icon;
+}
+
 function createIcon(doc: Document, d: string, viewBox: string): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const icon = doc.createElementNS(ns, "svg");
@@ -1505,6 +1527,8 @@ function isAutomaticCandidate(
   entry: InlineAutofillSuggestion,
   continuation: { readonly vaultId: string; readonly entryId: string } | undefined,
 ): boolean {
+  // A passkey is used only after a click.
+  if (entry.kind === "passkey") return false;
   if (continuation !== undefined) return entry.vaultId === continuation.vaultId && entry.entryId === continuation.entryId;
   return entry.match === 'exact';
 }

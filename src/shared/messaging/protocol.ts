@@ -24,6 +24,7 @@
 export const BRIDGE_CHANNEL = "palladin.bridge.v1" as const;
 import { mcpHandoverRequest, mcpHandoverResponse, type McpHandoverRequest, type McpHandoverResponse } from './mcp-handover';
 import { sharePageRequest, sharePageResponse, type SharePageRequest, type SharePageResponse } from './share-save';
+import { isPasskeyRequestId, passkeyPageRequest, passkeyPageResult, type PasskeyPageRequest, type PasskeyPageResult } from './passkey';
 
 /** Direction of a window envelope, named relative to the isolated content script. */
 export type BridgeDirection = "isolated->main" | "main->isolated";
@@ -38,7 +39,9 @@ export type BridgeMessage =
   | { readonly type: "bridge/ready" }
   | { readonly type: "bridge/ping"; readonly at: number }
   | { readonly type: "bridge/pong"; readonly at: number }
-  | { readonly type: "webauthn/observed"; readonly kind: "get" | "create" }
+  | { readonly type: "webauthn/request"; readonly requestId: string; readonly request: PasskeyPageRequest }
+  | { readonly type: "webauthn/cancel"; readonly requestId: string }
+  | { readonly type: "webauthn/result"; readonly requestId: string; readonly result: PasskeyPageResult }
   | { readonly type: 'share-save/request'; readonly request: SharePageRequest }
   | { readonly type: 'share-save/response'; readonly response: SharePageResponse }
   | { readonly type: 'mcp-handover/request'; readonly request: McpHandoverRequest }
@@ -51,7 +54,9 @@ const BRIDGE_MESSAGE_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   "bridge/ready",
   "bridge/ping",
   "bridge/pong",
-  "webauthn/observed",
+  "webauthn/request",
+  "webauthn/cancel",
+  "webauthn/result",
   'share-save/request',
   'share-save/response',
   'mcp-handover/request',
@@ -90,8 +95,12 @@ export function isBridgeMessage(value: unknown): value is BridgeMessage {
     case "bridge/ping":
     case "bridge/pong":
       return typeof message.at === "number" && Number.isFinite(message.at);
-    case "webauthn/observed":
-      return message.kind === "get" || message.kind === "create";
+    case "webauthn/request":
+      return isPasskeyRequestId(message.requestId) && passkeyPageRequest.safeParse(message.request).success;
+    case "webauthn/cancel":
+      return isPasskeyRequestId(message.requestId);
+    case "webauthn/result":
+      return isPasskeyRequestId(message.requestId) && passkeyPageResult.safeParse(message.result).success;
     case 'share-save/request':
       return sharePageRequest.safeParse(message.request).success;
     case 'share-save/response':
