@@ -326,6 +326,17 @@ describe('saving', () => {
     expect([...vault.servers.keys()]).toEqual([target!.entryId]);
   });
 
+  it('sends the same request again even after the name changed, so no second server appears', async () => {
+    await ready();
+    vault.failAfter('POST', '/mcp-servers');
+    await save();
+    const { saved: target } = await save({ name: 'Renamed' });
+    const [first, second] = vault.sent('POST', '/mcp-servers');
+    expect(second!.body).toEqual(first!.body);
+    expect([...vault.servers.keys()]).toEqual([target!.entryId]);
+    expect((await vault.read(target!.entryId)).secret.memberLabel).not.toBe('Renamed');
+  });
+
   it('does not revoke the tokens of a server that may be stored', async () => {
     await ready();
     vault.failAfter('POST', '/mcp-servers');

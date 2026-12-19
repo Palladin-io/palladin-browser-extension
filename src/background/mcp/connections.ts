@@ -53,6 +53,8 @@ export class McpConnections {
    * way to report it; the backend learns it from an Agent or from the next sign-in.
    */
   private readonly broken = new Map<string, string | null>();
+  /** Raised by `clear`, so detached work that outlives a lock or a new unlock adds nothing back. */
+  private generation = 0;
 
   constructor(private readonly deps: McpConnectionsDeps) {}
 
@@ -61,6 +63,7 @@ export class McpConnections {
     for (const { waiting } of this.attempts.values()) if (waiting) this.refuse(waiting.signIn);
     this.attempts.clear();
     this.broken.clear();
+    this.generation += 1;
   }
 
   view(target: McpTarget): McpReconnectView | null { return this.attempts.get(keyOf(target))?.view ?? null; }
@@ -212,10 +215,12 @@ export class McpConnections {
 
   /** After the edit is stored. The old tokens go to the issuer that gave them and to nobody else. */
   async endSession(target: McpTarget, { issuer, tokens, complete }: PreviousSession): Promise<void> {
+    const { generation } = this;
     const oauth = detachedOAuth(this.deps.platform);
     const server = tokens && await oauth.hasAccess([new URL(issuer).origin]) ? await findAuthorizationServer(oauth, issuer).catch(() => null) : null;
     const ended = server !== null && await revokeSignIn(oauth, server, tokens!);
-    if (ended && complete) return;
+    // The revocation above still ran; only the notice stays out of a newer session or a newer attempt.
+    if ((ended && complete) || generation !== this.generation || this.attempts.has(keyOf(target))) return;
     this.attempts.set(keyOf(target), { view: { phase: 'connected', previousSessionMayRemain: true }, origins: null, asking: null, waiting: null });
     this.deps.changed();
   }

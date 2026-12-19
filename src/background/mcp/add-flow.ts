@@ -1,13 +1,14 @@
 /** Adding an MCP server. One flow at a time, in worker memory only: a lock or a stopped worker ends it. */
-import { mcpServerOrigin, type McpAuth, type McpTokenStateV1 } from '@palladin/crypto';
+import { currentVaultPlaintext, mcpServerOrigin, wipe, type McpAuth, type McpTokenStateV1 } from '@palladin/crypto';
 import type { McpAddError, McpAddStep, McpAddView } from '../../shared/workspace/mcp-add';
 import { isMcpHeaderName, keyAuth, readMcpSource, type McpHeader } from '../../shared/workspace/mcp-source';
 import { hidesMcpQuery, shownMcpUrl } from '../../shared/workspace/mcp-url';
 import { openCurrentMcpCatalog, openMcpPolicy, takeMcpServerMaterial, type McpServerMaterial, type McpServerResponse } from '../workspace/mcp-server';
+import type { McpMemberSecret } from '../vault/protocol2/service';
 import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
 import { waitForAccess } from './access';
 import { draftToolViews, readToolPages, type McpToolListing } from './catalog';
-import type { McpConnections } from './connections';
+import type { McpConnections, PreviousSession } from './connections';
 import { McpUpstreamError, publicHttpsUrl } from './http';
 import { exchangeCode, findAuthorizationServer, findSignIn, McpAccessError, requestCode, revokeSignIn, signInOrigins, tokenStateOf, wholeSeconds } from './oauth-client';
 import { accountOf, challengeParameter, chooseClient, McpOAuthError, requestedScopes, type AuthorizationServer, type ResourceMetadata } from './oauth-rules';
@@ -50,7 +51,9 @@ interface Flow {
   /** Access granted during this flow; given back when it ends without a server. */
   grantedOrigins: Set<string>;
   /** The exact request of a save with an unknown outcome: only an identical one can be repeated safely. */
-  sealed: { input: string; body: object; entryId: string } | null;
+  sealed: { body: object; entryId: string } | null;
+  /** An edit whose answer was lost: the stored server is checked against it before anything is sealed again. */
+  pendingEdit: { revision: string; secret: McpMemberSecret; previous: PreviousSession | null } | null;
   saved: McpAddView['saved'];
   editing: McpEditTarget | null;
   attempt: AbortController | null;
@@ -159,7 +162,7 @@ export class McpAddFlow {
     this.discard();
     return this.flow = {
       ...server, id: this.deps.randomUUID(), step: 'detecting', busy: null, error: null, errorAgentId: null, signIn: null, connection: null, listing: null,
-      grantedOrigins: new Set(), sealed: null, saved: null, attempt: null, work: Promise.resolve(), offeredUntil: null,
+      grantedOrigins: new Set(), sealed: null, pendingEdit: null, saved: null, attempt: null, work: Promise.resolve(), offeredUntil: null,
     };
   }
 
@@ -273,15 +276,15 @@ export class McpAddFlow {
 
   private async create(flow: Flow, operation: WorkspaceOperation, input: McpSaveInput): Promise<string> {
     const path = `/api/vaults/${flow.vaultId}/mcp-servers`;
-    const same = JSON.stringify(input);
-    if (flow.sealed?.input !== same) flow.sealed = { input: same, ...await this.seal(flow, operation, input) };
-    const { body, entryId } = flow.sealed!;
+    // A later change of the name or icon waits: only the request whose outcome is unknown may be sent again.
+    flow.sealed ??= await this.seal(flow, operation, input);
+    const { body, entryId } = flow.sealed;
     try {
       await operation.request(path, 'POST', body);
       return entryId;
     } catch (error) {
       // A refusal is final, so the next try starts from a new Entry id. Any other failure may hide a stored server.
-      if (error instanceof WorkspaceError && error.httpStatus && error.httpStatus < 500 && error.httpStatus !== 429) flow.sealed = null;
+      if (isRefusal(error)) flow.sealed = null;
       throw error;
     }
   }
@@ -295,17 +298,34 @@ export class McpAddFlow {
     const { connection } = flow;
     const { connections } = this.deps;
     const { material, previous } = await this.deps.vaults.open(flow.vaultId, operation, async vault => {
+      const scope = vault.scope(editing.entryId);
+      const pending = flow.pendingEdit;
+      if (pending) {
+        const stored = await vault.readServer(editing.entryId);
+        if (stored.detail.currentRevision === pending.revision && sameMemberSecret(stored.secret, pending.secret)) {
+          return { previous: pending.previous, material: takeMcpServerMaterial(stored.secret, scope) };
+        }
+        flow.pendingEdit = null;
+      }
       const current = await vault.readShownServer(editing.entryId, editing.revision);
-      const previous = await connections.takeSession(target, current.secret, vault.scope(editing.entryId), operation);
+      const previous = await connections.takeSession(target, current.secret, scope, operation);
       const newKey = flow.key?.source.kind === 'new' ? { entryId: await vault.newEntryId(), label: keyLabel, value: flow.key.source.value } : undefined;
-      const secret = await updateMcpServer(vault, operation, current, {
-        name, description: editing.description, icon: icon ?? editing.icon, color: color ?? editing.color, resetConnection: true,
-        config: configOf(flow, newKey?.entryId ?? null), ...(newKey ? { newKey } : {}),
-      });
-      return { previous, material: takeMcpServerMaterial(secret, vault.scope(editing.entryId)) };
+      let sealed: McpMemberSecret | null = null;
+      try {
+        const secret = await updateMcpServer(vault, operation, current, {
+          name, description: editing.description, icon: icon ?? editing.icon, color: color ?? editing.color, resetConnection: true,
+          config: configOf(flow, newKey?.entryId ?? null), ...(newKey ? { newKey } : {}),
+        }, secret => { sealed = secret; });
+        return { previous, material: takeMcpServerMaterial(secret, scope) };
+      } catch (error) {
+        // The server may hold this revision now, with the old tokens already dropped.
+        if (sealed && !isRefusal(error)) flow.pendingEdit = { revision: (BigInt(editing.revision) + 1n).toString(), secret: sealed, previous };
+        throw error;
+      }
     });
+    flow.pendingEdit = null;
     // From here on the tokens belong to a stored server.
-    flow.sealed = { input: '', body: {}, entryId: editing.entryId };
+    flow.sealed = { body: {}, entryId: editing.entryId };
     await this.publishTools(flow, target, material, operation).catch(() => undefined);
     if (connection) await connections.connect(target, material, operation, connection).catch(() => undefined);
     else material.release();
@@ -458,4 +478,19 @@ function serverName(host: string): string {
   const labels = host.split('.');
   const name = labels.length > 2 && ['mcp', 'api', 'www'].includes(labels[0]!) ? labels[1]! : labels.at(-2) ?? host;
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** A clear answer that nothing was stored; any other failure may hide a stored request. */
+function isRefusal(error: unknown): boolean {
+  return error instanceof WorkspaceError && error.httpStatus !== undefined && error.httpStatus < 500 && error.httpStatus !== 429;
+}
+
+function sameMemberSecret(left: McpMemberSecret, right: McpMemberSecret): boolean {
+  const [a, b] = [left, right].map(value => currentVaultPlaintext.encodeMemberSecret(value));
+  try {
+    return a!.length === b!.length && a!.every((byte, index) => byte === b![index]);
+  } finally {
+    wipe(a!);
+    wipe(b!);
+  }
 }

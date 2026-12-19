@@ -15,7 +15,9 @@ export interface McpServerChange {
 }
 
 /** Saves the next revision of a server together with a new package for every Agent that has access. The keys stay. */
-export async function updateMcpServer(vault: McpVault, operation: WorkspaceOperation, current: McpEntry, change: McpServerChange): Promise<McpMemberSecret> {
+export async function updateMcpServer(
+  vault: McpVault, operation: WorkspaceOperation, current: McpEntry, change: McpServerChange, sending?: (secret: McpMemberSecret) => void,
+): Promise<McpMemberSecret> {
   const { secret: previous, detail } = current;
   const { config, newKey } = change;
   const name = change.name?.trim().normalize('NFC') ?? previous.memberLabel;
@@ -33,6 +35,7 @@ export async function updateMcpServer(vault: McpVault, operation: WorkspaceOpera
     ...(key ? { keyEntry: await vault.sealNew(key.entryId, key.secret) } : auth.kind === 'header' ? { keyEntryId: auth.keyEntryId } : {}),
   };
   vault.assertCurrent();
+  sending?.(secret);
   await operation.request(mcpServerPath(detail.vaultId, detail.id), 'PUT', body);
   await vault.noteSaved(current);
   return secret;

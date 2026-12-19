@@ -335,6 +335,34 @@ describe('the sign-in an edit replaces', () => {
     return { entryId, refresh: session!.refresh! };
   }
 
+  it('finishes an edit whose answer was lost instead of refusing it as a conflict', async () => {
+    const { entryId, refresh } = await toKey();
+    vault.failAfter('PUT', entryId);
+    await expect(save()).resolves.toMatchObject({ error: expect.any(String), saved: null });
+    await expect(save()).resolves.toMatchObject({ saved: { entryId } });
+    expect(vault.sent('PUT', entryId)).toHaveLength(1);
+    expect((await vault.read(entryId)).secret.content.auth).toMatchObject({ kind: 'header', headerName: 'Authorization' });
+    expect(provider.sent('/revoke').some(({ body }) => body.includes(refresh))).toBe(true);
+  });
+
+  it('starts again from the shown revision when the lost edit was not stored', async () => {
+    const { entryId } = await toKey();
+    vault.before('PUT', entryId, () => { throw new TypeError('Failed to fetch'); });
+    await save();
+    // The lease of the first try ends on its own; it is not what this checks.
+    vault.servers.get(entryId)!.lease = null;
+    await expect(save()).resolves.toMatchObject({ saved: { entryId } });
+    expect(vault.sent('PUT', entryId)).toHaveLength(2);
+  });
+
+  it('adds no notice after a lock that came while the old sign-in was being ended', async () => {
+    const { entryId } = await toKey();
+    provider.once('POST /revoke', () => { connections.clear(); return new Response(null, { status: 503 }); });
+    await save();
+    expect(provider.sent('/revoke')).toHaveLength(1);
+    expect(connections.view(target(entryId))).toBeNull();
+  });
+
   it('ends after the edit is stored, at its own issuer', async () => {
     const { entryId, refresh } = await toKey();
     vault.before('PUT', entryId, () => { expect(provider.sent('/revoke')).toEqual([]); return undefined; });
