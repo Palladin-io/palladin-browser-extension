@@ -191,6 +191,23 @@ describe('PasskeyRequests sign-in', () => {
     expect((await requests.sign(source, next, newer.choices[0]!.vaultId, newer.choices[0]!.entryId)).status).toBe('credential');
   });
 
+  it('does not let a replaced signing operation remove the newer request', async () => {
+    const subject = await withPasskey();
+    const begun = await subject.requests.begin(source, requestId, get());
+    if (begun.status !== 'choices') throw new Error('choices expected');
+    const { vaultId, entryId } = begun.choices[0]!;
+    let release!: (value: boolean) => void;
+    subject.deps.current.mockResolvedValueOnce(true).mockImplementationOnce(() => new Promise<boolean>(resolve => { release = resolve; }));
+    const older = subject.requests.sign(source, requestId, vaultId, entryId);
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    const next = 'b'.repeat(32);
+    const newer = await subject.requests.begin(source, next, get());
+    release(true);
+    expect(await older).toEqual({ status: 'failed' });
+    if (newer.status !== 'choices') throw new Error('choices expected');
+    expect((await subject.requests.sign(source, next, vaultId, entryId)).status).toBe('credential');
+  });
+
   it('asks to unlock when the Vault is locked', async () => {
     const subject = await withPasskey();
     subject.lock();

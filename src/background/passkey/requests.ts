@@ -114,7 +114,8 @@ export class PasskeyRequests {
         || request.allowCredentials.length > 0 && !request.allowCredentials.includes(secret.content.credentialId)) return { status: 'failed' };
       const clientData = clientDataJson('webauthn.get', request.challenge, pending.scope.origin);
       const assertion = signPasskeyAssertion(secret, pending.scope.rpId, sha256Digest(clientData));
-      if (this.live(source, requestId) !== pending || !await this.deps.current(source) || pending.result) return { status: 'failed' };
+      // Identity is checked after the last await: a newer request may have replaced this one meanwhile.
+      if (!await this.deps.current(source) || this.live(source, requestId) !== pending || pending.result) return { status: 'failed' };
       const credential = { kind: 'get' as const, id: toBase64Url(assertion.credentialId), clientDataJSON: toBase64Url(clientData),
         authenticatorData: toBase64Url(assertion.authenticatorData), signature: toBase64Url(assertion.signature),
         userHandle: assertion.userHandle ? toBase64Url(assertion.userHandle) : null };
