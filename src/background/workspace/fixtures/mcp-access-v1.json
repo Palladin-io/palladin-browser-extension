@@ -1,0 +1,607 @@
+{
+  "ids": {
+    "organizationId": "3a5e0000-0000-4000-8000-0000000000a1",
+    "vaultId": "3a5e0000-0000-4000-8000-0000000000a2",
+    "entryId": "3a5e0000-0000-4000-8000-0000000000a3",
+    "keyEntryId": "3a5e0000-0000-4000-8000-0000000000a0",
+    "grantId": "3a5e0000-0000-4000-8000-0000000000a5",
+    "agentId": "3a5e0000-0000-4000-8000-0000000000a6",
+    "signInEntryId": "3a5e0000-0000-4000-8000-0000000000a7",
+    "otherId": "3a5e0000-0000-4000-8000-0000000000af"
+  },
+  "memberSecrets": {
+    "oauth": {
+      "schema": "palladin.member-secret.v1",
+      "memberLabel": "Synthetic analytics",
+      "agentLabel": "analytics",
+      "discoverable": true,
+      "description": "Zażółć – synthetic",
+      "icon": null,
+      "color": null,
+      "agentFieldAccess": {
+        "memberLabel": "never",
+        "agentLabel": "discovery",
+        "description": "never",
+        "icon": "never",
+        "color": "never",
+        "entryType": "discovery",
+        "mcp.authKind": "discovery",
+        "mcp.catalogKey": "discovery",
+        "mcp.connection": "onGrantRuntime",
+        "mcp.host": "discovery",
+        "notes": "never"
+      },
+      "entryType": "mcp",
+      "content": {
+        "server": {
+          "url": "https://mcp.example.com/mcp?tenant=1",
+          "host": "mcp.example.com"
+        },
+        "auth": {
+          "kind": "oauth",
+          "issuer": "https://auth.example.com",
+          "resource": "https://mcp.example.com/mcp",
+          "scopes": [
+            "events",
+            "mcp"
+          ],
+          "preRegisteredClient": null,
+          "subject": "synthetic-user-1",
+          "accountLabel": "synthetic@example.invalid"
+        },
+        "extraHeaders": [
+          {
+            "name": "X-Region",
+            "value": "eu"
+          }
+        ],
+        "stateKey": {
+          "version": 1,
+          "value": "B2mxL5tB-Lo8Stl2TOcwRLKtJ_HkTPaOlqOAIUHsKNw"
+        },
+        "catalogKey": {
+          "value": "llw6WvvHu1i69sAtsVCuSLdc7vIr15MvGXC2DbRMoI8"
+        },
+        "policyKey": {
+          "value": "Epajx542itdMM0wDHt0iSU6KkFgrNi57_imuwhUxT74"
+        },
+        "signInEntryId": "3a5e0000-0000-4000-8000-0000000000a7",
+        "notes": null,
+        "customFields": []
+      }
+    },
+    "previousServer": {
+      "schema": "palladin.member-secret.v1",
+      "memberLabel": "Synthetic analytics",
+      "agentLabel": "analytics",
+      "discoverable": true,
+      "description": "Zażółć – synthetic",
+      "icon": null,
+      "color": null,
+      "agentFieldAccess": {
+        "memberLabel": "never",
+        "agentLabel": "discovery",
+        "description": "never",
+        "icon": "never",
+        "color": "never",
+        "entryType": "discovery",
+        "mcp.authKind": "discovery",
+        "mcp.catalogKey": "discovery",
+        "mcp.connection": "onGrantRuntime",
+        "mcp.host": "discovery",
+        "notes": "never"
+      },
+      "entryType": "mcp",
+      "content": {
+        "server": {
+          "url": "https://old.example.com/mcp",
+          "host": "old.example.com"
+        },
+        "auth": {
+          "kind": "oauth",
+          "issuer": "https://auth.example.com",
+          "resource": "https://mcp.example.com/mcp",
+          "scopes": [
+            "events",
+            "mcp"
+          ],
+          "preRegisteredClient": null,
+          "subject": "synthetic-user-1",
+          "accountLabel": "synthetic@example.invalid"
+        },
+        "extraHeaders": [
+          {
+            "name": "X-Region",
+            "value": "eu"
+          }
+        ],
+        "stateKey": {
+          "version": 1,
+          "value": "B2mxL5tB-Lo8Stl2TOcwRLKtJ_HkTPaOlqOAIUHsKNw"
+        },
+        "catalogKey": {
+          "value": "llw6WvvHu1i69sAtsVCuSLdc7vIr15MvGXC2DbRMoI8"
+        },
+        "policyKey": {
+          "value": "Epajx542itdMM0wDHt0iSU6KkFgrNi57_imuwhUxT74"
+        },
+        "signInEntryId": "3a5e0000-0000-4000-8000-0000000000a7",
+        "notes": null,
+        "customFields": []
+      }
+    },
+    "header": {
+      "schema": "palladin.member-secret.v1",
+      "memberLabel": "Synthetic hidden",
+      "agentLabel": null,
+      "discoverable": false,
+      "description": "Zażółć – synthetic",
+      "icon": null,
+      "color": null,
+      "agentFieldAccess": {
+        "memberLabel": "never",
+        "agentLabel": "never",
+        "description": "never",
+        "icon": "never",
+        "color": "never",
+        "entryType": "never",
+        "mcp.authKind": "never",
+        "mcp.catalogKey": "never",
+        "mcp.connection": "onGrantRuntime",
+        "mcp.host": "never",
+        "notes": "never"
+      },
+      "entryType": "mcp",
+      "content": {
+        "server": {
+          "url": "https://mcp.example.com/mcp?tenant=1",
+          "host": "mcp.example.com"
+        },
+        "auth": {
+          "kind": "header",
+          "headerName": "Authorization",
+          "prefix": "Bearer ",
+          "keyEntryId": "3a5e0000-0000-4000-8000-0000000000a0"
+        },
+        "extraHeaders": [
+          {
+            "name": "X-Region",
+            "value": "eu"
+          }
+        ],
+        "stateKey": {
+          "version": 1,
+          "value": "B2mxL5tB-Lo8Stl2TOcwRLKtJ_HkTPaOlqOAIUHsKNw"
+        },
+        "catalogKey": {
+          "value": "llw6WvvHu1i69sAtsVCuSLdc7vIr15MvGXC2DbRMoI8"
+        },
+        "policyKey": {
+          "value": "Epajx542itdMM0wDHt0iSU6KkFgrNi57_imuwhUxT74"
+        },
+        "signInEntryId": null,
+        "notes": null,
+        "customFields": []
+      }
+    },
+    "described": {
+      "schema": "palladin.member-secret.v1",
+      "memberLabel": "Synthetic analytics",
+      "agentLabel": "analytics",
+      "discoverable": true,
+      "description": "Zażółć – synthetic",
+      "icon": null,
+      "color": null,
+      "agentFieldAccess": {
+        "memberLabel": "never",
+        "agentLabel": "discovery",
+        "description": "discovery",
+        "icon": "never",
+        "color": "never",
+        "entryType": "discovery",
+        "mcp.authKind": "discovery",
+        "mcp.catalogKey": "discovery",
+        "mcp.connection": "onGrantRuntime",
+        "mcp.host": "discovery",
+        "notes": "never"
+      },
+      "entryType": "mcp",
+      "content": {
+        "server": {
+          "url": "https://mcp.example.com/mcp?tenant=1",
+          "host": "mcp.example.com"
+        },
+        "auth": {
+          "kind": "oauth",
+          "issuer": "https://auth.example.com",
+          "resource": "https://mcp.example.com/mcp",
+          "scopes": [
+            "events",
+            "mcp"
+          ],
+          "preRegisteredClient": null,
+          "subject": "synthetic-user-1",
+          "accountLabel": "synthetic@example.invalid"
+        },
+        "extraHeaders": [
+          {
+            "name": "X-Region",
+            "value": "eu"
+          }
+        ],
+        "stateKey": {
+          "version": 1,
+          "value": "B2mxL5tB-Lo8Stl2TOcwRLKtJ_HkTPaOlqOAIUHsKNw"
+        },
+        "catalogKey": {
+          "value": "llw6WvvHu1i69sAtsVCuSLdc7vIr15MvGXC2DbRMoI8"
+        },
+        "policyKey": {
+          "value": "Epajx542itdMM0wDHt0iSU6KkFgrNi57_imuwhUxT74"
+        },
+        "signInEntryId": "3a5e0000-0000-4000-8000-0000000000a7",
+        "notes": null,
+        "customFields": []
+      }
+    },
+    "key": {
+      "schema": "palladin.member-secret.v1",
+      "memberLabel": "Synthetic key",
+      "agentLabel": null,
+      "discoverable": false,
+      "description": null,
+      "icon": null,
+      "color": null,
+      "agentFieldAccess": {
+        "memberLabel": "never",
+        "agentLabel": "never",
+        "description": "never",
+        "icon": "never",
+        "color": "never",
+        "entryType": "never",
+        "key.value": "never",
+        "notes": "never"
+      },
+      "entryType": "key",
+      "content": {
+        "value": "synthetic-api-key-ż",
+        "url": null,
+        "notes": null,
+        "customFields": []
+      }
+    }
+  },
+  "routes": {
+    "get-server": {
+      "method": "GET",
+      "path": "api/vaults/{vaultId}/mcp-servers/{entryId}",
+      "cases": [
+        {
+          "name": "oauth-with-proposal",
+          "request": null,
+          "response": {
+            "status": 200,
+            "body": {
+              "vaultId": "5a000000-0000-4000-8000-000000000002",
+              "entryId": "5a000000-0000-4000-8000-000000000003",
+              "keyEntryId": null,
+              "connectionState": "connected",
+              "connectionReason": null,
+              "lastRefreshedAt": "2026-12-16T11:00:00Z",
+              "pendingCatalogChange": true,
+              "stateKeyRotationRequired": false,
+              "stateKeyVersion": 1,
+              "autoApproveToolChanges": false,
+              "agentsCanReconnect": true,
+              "policyRevision": "2",
+              "policy": {
+                "descriptor": {
+                  "protocolVersion": 2,
+                  "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                  "purpose": "mcpToolPolicy",
+                  "scope": {
+                    "organizationId": "5a000000-0000-4000-8000-000000000001",
+                    "vaultId": "5a000000-0000-4000-8000-000000000002",
+                    "entryId": "5a000000-0000-4000-8000-000000000003"
+                  },
+                  "resourceRevision": "2",
+                  "keyVersion": 1,
+                  "binding": {}
+                },
+                "encodedSuitePayload": "pATEQqex0x-y9nWsiFDOKhPXuWvSsoifgTQSwOj-bk_pkUxZ-ocwys9cRYulnKrV_g7tQwF3Kejs7H5O3htdq5NsptE61LMzXX0qjSPNMalrq6J4GQyV3uh-wBKC-9vpO3XwPVDwLjbr_rFeSrF5MQAF68dzrEuGI6nXcyc8LlW1LETgnvHmVsWkmvwbV7nXZAC3KEGd9KCBTF5n9A2nXMdIFwD1Qo0kL5MgjgJ3d6adgaSevru10Oo6mlDMHGWwXTV398zwmow"
+              },
+              "catalogRevision": "4",
+              "catalogRef": "fZzmVAiMGxWpQGIJ8_3wX73hQyHGnpuqB0_IMnGpoH8",
+              "catalog": {
+                "descriptor": {
+                  "protocolVersion": 2,
+                  "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                  "purpose": "mcpCatalog",
+                  "scope": {
+                    "organizationId": "5a000000-0000-4000-8000-000000000001",
+                    "vaultId": "5a000000-0000-4000-8000-000000000002",
+                    "entryId": "5a000000-0000-4000-8000-000000000003"
+                  },
+                  "resourceRevision": "4",
+                  "keyVersion": 1,
+                  "binding": {}
+                },
+                "encodedSuitePayload": "PBlTcXS3hfVlb5DYUQ9ZnHBOe2O_USlMDRDjaFEQmv8VOTQi22S3NFHyzv0_CvdvJyfFxPQaerQ3bBncvWzHl3znUQ0nEH1Kw_ApD8cccdLQsLmcFjy3FVq2LRLUwaqI0yBemoiTG4ROdEgGLHzlUaVyvquK9X8dHWOC-2JDpSFINVemmdu8tlMMCZ-pgISOHMYstyHwBLDe-KUUBRa8LXUSAGUN5lK-X_1-7trs6uZ-3WURSNhmMELGh9oDnwTvXUUkcz3uio2QCaoYfjoa4t1iznnpBdMeKh34H8Hra_ZNkuNICJY38xZ9vgQ8a-0zJp1oaGq_1zu3QaJsg6OKpURMEZkkigBOQYbMfXaBaJh16tNK3u30It2DnhitBajxgzzeu1nQWIyleycSkRHbfkLtt8OR-pA4xe5aFC7nMUHbrGsJEa2mbcJlfzkB84eGyj8JhwBCZZJzIygyr2muusxugG6GI52mGoICAeBJPqJcL7kjRqQHtJ0eojSZD7CMr6P2icIxh06xQIAK9DIrxSVRhXGE3-l8qp7RlRyoKfjUnjswr_r-T0ZvgYvZ9LsdwLd71ToH7a5S5M47ZFUewzjaf07Z4bLm7Wqxqh9f-kvRiTQWDiCoCfOWxL1DF1nTIVoQJWyFAsMVoN0VPnj9ZBhmPZC969NsKHO9kLA6KEiKIUW4tprvUBCLqq5k9KDwCD0KQQAQp_HF9x0WTko6EsdZQIEzXeXiqZun4iVQfi0fwQAYE572arDvdjM-DXqVV48au_3fUfbvPO6Jpiae3GUcSljjbTuqlrg9Er3BINPOOTcY3atLLuLzRcYWgvY5AX1OvSPk5PlzpJUdLQYyk-5wsx_ZPkbzgLquH3znb6xttdjhB0z0YqO2vFMdalo3ScUYTxQ_f8DayIoNZ7KBtKSJb54Ap5zKIJ9eA9MWqeU8m2_w9RsAcPyODi2Fvs48FPkAME1o83YEuguER-1bQbv-2VUeXB_MyhF86LOsRZNVVP-A_S6PzDqUrTkjYFGjAfyfok5u65QBbcz5Vf1SMsT5euoWuwhAs5rLdarL7mHnF1obHCbnO2nHZA8VJep-81pRxwGF5LwIkdbgPXi5V-5ELWkqLEo0lLJbiLugyrvc2Dy1NlC7KUkf6SrYNxsEaHvAZGcOTLOvHtqi9CPrS4eq6JCpsM85zOlJ4p9gMxTYQall"
+              },
+              "proposal": {
+                "changeId": "5a000000-0000-4000-8000-000000000007",
+                "baseCatalogRevision": "4",
+                "catalogRef": "MUfraLHPYupYDOyN8NGXXNShGhVjUH_psSMCiZ2mPsM",
+                "proposal": {
+                  "descriptor": {
+                    "protocolVersion": 2,
+                    "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                    "purpose": "mcpCatalogProposal",
+                    "scope": {
+                      "organizationId": "5a000000-0000-4000-8000-000000000001",
+                      "vaultId": "5a000000-0000-4000-8000-000000000002",
+                      "entryId": "5a000000-0000-4000-8000-000000000003"
+                    },
+                    "resourceRevision": "5",
+                    "keyVersion": 1,
+                    "binding": {}
+                  },
+                  "encodedSuitePayload": "mmQ9ENBh7FwzThrh5WMj30iz6vI-X4gEuQyNImWdNenqZyBKq9g-iukr6XQ7nGjOusHDat662PsPs3Sz2-1JjRgy2RY38Ru8i5n82-A1fglLHTPF1xSN8xm2I0GrpkLpMWGxr-lF360bUVOUWlegYUqiDQGdt7GqjaTVh8cu_pP3YOC8NodOBj8zQUy40rsNXmCA9hzOFtxuVPr6OsTgP74TBr8lCSppniUzgFebcUzRvzUjrY3pjSWJQoWPGSE9UqSsZJ4AAUgMZLIRYzytWVQzSBq1JyspM-0oKyylYKwGDNEf83xplBK43fJp6_lvd8rlOAMVuJ6eaFHeLMzOznwGOUO2e0EBpfza0GjwFJELQvRLty4a0mYFqyrce965XP-aPRvq3k0Rb0Lqasc2tBI1ga0ZZIspHSuc1GsFYLpkJ_PTe365viCph_fe-gNa6CAUCF1BI9u1GPcMuNmOwA5POApH7AdorhLyfQjw8ZWNzsNJVPQ5xlt0LdUM7fO4xUCCQNkiopguHEKqMpcjdZUAg8NVITvdpGHGHQ-3rSSNL0dB1WeYC8maUIVStfHGfyJsWpWFk5QNukKcrhOxV2gsmobzT2szmW-jkNhdBhFWEuwwApYf2mvDT0kfDz845dnCDfuMUgtxzthGtlm7Ppl3LtGRhVbs9roAfjNhei66tFHEf622ESDRWS2l7827h1wiu5AAGw9ZcIKXR3dRPeehgl80tJNL4gfv30Fjca3P95Ay3rJp9lnIVxd-mGleBhqmmPk6Q1rRaOX1klSVVS1I4PrTN8JNn5-gOL8UJsC5tS7dyraS6k0IU_ZkpZGV2NbCeCId--6Ix3f2RbtaCLR-Oe4yPxeU2DyodKaI54NEaV1Qyit-ztnVSx8dTqY428Qq4n97fzYmhGU5gFdRjuMIwMtE6xJPjvbD_vQ7CFozwOQXLpVhsFGOEdwhPWfKgYCh_XF7x34BDvv3EyhuYS0TS1EfNJx5S1Rd-1pS9HjjLVAuXPHxxxR2bJJknxyKP05PXSADSG7wTaBarrhzNK1EXiM1-92yji87HsOabKikZbHAHMU4s5y8ijUfWgJZcRzfzKrLzqCh0wvtN0i7SHp7EouWIxGCQzfldY2208rLY6rBh-F0NmgYf7xYx7nM8JvdDQgW1k154eilV7iuW4UB6ULphZuIvmgIRwalnP1GXN9VUfTLWSEGZwb_f-2CKxMj8NJjyRg"
+                },
+                "detectedByAgentId": "5a000000-0000-4000-8000-000000000006",
+                "detectedAt": "2026-12-16T11:30:00Z"
+              },
+              "stateRevision": "7",
+              "tokenState": {
+                "descriptor": {
+                  "protocolVersion": 2,
+                  "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                  "purpose": "mcpTokenState",
+                  "scope": {
+                    "organizationId": "5a000000-0000-4000-8000-000000000001",
+                    "vaultId": "5a000000-0000-4000-8000-000000000002",
+                    "entryId": "5a000000-0000-4000-8000-000000000003"
+                  },
+                  "resourceRevision": "7",
+                  "keyVersion": 1,
+                  "binding": {}
+                },
+                "encodedSuitePayload": "kpRCJGaowteXDqsxBHyHNM2u4LKeLA8o_gKDZeL-se4LT9KmCgzsmibB1RuFgqiQF6JMwVaB1h91bGbf2Q_d0cX2VxidbR4aI489RJf8INu33_LTk4t1b_dnt5VQyCEnDA53YQ2d00G1St3UtahR884onGXvdGFG4Ab949fdXWtqKcDxvA4UsiJbRAsd3clCvTykkiCnlVOa4NdXA5BIoHXh7RvF15FDxnUOoZGdpi12mmerxiakY8xz_7aLgKYC5NqapJ7P11Q7cqqc_rgOoMurcG2_Y7p8Kcwb0jbr2Lc1hxkuXbq-OZcb5BZiT_BagXdxHK6HT0CYw6_nRFGwXlcVCEjqFcZTYWpI3cpzpDFOfBr-DdVhdLM4Xsgxtfeg3i0b8wIhJUK4ey2n1OZiNCIJndqRo7tSVJEIVLQUkvPsSiiVkJGsGM4K1ZPSslKg9UqkgqOC5xncyLCe5yTpEOsGYSiJzTxo2PVpefPkGky0zvbcy3aWZZEI8XaQ-VeDFu1v-WSzc0q-EogMNUwr_cyNBo8Lb3LghPV_RjIj4v0v3ipDpS0qPj2R7RVjUzh5ND2G3V_nkScNdcRzd7aCOXzFQQFzkVzJh03AueBobvSTUI4LAXqVs1m9J9o2_vTP"
+              }
+            }
+          }
+        },
+        {
+          "name": "after-reset",
+          "request": null,
+          "response": {
+            "status": 200,
+            "body": {
+              "vaultId": "5a000000-0000-4000-8000-000000000002",
+              "entryId": "5a000000-0000-4000-8000-000000000003",
+              "keyEntryId": null,
+              "connectionState": "reconnectRequired",
+              "connectionReason": "configurationChanged",
+              "lastRefreshedAt": null,
+              "pendingCatalogChange": true,
+              "stateKeyRotationRequired": false,
+              "stateKeyVersion": 1,
+              "autoApproveToolChanges": false,
+              "agentsCanReconnect": true,
+              "policyRevision": "2",
+              "policy": {
+                "descriptor": {
+                  "protocolVersion": 2,
+                  "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                  "purpose": "mcpToolPolicy",
+                  "scope": {
+                    "organizationId": "5a000000-0000-4000-8000-000000000001",
+                    "vaultId": "5a000000-0000-4000-8000-000000000002",
+                    "entryId": "5a000000-0000-4000-8000-000000000003"
+                  },
+                  "resourceRevision": "2",
+                  "keyVersion": 1,
+                  "binding": {}
+                },
+                "encodedSuitePayload": "pATEQqex0x-y9nWsiFDOKhPXuWvSsoifgTQSwOj-bk_pkUxZ-ocwys9cRYulnKrV_g7tQwF3Kejs7H5O3htdq5NsptE61LMzXX0qjSPNMalrq6J4GQyV3uh-wBKC-9vpO3XwPVDwLjbr_rFeSrF5MQAF68dzrEuGI6nXcyc8LlW1LETgnvHmVsWkmvwbV7nXZAC3KEGd9KCBTF5n9A2nXMdIFwD1Qo0kL5MgjgJ3d6adgaSevru10Oo6mlDMHGWwXTV398zwmow"
+              },
+              "catalogRevision": "4",
+              "catalogRef": "fZzmVAiMGxWpQGIJ8_3wX73hQyHGnpuqB0_IMnGpoH8",
+              "catalog": {
+                "descriptor": {
+                  "protocolVersion": 2,
+                  "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                  "purpose": "mcpCatalog",
+                  "scope": {
+                    "organizationId": "5a000000-0000-4000-8000-000000000001",
+                    "vaultId": "5a000000-0000-4000-8000-000000000002",
+                    "entryId": "5a000000-0000-4000-8000-000000000003"
+                  },
+                  "resourceRevision": "4",
+                  "keyVersion": 1,
+                  "binding": {}
+                },
+                "encodedSuitePayload": "PBlTcXS3hfVlb5DYUQ9ZnHBOe2O_USlMDRDjaFEQmv8VOTQi22S3NFHyzv0_CvdvJyfFxPQaerQ3bBncvWzHl3znUQ0nEH1Kw_ApD8cccdLQsLmcFjy3FVq2LRLUwaqI0yBemoiTG4ROdEgGLHzlUaVyvquK9X8dHWOC-2JDpSFINVemmdu8tlMMCZ-pgISOHMYstyHwBLDe-KUUBRa8LXUSAGUN5lK-X_1-7trs6uZ-3WURSNhmMELGh9oDnwTvXUUkcz3uio2QCaoYfjoa4t1iznnpBdMeKh34H8Hra_ZNkuNICJY38xZ9vgQ8a-0zJp1oaGq_1zu3QaJsg6OKpURMEZkkigBOQYbMfXaBaJh16tNK3u30It2DnhitBajxgzzeu1nQWIyleycSkRHbfkLtt8OR-pA4xe5aFC7nMUHbrGsJEa2mbcJlfzkB84eGyj8JhwBCZZJzIygyr2muusxugG6GI52mGoICAeBJPqJcL7kjRqQHtJ0eojSZD7CMr6P2icIxh06xQIAK9DIrxSVRhXGE3-l8qp7RlRyoKfjUnjswr_r-T0ZvgYvZ9LsdwLd71ToH7a5S5M47ZFUewzjaf07Z4bLm7Wqxqh9f-kvRiTQWDiCoCfOWxL1DF1nTIVoQJWyFAsMVoN0VPnj9ZBhmPZC969NsKHO9kLA6KEiKIUW4tprvUBCLqq5k9KDwCD0KQQAQp_HF9x0WTko6EsdZQIEzXeXiqZun4iVQfi0fwQAYE572arDvdjM-DXqVV48au_3fUfbvPO6Jpiae3GUcSljjbTuqlrg9Er3BINPOOTcY3atLLuLzRcYWgvY5AX1OvSPk5PlzpJUdLQYyk-5wsx_ZPkbzgLquH3znb6xttdjhB0z0YqO2vFMdalo3ScUYTxQ_f8DayIoNZ7KBtKSJb54Ap5zKIJ9eA9MWqeU8m2_w9RsAcPyODi2Fvs48FPkAME1o83YEuguER-1bQbv-2VUeXB_MyhF86LOsRZNVVP-A_S6PzDqUrTkjYFGjAfyfok5u65QBbcz5Vf1SMsT5euoWuwhAs5rLdarL7mHnF1obHCbnO2nHZA8VJep-81pRxwGF5LwIkdbgPXi5V-5ELWkqLEo0lLJbiLugyrvc2Dy1NlC7KUkf6SrYNxsEaHvAZGcOTLOvHtqi9CPrS4eq6JCpsM85zOlJ4p9gMxTYQall"
+              },
+              "proposal": {
+                "changeId": "5a000000-0000-4000-8000-000000000007",
+                "baseCatalogRevision": "4",
+                "catalogRef": "MUfraLHPYupYDOyN8NGXXNShGhVjUH_psSMCiZ2mPsM",
+                "proposal": {
+                  "descriptor": {
+                    "protocolVersion": 2,
+                    "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                    "purpose": "mcpCatalogProposal",
+                    "scope": {
+                      "organizationId": "5a000000-0000-4000-8000-000000000001",
+                      "vaultId": "5a000000-0000-4000-8000-000000000002",
+                      "entryId": "5a000000-0000-4000-8000-000000000003"
+                    },
+                    "resourceRevision": "5",
+                    "keyVersion": 1,
+                    "binding": {}
+                  },
+                  "encodedSuitePayload": "mmQ9ENBh7FwzThrh5WMj30iz6vI-X4gEuQyNImWdNenqZyBKq9g-iukr6XQ7nGjOusHDat662PsPs3Sz2-1JjRgy2RY38Ru8i5n82-A1fglLHTPF1xSN8xm2I0GrpkLpMWGxr-lF360bUVOUWlegYUqiDQGdt7GqjaTVh8cu_pP3YOC8NodOBj8zQUy40rsNXmCA9hzOFtxuVPr6OsTgP74TBr8lCSppniUzgFebcUzRvzUjrY3pjSWJQoWPGSE9UqSsZJ4AAUgMZLIRYzytWVQzSBq1JyspM-0oKyylYKwGDNEf83xplBK43fJp6_lvd8rlOAMVuJ6eaFHeLMzOznwGOUO2e0EBpfza0GjwFJELQvRLty4a0mYFqyrce965XP-aPRvq3k0Rb0Lqasc2tBI1ga0ZZIspHSuc1GsFYLpkJ_PTe365viCph_fe-gNa6CAUCF1BI9u1GPcMuNmOwA5POApH7AdorhLyfQjw8ZWNzsNJVPQ5xlt0LdUM7fO4xUCCQNkiopguHEKqMpcjdZUAg8NVITvdpGHGHQ-3rSSNL0dB1WeYC8maUIVStfHGfyJsWpWFk5QNukKcrhOxV2gsmobzT2szmW-jkNhdBhFWEuwwApYf2mvDT0kfDz845dnCDfuMUgtxzthGtlm7Ppl3LtGRhVbs9roAfjNhei66tFHEf622ESDRWS2l7827h1wiu5AAGw9ZcIKXR3dRPeehgl80tJNL4gfv30Fjca3P95Ay3rJp9lnIVxd-mGleBhqmmPk6Q1rRaOX1klSVVS1I4PrTN8JNn5-gOL8UJsC5tS7dyraS6k0IU_ZkpZGV2NbCeCId--6Ix3f2RbtaCLR-Oe4yPxeU2DyodKaI54NEaV1Qyit-ztnVSx8dTqY428Qq4n97fzYmhGU5gFdRjuMIwMtE6xJPjvbD_vQ7CFozwOQXLpVhsFGOEdwhPWfKgYCh_XF7x34BDvv3EyhuYS0TS1EfNJx5S1Rd-1pS9HjjLVAuXPHxxxR2bJJknxyKP05PXSADSG7wTaBarrhzNK1EXiM1-92yji87HsOabKikZbHAHMU4s5y8ijUfWgJZcRzfzKrLzqCh0wvtN0i7SHp7EouWIxGCQzfldY2208rLY6rBh-F0NmgYf7xYx7nM8JvdDQgW1k154eilV7iuW4UB6ULphZuIvmgIRwalnP1GXN9VUfTLWSEGZwb_f-2CKxMj8NJjyRg"
+                },
+                "detectedByAgentId": "5a000000-0000-4000-8000-000000000006",
+                "detectedAt": "2026-12-16T11:30:00Z"
+              },
+              "stateRevision": "7",
+              "tokenState": null
+            }
+          }
+        }
+      ]
+    },
+    "update-policy": {
+      "method": "PUT",
+      "path": "api/vaults/{vaultId}/mcp-servers/{entryId}/policy",
+      "cases": [
+        {
+          "name": "classify-tool",
+          "request": {
+            "expectedPolicyRevision": "1",
+            "policy": {
+              "descriptor": {
+                "protocolVersion": 2,
+                "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                "purpose": "mcpToolPolicy",
+                "scope": {
+                  "organizationId": "5a000000-0000-4000-8000-000000000001",
+                  "vaultId": "5a000000-0000-4000-8000-000000000002",
+                  "entryId": "5a000000-0000-4000-8000-000000000003"
+                },
+                "resourceRevision": "2",
+                "keyVersion": 1,
+                "binding": {}
+              },
+              "encodedSuitePayload": "pATEQqex0x-y9nWsiFDOKhPXuWvSsoifgTQSwOj-bk_pkUxZ-ocwys9cRYulnKrV_g7tQwF3Kejs7H5O3htdq5NsptE61LMzXX0qjSPNMalrq6J4GQyV3uh-wBKC-9vpO3XwPVDwLjbr_rFeSrF5MQAF68dzrEuGI6nXcyc8LlW1LETgnvHmVsWkmvwbV7nXZAC3KEGd9KCBTF5n9A2nXMdIFwD1Qo0kL5MgjgJ3d6adgaSevru10Oo6mlDMHGWwXTV398zwmow"
+            },
+            "autoApproveToolChanges": true,
+            "agentsCanReconnect": true,
+            "classificationChange": {
+              "toolRef": "utxfS55ODo60fSwBE1uFFg",
+              "from": "unknown",
+              "to": "read"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "policyRevision": "2"
+            }
+          }
+        },
+        {
+          "name": "auto-approve-off",
+          "request": {
+            "expectedPolicyRevision": "2",
+            "policy": {
+              "descriptor": {
+                "protocolVersion": 2,
+                "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                "purpose": "mcpToolPolicy",
+                "scope": {
+                  "organizationId": "5a000000-0000-4000-8000-000000000001",
+                  "vaultId": "5a000000-0000-4000-8000-000000000002",
+                  "entryId": "5a000000-0000-4000-8000-000000000003"
+                },
+                "resourceRevision": "3",
+                "keyVersion": 1,
+                "binding": {}
+              },
+              "encodedSuitePayload": "bGDRAjXWymEdl4Ztn07NRlukd4GbwKMA0xRLOfAqUF3yli72mvy1YH3VXbyodE5EQTyQphV2yBCAsltS0AQZsYXN9TpuoMMwDU_DLCBFJh3ClHmFyVPETqMC0RbbvkNaJa0W3RqG8YvNENfcTxMx-lggkcHD8s-wi8_0bioANzYvCj_4P4KfPQmUapsahDYxYlhqATlLEj3x26zmfbw1cuw46a8Qifdlc6IYI77ABUH-JtrXhvRSMG1Ou2hXp5MVCsJmAqVfxcQ"
+            },
+            "autoApproveToolChanges": false,
+            "agentsCanReconnect": true,
+            "expectedCatalogRevision": "4"
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "policyRevision": "3"
+            }
+          }
+        }
+      ]
+    },
+    "publish-catalog": {
+      "method": "PUT",
+      "path": "api/vaults/{vaultId}/mcp-servers/{entryId}/catalog",
+      "cases": [
+        {
+          "name": "changed",
+          "request": {
+            "expectedCatalogRevision": "4",
+            "catalogRef": "MUfraLHPYupYDOyN8NGXXNShGhVjUH_psSMCiZ2mPsM",
+            "catalog": {
+              "descriptor": {
+                "protocolVersion": 2,
+                "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                "purpose": "mcpCatalog",
+                "scope": {
+                  "organizationId": "5a000000-0000-4000-8000-000000000001",
+                  "vaultId": "5a000000-0000-4000-8000-000000000002",
+                  "entryId": "5a000000-0000-4000-8000-000000000003"
+                },
+                "resourceRevision": "5",
+                "keyVersion": 1,
+                "binding": {}
+              },
+              "encodedSuitePayload": "iTwrB1f9y6LsHdKKB45PwIkQ4vvRaWrJb-130nzHFabD4RpJBvMZsVT0RPUF3MmjWHAV7WXcmKCVoKjUe8Y7hXuJ3biVznA3O_0hZZm3grFxLa7rL7I6KOFmIry2zPTk4CT4eQaTut4bZ5810M0WK6J1cY_TiO1jugU4HRVBbGS_HPu-1VTShzXpC5g91cwNjrDjknqzc5EQGQ7syevo5ns_V4fiOUAah-yN6Aik0bWPIOY5oykT_fg2-aNOCX5zauwjd57YiaXicAp1SuYwkSUsZrjahTwWQmMK4DCfDBQG-OqO530tVtNLgUlmSIPEtaIIJ_xhhRTSECyEBwWCJE4rnHOMeFy-kprvoL8bmXm4HyB47PRxN5z0E_G9lV3DV_rh1kbHOorjX9Xk4iuAbZvZByxw5xS8t4FLDTgrpPGe3nvyllRLqziZA_f9Ogp078EN5XLtp7Z_KB2tES2n41JuVB684-PPC-NJPul4cQWN9gN54UZGiX4f5YXuQvBy0OBscxFOMbRc79TTCfTVaHNYsU0BhNFf_m7Kru414jYh3Qv39SIqJnzU6-7j06-O7TgCmhbBMHp_2OJINxlhJlWUx6cGeGCeVhUYl4uLGU1obHn8wwDjsGqgw-2lr2LOa3BTdNAQU1w_gNv6Kdddq_KPJkY8y8fuNqatnWWfZ2E2EZZZjy0Nr_WtGtAJN1F5vMcqIIVMhcDhsELkA-yYJB4WPebeDuQ0y9m_Z3xRjNqrOvPPciExljdHbbB2oSsm3UN-QdNrWP5yKsLEGFYqjsFqo5L48iZXYusIqnGUWavrAlbKyRVc2T6mnpYEj8r-8CHtmL1O_2BkaTsjYqQ6gPI_AdqODVEtf8nU02RMgWW2hkgGmqEgKkVkSCu1ZFZkmQkqrTQAAcE-AQAmpha-n6U-TWj8sdCBbf-XrDHMNwURrFZLwOQmFQRdzC5kF9zZULP6m9cN9MsOvua8jTiT9SCPBuM5kNCVBFAF48ZkPlXJwwjzqriXHGaBqFMfAVnU7hwciuoO6EhNMz-bMaGIYbp2Ijr-WpxW9Fk_d3T3Me-Z7U2BS-HjdCufz-NOlGfqFFpMlNBesH62BmFfkaecR-mU6vPIe8NF4ZKvXy_E4x8vEzGab_BKRKj4fLGWXDFJr0mQ2XsFviwcelIqyhwyJxk5T-oqekyZUQnd9VmP4-O5BIVU"
+            },
+            "changes": {
+              "added": [
+                "ciyxecOWdGhSkhHAKrGepg"
+              ],
+              "changed": [
+                "utxfS55ODo60fSwBE1uFFg"
+              ],
+              "removed": []
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "catalogRevision": "5"
+            }
+          }
+        },
+        {
+          "name": "fuller-catalog-of-the-same-ref",
+          "request": {
+            "expectedCatalogRevision": "4",
+            "catalogRef": "fZzmVAiMGxWpQGIJ8_3wX73hQyHGnpuqB0_IMnGpoH8",
+            "catalog": {
+              "descriptor": {
+                "protocolVersion": 2,
+                "cryptoSuiteId": "palladin-vault-xchacha-v1",
+                "purpose": "mcpCatalog",
+                "scope": {
+                  "organizationId": "5a000000-0000-4000-8000-000000000001",
+                  "vaultId": "5a000000-0000-4000-8000-000000000002",
+                  "entryId": "5a000000-0000-4000-8000-000000000003"
+                },
+                "resourceRevision": "5",
+                "keyVersion": 1,
+                "binding": {}
+              },
+              "encodedSuitePayload": "iTwrB1f9y6LsHdKKB45PwIkQ4vvRaWrJb-130nzHFabD4RpJBvMZsVT0RPUF3MmjWHAV7WXcmKCVoKjUe8Y7hXuJ3biVznA3O_0hZZm3grFxLa7rL7I6KOFmIry2zPTk4CT4eQaTut4bZ5810M0WK6J1cY_TiO1jugU4HRVBbGS_HPu-1VTShzXpC5g91cwNjrDjknqzc5EQGQ7syevo5ns_V4fiOUAah-yN6Aik0bWPIOY5oykT_fg2-aNOCX5zauwjd57YiaXicAp1SuYwkSUsZrjahTwWQmMK4DCfDBQG-OqO530tVtNLgUlmSIPEtaIIJ_xhhRTSECyEBwWCJE4rnHOMeFy-kprvoL8bmXm4HyB47PRxN5z0E_G9lV3DV_rh1kbHOorjX9Xk4iuAbZvZByxw5xS8t4FLDTgrpPGe3nvyllRLqziZA_f9Ogp078EN5XLtp7Z_KB2tES2n41JuVB684-PPC-NJPul4cQWN9gN54UZGiX4f5YXuQvBy0OBscxFOMbRc79TTCfTVaHNYsU0BhNFf_m7Kru414jYh3Qv39SIqJnzU6-7j06-O7TgCmhbBMHp_2OJINxlhJlWUx6cGeGCeVhUYl4uLGU1obHn8wwDjsGqgw-2lr2LOa3BTdNAQU1w_gNv6Kdddq_KPJkY8y8fuNqatnWWfZ2E2EZZZjy0Nr_WtGtAJN1F5vMcqIIVMhcDhsELkA-yYJB4WPebeDuQ0y9m_Z3xRjNqrOvPPciExljdHbbB2oSsm3UN-QdNrWP5yKsLEGFYqjsFqo5L48iZXYusIqnGUWavrAlbKyRVc2T6mnpYEj8r-8CHtmL1O_2BkaTsjYqQ6gPI_AdqODVEtf8nU02RMgWW2hkgGmqEgKkVkSCu1ZFZkmQkqrTQAAcE-AQAmpha-n6U-TWj8sdCBbf-XrDHMNwURrFZLwOQmFQRdzC5kF9zZULP6m9cN9MsOvua8jTiT9SCPBuM5kNCVBFAF48ZkPlXJwwjzqriXHGaBqFMfAVnU7hwciuoO6EhNMz-bMaGIYbp2Ijr-WpxW9Fk_d3T3Me-Z7U2BS-HjdCufz-NOlGfqFFpMlNBesH62BmFfkaecR-mU6vPIe8NF4ZKvXy_E4x8vEzGab_BKRKj4fLGWXDFJr0mQ2XsFviwcelIqyhwyJxk5T-oqekyZUQnd9VmP4-O5BIVU"
+            },
+            "changes": {
+              "added": [],
+              "changed": [],
+              "removed": []
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "catalogRevision": "5"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

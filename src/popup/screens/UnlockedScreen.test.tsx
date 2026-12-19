@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CaptureClient } from "../capture/client";
-import { ENTRY_CREDENTIAL, ENTRY_KEY, ENTRY_PASSKEY } from "../vault/entry-type";
+import { ENTRY_CREDENTIAL, ENTRY_KEY, ENTRY_MCP, ENTRY_PASSKEY } from "../vault/entry-type";
 import type { EntryMetadata } from "../../background/vault/entry-metadata";
 import type { VaultListView } from "../../background/vault/commands";
 import type { VaultClient } from "../vault/client";
@@ -272,6 +272,21 @@ describe("UnlockedScreen", () => {
     expect(screen.getByLabelText("Filter vaults")).toBeInTheDocument();
     expect(screen.getByText("API token")).toBeInTheDocument();
     expect(screen.queryByText("Example login")).not.toBeInTheDocument();
+  });
+
+  it("finds an MCP server by its host and opens its own details", async () => {
+    const user = userEvent.setup();
+    const server = entry({ id: "mcp", name: "Analytics", type: ENTRY_MCP, host: "mcp.metrics.test" });
+    const all = { all: [CRED, KEY, server] };
+    render(<UnlockedScreen onLock={noop} onSignOut={noop} captureClient={makeCaptureClient()}
+      vaultClient={makeClient({ list: vi.fn(async () => view(all)), sync: vi.fn(async () => view(all)) })} />);
+    await screen.findByText("API token");
+    await user.type(screen.getByLabelText("Search entries"), "metrics.test");
+    await waitFor(() => expect(screen.queryByText("API token")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /Analytics/ }));
+    expect(await screen.findByRole("heading", { name: "Analytics" })).toBeInTheDocument();
+    expect(screen.getByText("Host")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /share/i })).not.toBeInTheDocument();
   });
 
   it("preserves the selected view and search while the active-tab projection changes", async () => {

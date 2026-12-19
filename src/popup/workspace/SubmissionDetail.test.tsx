@@ -63,10 +63,10 @@ it('restores a denied submission without opening it', async () => {
   expect(send.mock.calls.map(([command]) => command.type)).toEqual(['workspace/restore-submission']);
 });
 
-it('lets an update of an unsupported Entry be denied but not approved', async () => {
+it.each([['unsupported type', -1], ['MCP server', 5]] as const)('lets an update of an Entry without generic fields be denied but not approved (%s)', async (_name, type) => {
   const { send } = setup(command => ({ ok: true, data: command.type === 'workspace/review-submission'
     ? review({ kind: 'update', label: null, target: { vaultId: VAULT, entryId: ENTRY, suggestedVaultId: null } }) : null }),
-  item({ submissionKind: 2, target: { kind: 'update', vaultId: VAULT, entryId: ENTRY } }), [{ ...entries[0]!, type: -1 }]);
+  item({ submissionKind: 2, target: { kind: 'update', vaultId: VAULT, entryId: ENTRY } }), [{ ...entries[0]!, type }]);
   await screen.findByText('github.com', { exact: false });
   expect(screen.getByText('Update the extension to open this Entry.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();

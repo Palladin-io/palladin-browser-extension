@@ -60,6 +60,7 @@ import { startCredentialCapture } from "./credential-capture";
 import { extensionBuildTarget } from "@shared/config/build-target";
 import { FIREFOX_LEGACY_FILL_PORT } from "../../shared/messaging/firefox-legacy-fill";
 import { startLegacyFirefoxFill } from "./firefox-legacy-fill";
+import { startMcpHandoverBridge } from './mcp-handover';
 import { startShareSaveBridge } from './share-save';
 import { sharePageRequest } from '../../shared/messaging/share-save';
 import { isFederatedSignInRefresh } from '../../shared/messaging/federated-signin';
@@ -104,6 +105,10 @@ port = createReconnectingWorkerPort(
       shareSaveResponses.get(raw.response.requestId)?.(raw.response);
       return;
     }
+    if (isBridgeMessage(raw) && raw.type === 'mcp-handover/response') {
+      mcpHandover?.answer(raw.response);
+      return;
+    }
     if (!isBridgeMessage(raw)) return;
     window.postMessage(
       createEnvelope("isolated->main", sessionNonce, raw),
@@ -134,6 +139,7 @@ if (window === window.top) {
     catch (error) { clearTimeout(timer); shareSaveResponses.delete(parsed.data.requestId); reject(error); }
   }));
 }
+const mcpHandover = window === window.top ? startMcpHandoverBridge(window, request => port.postMessage({ type: 'mcp-handover/request', request })) : null;
 const passwordCapture = startPasswordCaptureDetection(
   document,
   () => window.location.href,

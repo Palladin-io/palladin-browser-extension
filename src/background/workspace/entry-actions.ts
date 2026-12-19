@@ -1,6 +1,5 @@
 import type { SecretKeyHandle } from '@palladin/crypto'
 import { z } from 'zod';
-import { VaultClientError } from '../vault/transport';
 import { encryptedReasonEnvelopeSchema } from '../vault/protocol2/entry-envelope-schema';
 import { buildVaultScriptPackage } from '../vault/protocol2/script-package';
 import {
@@ -35,6 +34,7 @@ import type {
 import type { Protocol2VaultClient } from '../vault/protocol2/client';
 import type { VaultKeyEpochFloor } from '../vault/protocol2/key-epoch-floor';
 import type { Protocol2VaultDataService, Protocol2SessionAccessor } from '../vault/protocol2/service';
+import { authenticated } from './authenticated';
 import { WorkspaceError, type WorkspaceOperation } from './service';
 import { normalizeSignInAccount, readSignInMethods, type SignInBinding } from '../../shared/signin/binding';
 import { SIGN_IN_FIELD_LABELS } from '../signin/coordinator';
@@ -503,6 +503,7 @@ export class EntryActions {
         } else {
           const selected = new Set(command.fields);
           if (
+            detail.deliveryPolicy === 'callOnly' ||
             !selected.size ||
             selected.size !== command.fields.length ||
             command.fields.some((id) => !fieldIds.includes(id)) ||
@@ -575,24 +576,8 @@ export class EntryActions {
     return `/api/vaults/${scope.vaultId}/entries/${scope.entryId}/sharing`;
   }
 
-  private async withAuth<T>(operation: WorkspaceOperation, read: (token: string) => Promise<T>): Promise<T> {
-    let token = await this.deps.session.getAccessToken();
-    operation.assertCurrent();
-    if (!token) throw new WorkspaceError('locked');
-    try {
-      const result = await read(token);
-      operation.assertCurrent();
-      return result;
-    } catch (error) {
-      operation.assertCurrent();
-      if (!(error instanceof VaultClientError) || error.code !== 'unauthorized') throw error;
-      token = await this.deps.session.refreshAccessToken();
-      operation.assertCurrent();
-      if (!token) throw new WorkspaceError('session');
-      const result = await read(token);
-      operation.assertCurrent();
-      return result;
-    }
+  private withAuth<T>(operation: WorkspaceOperation, read: (token: string) => Promise<T>): Promise<T> {
+    return authenticated(this.deps.session, operation, read);
   }
 
   private async withEntry<T>(
@@ -648,6 +633,8 @@ export class EntryActions {
         },
       );
       operation.assertCurrent();
+      // An MCP server holds its own keys and is never shared, granted per field or referenced by a Script.
+      if (secret.entryType === 'mcp') throw new WorkspaceError('invalid');
       return await use({ vault, detail, secret, vaultKey: opened.vaultKey,
         assertEpoch: () => this.deps.keyEpochFloor.assertCurrent(userId, vault) });
     } finally {

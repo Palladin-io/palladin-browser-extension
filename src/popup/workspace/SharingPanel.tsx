@@ -18,7 +18,7 @@ import type { WorkspaceClient } from './client';
 import type { VaultClient } from '../vault/client';
 import { useI18n, type TranslationKey } from '../i18n';
 import { Button } from '../components/Button';
-import { ENTRY_PASSKEY, ENTRY_UNSUPPORTED } from '../vault/entry-type';
+import { isReleasableEntryType } from '../vault/entry-type';
 
 export const shareStates: Record<string, TranslationKey> = {
   active: 'grant.active',
@@ -237,7 +237,7 @@ export function SharingPanel({
         {entry ? <button type="button" className="toolbar-icon" title={t('vault.openWebPanel')} aria-label={t('vault.openWebPanel')}
           onClick={() => void configuredPanelUrl(`/vaults/${encodeURIComponent(entry.vaultId)}/entries/${encodeURIComponent(entry.id)}`)
             .then(url => chrome.tabs.create({ url })).catch(error => setError(error))}><PopupIcon name="external" /></button> : null}
-        {entry && entry.type !== ENTRY_UNSUPPORTED && entry.type !== ENTRY_PASSKEY && !creating && !changing ? <Button onClick={() => setCreating(true)}>{t('share.create')}</Button> : null}
+        {entry && isReleasableEntryType(entry.type) && !creating && !changing ? <Button onClick={() => setCreating(true)}>{t('share.create')}</Button> : null}
       </div> : null}
       {!initialEntry ? <label className="workspace-label">
         {t('share.entry')}

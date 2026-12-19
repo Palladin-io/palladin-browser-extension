@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasVaultManagePermission } from './permissions'
+import { hasGrantManagePermission, hasVaultManagePermission } from './permissions'
 
 const token = (permissions: unknown) => `header.${btoa(JSON.stringify({ permissions }))}.signature`
 describe('capture writable-vault presentation', () => {
@@ -8,6 +8,9 @@ describe('capture writable-vault presentation', () => {
     expect(hasVaultManagePermission(token('12'))).toBe(true)
     expect(hasVaultManagePermission(token(4))).toBe(false)
     expect(hasVaultManagePermission(token('0'))).toBe(false)
+  })
+  it('reads GrantManage as its own bit', () => {
+    expect([32, 40, 8, 31].map(value => hasGrantManagePermission(token(value)))).toEqual([true, true, false, false])
   })
   it.each([null, '', 'invalid', token('eight'), token(null), token(-1), token({ value: 8 })])('fails closed for %s', (value) => {
     expect(hasVaultManagePermission(value)).toBe(false)

@@ -369,6 +369,97 @@ the new URL, and only then reopens admission. Server-origin optional permission
 cleanup runs inside the same serialized transition; popup contexts never remove
 host permissions from stale pre-change state.
 
+### MCP servers
+
+Adding an MCP server is the only feature whose requests go to hosts a member types.
+`src/background/mcp/` holds all of it, in the worker. The popup gets display data
+(`McpAddView`); it never gets a token, a key, a header value or a query value back.
+
+Why `identity`: an OAuth sign-in needs a page of the provider and a redirect address
+that only this extension receives. `launchWebAuthFlow` gives both without a tab the
+extension would have to read. `getAuthToken` and `getProfileUserInfo` are not used, and
+the code asks for no `identity.email`. Safari has no confirmed equivalent, so the form
+refers to the web panel or the CLI.
+
+Why optional hosts: without access to a host the browser may send a request but hide
+its answer. A token or code must never be spent like that, so the worker checks access
+before every such request. The popup asks for exactly the hosts of the next step, from
+the click. A match pattern has no port, so the permission covers every port of a host.
+Access granted for a server that is not saved in the end is given back.
+
+Rules the code enforces, each with a test against a hostile provider:
+
+- Only `https:` addresses with a public host name, decided by the crypto core. A browser
+  does not show what a name resolves to, so a public name that points to a private
+  address is not detected.
+- A request with a token, key, code or extra header follows no redirect, sends no
+  cookies, and has a size and a time limit. A token goes to the origin of the server only.
+- `issuer` and `resource` must match exactly; `state`, PKCE S256 and `iss` are checked
+  before the code is sent. A provider that does not name itself in its answer may use
+  only endpoints of its own origin.
+- The public metadata document identifies this client only where the provider returns
+  `iss`. Otherwise each sign-in registers its own client. The address of the document
+  comes from the connected backend; a build has no default.
+- The flow lives in worker memory. A lock, a server change or a stopped worker ends it.
+  Nothing of it is written to `chrome.storage`, and errors carry codes only. Tokens that
+  will not be used are revoked at the provider.
+- The server, its new key, tokens, policy and tool list are sealed and stored in one
+  request. A request with an unknown outcome is repeated with the same bytes.
+
+Reconnecting a stored server asks for exactly the stored scopes, issuer and resource, and
+follows one order: sign-in, server-side lease, revocation of the old session, exchange of
+the code, save. The lease returns the newest tokens and keeps every other client from
+renewing them meanwhile. A provider that does not confirm the revocation leaves a warning
+in the details. Another account is stored only after the member confirms it; until then,
+and after a refusal, its tokens exist in worker memory only and are then revoked. New
+tokens are the only copy, so a save that may still succeed is repeated for ten minutes.
+
+An edit applies to the Entry revision the member saw. A new address of a sign-in, or
+another kind of authentication, goes through the same steps as a new server: the Entry
+changes first and drops the stored tokens, so an old token never reaches a new address.
+The replaced session is then ended at its own issuer; when that fails, the details show a
+notice. A server with an API key is saved in place. The same key, and any extra header,
+goes to another origin only after the member has seen both hosts and the header names and
+has answered; the worker refuses the edit without that answer, and contacts the new host
+only after it. The popup shows every address without the values of its query, which can
+carry a secret.
+
+Before the worker seals a new revision or an Agent package, the Entry and Key revisions an
+API answer claims must equal the verified local copy. The highest revision an account has
+opened or saved is stored per Entry, Palladin origin and account in its own IndexedDB
+store. It outlives a lock, a worker restart, a sign-out and every new snapshot or rebuilt
+cache, because a server can cause all of them. An older revision is shown with a warning,
+but nothing can be changed or granted from it; the same applies when the highest revision
+could not be stored. Work without a member's action synchronizes first and signs nothing
+when the revisions differ. Every Agent package comes from the members' copy of the grant
+scope under the Vault key, which names the Agent, its key and the end of the access:
+another Agent or key stops the whole save, and an expired access gets no new package. The
+core opens that encrypted copy itself and keeps its tool scope; only a member's scope change
+in the grant detail (VaultManage and GrantManage) names another scope, for the same Agent,
+expiry and use count. An MCP access revoked here is recorded per Palladin origin and account
+next to the revision floors and survives a sign-out; no reseal on this device includes it,
+whatever the server lists, until this device's own state key rotation without it is stored.
+
+The web panel can hand a server over with `palladin.mcp.handover.v1`: an address and a
+name, or the IDs of a stored server. Any script of the page can send that, so it is a hint
+and grants nothing. The worker answers only the live top frame of the active panel, judged
+by the browser's sender data, and gives every other page no answer at all. Extra fields
+are refused, so no header, key or token can come this way. An address waits in worker
+memory for two minutes, uncontacted, until the member continues in the extension; it never
+replaces a server the member is adding. The answer about a stored server is the same
+whether the Entry exists or not.
+
+After an unlock the worker synchronizes and then, after a random delay of up to a minute,
+renews sign-ins that were not used for long and tries to bring back a sign-in that was
+reported as lost. For the last one it first renews with the stored tokens. If the Palladin
+server refuses to store them, it revokes them and does not try again with that server for
+30 days, because the stored refresh token is used up. Only when the provider refuses them
+does it try a sign-in without a page, where the metadata document is in use, and it keeps
+the result only for the stored account. After a former Agent lost its access, a member who
+may manage both Vaults and access also replaces the state and policy keys. None of this
+shows a prompt, and a failure waits for the next unlock. A refresh token is never sent
+without access to the answer, and an unknown outcome is repeated at most once.
+
 Password-manager coexistence is guidance, not discovery. No target declares
 `management`, reads the installed-extension list, or infers that a built-in or
 third-party manager is enabled. The full-page onboarding tab opened on a fresh

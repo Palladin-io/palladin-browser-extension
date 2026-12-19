@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import negativeFixtures from './fixtures/current-member-entry-sync-v2/negative/rejections.json'
 import tombstoneResetFixture from './fixtures/current-member-entry-sync-v2/vectors/tombstone-reset.json'
 import validSnapshotFixture from './fixtures/current-member-entry-sync-v2/vectors/valid-snapshot.json'
-import { deltaSchema, resetSchema, snapshotSchema } from './contracts'
+import { canonicalEntryDetailSchema, deltaSchema, resetSchema, snapshotSchema } from './contracts'
 
 interface NegativeFixtureCase {
   readonly id: string
@@ -18,6 +18,14 @@ describe('frozen Current Entry Sync Policy 2 consumer contract', () => {
     const response = structuredClone(validSnapshotFixture.response)
     response.items[0].entryKey.descriptor.resourceRevision = '1'
     expect(snapshotSchema.safeParse(response).success).toBe(true)
+  })
+  it.each(['standard', 'execOnly', 'injectOnly', 'callOnly'])('reads an Entry delivered as %s', (deliveryPolicy) => {
+    const { kind: _kind, entryId, ...head } = structuredClone(validSnapshotFixture.response).items[0]!
+    const { organizationId, vaultId } = head.memberIndex.descriptor.scope
+    expect(canonicalEntryDetailSchema.safeParse({
+      ...head, id: entryId, organizationId, vaultId, deliveryPolicy, agentDiscovery: null, agentDiscoveryRevision: null, agentDiscoveryRevisionHighWatermark: '1',
+      createdAt: head.updatedAt, createdBy: organizationId, updatedBy: organizationId,
+    })).toMatchObject({ success: true })
   })
   it('parses the complete snapshot, terminal tombstone delta and reset controls', () => {
     const valid = validSnapshotFixture as { response: unknown }

@@ -5,6 +5,8 @@ interface FilterSelectBase {
   'aria-label': string;
   disabled?: boolean;
   floating?: boolean;
+  /** Custom trigger content (e.g. a clickable chip); the option list is unchanged and opens leftwards. */
+  trigger?: ReactNode;
   children: ReactNode;
 }
 type FilterSelectProps = FilterSelectBase & (
@@ -34,9 +36,10 @@ export function FilterSelect(props: FilterSelectProps) {
       const rect = trigger.current?.getBoundingClientRect(); if (!rect) return;
       const below = window.innerHeight - rect.bottom - 8;
       const above = below < 240 && rect.top > below;
-      const width = Math.min(Math.max(rect.width, 160), window.innerWidth - rect.left - 8);
-      setPosition({ position: 'fixed', left: rect.left, width, minWidth: width,
-        maxWidth: window.innerWidth - rect.left - 8, maxHeight: Math.min(240, Math.max(40, above ? rect.top - 8 : below)),
+      const left = props.trigger ? Math.max(8, rect.right - 180) : rect.left;
+      const width = Math.min(Math.max(rect.width, props.trigger ? 180 : 160), window.innerWidth - left - 8);
+      setPosition({ position: 'fixed', left, width, minWidth: width,
+        maxWidth: window.innerWidth - left - 8, maxHeight: Math.min(240, Math.max(40, above ? rect.top - 8 : below)),
         top: above ? 'auto' : rect.bottom + 4, bottom: above ? window.innerHeight - rect.top + 4 : 'auto', zIndex: 100 });
     };
     place();
@@ -51,14 +54,14 @@ export function FilterSelect(props: FilterSelectProps) {
   }, [expanded, props.floating]);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   function close() { setOpen(false); trigger.current?.focus(); }
-  return <div className="filter-select" ref={root} onBlur={event => {
+  return <div className={props.trigger ? 'filter-select filter-select--chip' : 'filter-select'} ref={root} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }} onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); close(); }
     if (!expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setOpen(true); }
   }}>
     <button type="button" role="combobox" aria-label={label} aria-expanded={expanded} aria-controls={id} aria-haspopup="listbox" disabled={disabled} ref={trigger} onClick={() => setOpen(current => !current)}>
-      <span>{props.multiple && props.value.length > 1 ? `${label} (${props.value.length})` : options.find(option => selected(option.value))?.children}</span><PopupIcon name="chevron" />
+      {props.trigger ?? <><span>{props.multiple && props.value.length > 1 ? `${label} (${props.value.length})` : options.find(option => selected(option.value))?.children}</span><PopupIcon name="chevron" /></>}
     </button>
     {expanded ? <div className="filter-options" style={props.floating ? position : undefined} id={id} role="listbox" aria-label={label} aria-multiselectable={props.multiple || undefined}>
       {options.map((option, index) => <button type="button" role="option" tabIndex={-1} aria-selected={selected(option.value)} disabled={option.disabled} key={option.value}

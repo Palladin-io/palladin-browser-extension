@@ -75,6 +75,8 @@ Candidates must be Credentials with a username and a stored domain that exactly
 matches the normalized active HTTPS host. Related entries are excluded.
 An Entry of a type this version does not know is listed as unsupported and is never a
 candidate here or in any other fill, capture, sharing or Agent flow, whatever its index says.
+An MCP server is never a candidate either, also on a page of its own host: its host is kept
+apart from the site of login Entries (`EntryMetadata.host`), so no matching rule can see it.
 
 1. If this tab successfully filled an exact-host Credential, preserve that
    selection through later same-host login and OTP stages. If it is missing,

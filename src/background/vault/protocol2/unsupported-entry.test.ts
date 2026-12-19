@@ -14,7 +14,7 @@ import type { WorkspaceOperation } from '../../workspace/service'
 import { dispatchVaultCommand, fillInlineSelectedEntry, type VaultCommandDeps } from '../commands'
 import { handleInlineAutofillContentMessage } from '../inline-runtime'
 import type { MemberSyncCache } from './cache'
-import type { Protocol2VaultClient } from './client'
+import { Protocol2MutationConflictError, type Protocol2VaultClient } from './client'
 import { Protocol2CredentialWriter } from './credential-writer'
 import { VaultKeyEpochFloor } from './key-epoch-floor'
 import { Protocol2VaultDataService } from './service'
@@ -35,6 +35,8 @@ const PAGE = 'https://accounts.example.com/login'
 const PASSWORD = 'synthetic-password'
 
 const rawVaultKey = new Uint8Array(randomBytes(32))
+/** The floor store of the cache; it outlives one service, as across a worker restart. */
+const floors = new Map<string, string>()
 let openVaultKey: () => Promise<SecretKeyHandle>
 let openDiscoveryKey: () => Promise<SecretKeyHandle>
 
@@ -61,6 +63,22 @@ const index = (entryType: string, memberLabel: string) => ({
   username: 'ada@example.com', urlDomain: 'accounts.example.com', customIndex: [],
 })
 const futureSecret = { schema: 'palladin.member-secret.v1', entryType: 'futureType', memberLabel: 'Future', content: { private: PASSWORD } }
+const mcpSecret = {
+  schema: 'palladin.member-secret.v1', entryType: 'mcp', memberLabel: 'Future server', agentLabel: null, discoverable: false, description: null, icon: null, color: null,
+  agentFieldAccess: Object.fromEntries(['memberLabel', 'agentLabel', 'description', 'icon', 'color', 'entryType', 'mcp.host', 'mcp.authKind',
+    'mcp.catalogKey', 'mcp.connection', 'notes'].map(field => [field, 'never'])),
+  content: {
+    server: { url: 'https://accounts.example.com/mcp', host: 'accounts.example.com' },
+    auth: { kind: 'header', headerName: 'Authorization', prefix: 'Bearer ', keyEntryId: LOGIN }, extraHeaders: [],
+    stateKey: { version: 1, value: 'A'.repeat(43) }, catalogKey: { value: 'A'.repeat(42) + 'E' }, policyKey: { value: 'A'.repeat(42) + 'I' },
+    signInEntryId: null, notes: null, customFields: [],
+  },
+}
+const keySecret = {
+  schema: 'palladin.member-secret.v1', entryType: 'key', memberLabel: 'Key', agentLabel: null, discoverable: false, description: null, icon: null, color: null,
+  agentFieldAccess: Object.fromEntries(['memberLabel', 'agentLabel', 'description', 'icon', 'color', 'entryType', 'key.value', 'notes'].map(field => [field, 'never'])),
+  content: { value: 'synthetic-key', notes: null, customFields: [] },
+}
 const loginSecret = {
   schema: 'palladin.member-secret.v1', entryType: 'credential', memberLabel: 'Login', agentLabel: null, discoverable: false,
   description: null, icon: null, color: null,
@@ -77,7 +95,11 @@ function sealedHead(entryId: string, memberIndex: Record<string, unknown>, membe
   }
 }
 
-function setup(items = [sealedHead(FUTURE, index('futureType', 'Future'), futureSecret), sealedHead(LOGIN, index('credential', 'Login'), loginSecret)]) {
+const loginHead = () => sealedHead(LOGIN, index('credential', 'Login'), loginSecret)
+const futureHead = () => sealedHead(FUTURE, index('futureType', 'Future'), futureSecret)
+const mcpHead = (secret: Record<string, unknown> = mcpSecret) => sealedHead(FUTURE, { ...index('mcp', 'Future server'), username: null }, secret)
+
+function setup(items = [futureHead(), loginHead()]) {
   const memberVaultKey = { wrappedVaultKey: { descriptor: {
     scope: { organizationId: USER, vaultId: VAULT, memberId: USER }, memberKeyGeneration: 1, wrappedKeyVersion: 1, recipientKeyVersion: 1, recipientFingerprint: 'fingerprint',
   } } }
@@ -100,7 +122,7 @@ function setup(items = [sealedHead(FUTURE, index('futureType', 'Future'), future
     getEntry: vi.fn(async (_token: string, vaultId: string, id: string) => ({
       ...items.find(item => item.entryId === id)!, id, vaultId, organizationId: USER, agentDiscoveryRevisionHighWatermark: '0', deliveryPolicy: 'standard',
     })),
-    updateEntry: vi.fn(), createEntry: vi.fn(),
+    updateEntry: vi.fn(), createEntry: vi.fn(), getActiveGrants: vi.fn(async () => []),
     deleteEntry: vi.fn<Protocol2VaultClient['deleteEntry']>(async () => undefined),
   }
   const cache = {
@@ -111,6 +133,10 @@ function setup(items = [sealedHead(FUTURE, index('futureType', 'Future'), future
     applyActiveDeltaPage: async () => undefined, beginSnapshot: async () => undefined, applySnapshotPage: async () => undefined,
     applyPendingDeltaPage: async () => undefined, completeSnapshot: async () => undefined, removeMissingVaults: async () => undefined,
     removeVault: vi.fn(async () => undefined),
+    readRevisionFloors: async () => new Map(floors),
+    raiseRevisionFloors: async (_user: string, revisions: { vaultId: string; entryId: string; revision: string }[]) => {
+      for (const { vaultId, entryId, revision } of revisions) floors.set(`${vaultId}:${entryId}`, revision)
+    },
   }
   const memberKey = { memberKeyVersion: 1, privateKey: {} as SecretKeyHandle }
   const session = {
@@ -148,8 +174,25 @@ describe('an Entry of a type added after this release', () => {
     expect(cache.removeVault).toHaveBeenCalledWith(USER, VAULT)
   })
 
+  it('moves to Recently Deleted with its unknown content still sealed', async () => {
+    const { data, client } = setup()
+    await data.deleteEntry(VAULT, FUTURE)
+    expect(client.deleteEntry).toHaveBeenCalledOnce()
+    const sent = client.deleteEntry.mock.calls[0]![1]
+    expect(sent).toMatchObject({ vaultId: VAULT, entryId: FUTURE, baseRevision: '1', memberSecret: { descriptor: { resourceRevision: '2', binding: { operation: 5 } } } })
+    const key = await openVaultKey()
+    const expected = { organizationId: USER, vaultId: VAULT, entryId: FUTURE, revision: '2' }
+    await expect(openMemberIndex(sent.newEntryKey, sent.memberIndex, key, expected)).resolves.toMatchObject({ entryType: 'unsupported', memberLabel: 'Future' })
+    await expect(openCurrentMemberSecret(sent.newEntryKey, sent.memberSecret, key, expected)).rejects.toThrow()
+  })
+})
+
+describe.each([
+  ['an Entry of a type added after this release', futureHead],
+  ['an MCP server on the host of a login page', mcpHead],
+] as const)('%s', (_name, closedHead) => {
   it('is refused by every reveal without purging the Vault other Entries are read from', async () => {
-    const { data, cache } = setup()
+    const { data, cache } = setup([closedHead(), loginHead()])
     const deps = { data, clipboard: { available: true, arm: vi.fn() } } as unknown as VaultCommandDeps
     const scope = { vaultId: VAULT, entryId: FUTURE }
     for (const command of [
@@ -163,7 +206,7 @@ describe('an Entry of a type added after this release', () => {
   })
 
   it('never fills, signs in or appears among suggestions on its own site', async () => {
-    const { data } = setup()
+    const { data } = setup([closedHead(), loginHead()])
     const documentId = 'a'.repeat(32)
     const tab = { id: 7, url: PAGE, documentId, browserDocumentId: 'browser-document' }
     const sendFill = vi.fn(async () => ({ status: 'filled' as const }))
@@ -196,7 +239,7 @@ describe('an Entry of a type added after this release', () => {
   })
 
   it('is never offered or accepted as a capture target', async () => {
-    const { data, writer, client } = setup()
+    const { data, writer, client } = setup([closedHead(), loginHead()])
     const captured = { kind: 'login', username: 'ada@example.com', password: 'changed', previousPassword: null } as Parameters<typeof writer.choices>[0]
     const choices = await writer.choices(captured, PAGE)
     expect(choices.targets.map(target => target.action === 'update' ? target.entryId : null)).toEqual([LOGIN])
@@ -212,7 +255,7 @@ describe('an Entry of a type added after this release', () => {
   })
 
   it('cannot be read, shared or granted to an Agent through workspace commands', async () => {
-    const { data, shared } = setup()
+    const { data, shared } = setup([closedHead(), loginHead()])
     const actions = new EntryActions({ ...shared, data, webUrl: () => 'https://web.example.test' })
     const request = vi.fn<WorkspaceOperation['request']>(async () => ({ id: GRANT, vaultId: VAULT, entryId: FUTURE, agentId: AGENT, type: 'granular', methods: 'Inject' }))
     const operation = { signal: new AbortController().signal, assertCurrent: () => undefined, request }
@@ -229,18 +272,106 @@ describe('an Entry of a type added after this release', () => {
     for (const command of commands) await expect(actions.handle(command, operation)).rejects.toThrow()
     expect(request.mock.calls.filter(([, method]) => method !== 'GET')).toEqual([])
   })
+})
 
-  it('moves to Recently Deleted with its unknown content still sealed', async () => {
-    const { data, client } = setup()
+describe('an MCP server', () => {
+  it('is listed with its host kept apart from the sites of login Entries', async () => {
+    const { data } = setup([mcpHead(), loginHead()])
+    await expect(data.refresh()).resolves.toEqual([
+      { id: FUTURE, vaultId: VAULT, vaultName: 'Personal', name: 'Future server', type: 5, host: 'accounts.example.com', updatedAt: '2026-12-16T12:00:00Z' },
+      expect.objectContaining({ id: LOGIN, type: 1 }),
+    ])
+  })
+
+  it('opens only through its own path, in the organization of the authenticated Vault', async () => {
+    const { data, cache } = setup([mcpHead(), loginHead()])
+    await expect(data.revealMcpServer(VAULT, FUTURE)).resolves.toMatchObject({ organizationId: USER, secret: { entryType: 'mcp', content: mcpSecret.content } })
+    await expect(data.revealMcpServer(VAULT, LOGIN)).rejects.toMatchObject({ code: 'unsupported-type' })
+    expect(cache.removeVault).not.toHaveBeenCalled()
+  })
+
+  it('keeps the Vault readable when its own content is damaged', async () => {
+    const { data, cache } = setup([mcpHead({ ...mcpSecret, content: { server: null } }), loginHead()])
+    await expect(data.revealMcpServer(VAULT, FUTURE)).rejects.toMatchObject({ code: 'decrypt-failed' })
+    expect(cache.removeVault).not.toHaveBeenCalled()
+    await expect(data.getMetadata()).resolves.toHaveLength(2)
+    await expect(data.revealEntry(VAULT, LOGIN)).resolves.toMatchObject({ content: { password: PASSWORD } })
+  })
+
+  it('moves to Recently Deleted with the keys that open its tools and sign-in', async () => {
+    projection.openDiscoveryKey.mockReturnValueOnce(await openDiscoveryKey())
+    const { data, client } = setup([mcpHead(), loginHead()])
     await data.deleteEntry(VAULT, FUTURE)
-    expect(client.deleteEntry).toHaveBeenCalledOnce()
     const sent = client.deleteEntry.mock.calls[0]![1]
     expect(sent).toMatchObject({ vaultId: VAULT, entryId: FUTURE, baseRevision: '1', memberSecret: { descriptor: { resourceRevision: '2', binding: { operation: 5 } } } })
-    const key = await openVaultKey()
-    const expected = { organizationId: USER, vaultId: VAULT, entryId: FUTURE, revision: '2' }
-    await expect(openMemberIndex(sent.newEntryKey, sent.memberIndex, key, expected)).resolves.toMatchObject({ entryType: 'unsupported', memberLabel: 'Future' })
-    await expect(openCurrentMemberSecret(sent.newEntryKey, sent.memberSecret, key, expected)).rejects.toThrow()
+    await expect(openCurrentMemberSecret(sent.newEntryKey, sent.memberSecret, await openVaultKey(), { organizationId: USER, vaultId: VAULT, entryId: FUTURE, revision: '2' }))
+      .resolves.toMatchObject({ entryType: 'mcp', content: mcpSecret.content })
   })
+
+  it('gets no next revision from any writer when its keys change outside one state key rotation', async () => {
+    const { writer, client } = setup([mcpHead(), loginHead()])
+    const [vault, detail] = [await client.getVault(), await client.getEntry('token', VAULT, FUTURE)]
+    const update = async (content: typeof mcpSecret.content) => writer.prepareEntryUpdate(vault as never, detail as never, mcpSecret as never,
+      { ...mcpSecret, content } as never, await openVaultKey(), await openDiscoveryKey(), () => undefined)
+    await expect(update({ ...mcpSecret.content, catalogKey: { value: 'B'.repeat(42) + 'E' } })).rejects.toThrow()
+    expect(client.getActiveGrants).not.toHaveBeenCalled()
+    await expect(update({ ...mcpSecret.content, notes: 'kept keys' } as never)).resolves.toBeDefined()
+  })
+
+  it.each([
+    ['MCP server', mcpHead],
+    ['Key', () => sealedHead(FUTURE, { ...index('key', 'Key'), username: null, urlDomain: null }, keySecret)],
+  ])('%s is not moved to Recently Deleted from a revision other than the verified one', async (_type, head) => {
+    floors.set(`${VAULT}:${FUTURE}`, '2')
+    const { data, client } = setup([head(), loginHead()])
+    const repair = vi.spyOn(data, 'repair')
+    await expect(data.deleteEntry(VAULT, FUTURE)).rejects.toBeInstanceOf(Protocol2MutationConflictError)
+    expect(client.deleteEntry).not.toHaveBeenCalled()
+    expect(repair).toHaveBeenCalledOnce()
+    floors.clear()
+  })
+})
+
+describe('the highest revision seen on this device', () => {
+  beforeEach(() => floors.clear())
+
+  it('comes from what was opened, and from own saves', async () => {
+    const { data } = setup()
+    await data.refresh()
+    expect(floors.get(`${VAULT}:${LOGIN}`)).toBe('1')
+    await expect(data.localEntryRevision(VAULT, LOGIN)).resolves.toBe('1')
+    await data.noteEntryRevision(VAULT, LOGIN, '2')
+    await data.noteEntryRevision(VAULT, LOGIN, '1')
+    expect(floors.get(`${VAULT}:${LOGIN}`)).toBe('2')
+    await expect(data.localEntryRevision(VAULT, AGENT)).resolves.toBeNull()
+  })
+
+  it('keeps nothing changeable when it could not be stored', async () => {
+    const { data, cache } = setup()
+    cache.raiseRevisionFloors = async () => { throw new Error('read-only store') }
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await data.refresh()
+    expect(error.mock.calls.map(call => String(call[0]))).toEqual(['[palladin] entry revision floor not stored'])
+    await expect(data.localEntryRevision(VAULT, LOGIN)).resolves.toBeNull()
+    expect(BigInt((await data.entryRevisionFloor(VAULT, LOGIN))!)).toBeGreaterThan(1n)
+    error.mockRestore()
+  })
+
+  it('survives a restart, and a copy that went back is not current', async () => {
+    await setup().data.noteEntryRevision(VAULT, LOGIN, '2')
+    const restarted = setup()
+    await restarted.data.refresh()
+    await expect(restarted.data.localEntryRevision(VAULT, LOGIN)).resolves.toBeNull()
+    await expect(restarted.data.entryRevisionFloor(VAULT, LOGIN)).resolves.toBe('2')
+    expect(floors.get(`${VAULT}:${LOGIN}`)).toBe('2')
+  })
+})
+
+it('creates no MCP server through the generic Entry routes', async () => {
+  const { data, client } = setup()
+  await data.refresh()
+  await expect(data.saveSharedCopy(mcpSecret as never, VAULT, async () => undefined)).rejects.toMatchObject({ code: 'unsupported-type' })
+  expect(client.createEntry).not.toHaveBeenCalled()
 })
 
 describe('a passkey Entry', () => {

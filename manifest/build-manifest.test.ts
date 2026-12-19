@@ -170,6 +170,7 @@ describe("buildManifest (chromium)", () => {
         "webNavigation",
         "scripting",
         "sidePanel",
+        "identity",
       ]),
     );
   });
@@ -201,7 +202,7 @@ describe("buildManifest (firefox)", () => {
 
   it("does not request Chromium-only offscreen or native messaging permissions", () => {
     expect(new Set(manifest.permissions)).toEqual(
-      new Set(["storage", "activeTab", "alarms", "scripting", "webNavigation"]),
+      new Set(["storage", "activeTab", "alarms", "scripting", "webNavigation", "identity"]),
     );
   });
 

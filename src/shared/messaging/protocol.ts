@@ -22,6 +22,7 @@
  */
 
 export const BRIDGE_CHANNEL = "palladin.bridge.v1" as const;
+import { mcpHandoverRequest, mcpHandoverResponse, type McpHandoverRequest, type McpHandoverResponse } from './mcp-handover';
 import { sharePageRequest, sharePageResponse, type SharePageRequest, type SharePageResponse } from './share-save';
 import { isPasskeyRequestId, passkeyPageRequest, passkeyPageResult, type PasskeyPageRequest, type PasskeyPageResult } from './passkey';
 
@@ -42,7 +43,9 @@ export type BridgeMessage =
   | { readonly type: "webauthn/cancel"; readonly requestId: string }
   | { readonly type: "webauthn/result"; readonly requestId: string; readonly result: PasskeyPageResult }
   | { readonly type: 'share-save/request'; readonly request: SharePageRequest }
-  | { readonly type: 'share-save/response'; readonly response: SharePageResponse };
+  | { readonly type: 'share-save/response'; readonly response: SharePageResponse }
+  | { readonly type: 'mcp-handover/request'; readonly request: McpHandoverRequest }
+  | { readonly type: 'mcp-handover/response'; readonly response: McpHandoverResponse };
 
 export type BridgeMessageType = BridgeMessage["type"];
 
@@ -56,6 +59,8 @@ const BRIDGE_MESSAGE_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   "webauthn/result",
   'share-save/request',
   'share-save/response',
+  'mcp-handover/request',
+  'mcp-handover/response',
 ]);
 
 /** Envelope wrapping a {@link BridgeMessage} for the window.postMessage transport. */
@@ -100,6 +105,10 @@ export function isBridgeMessage(value: unknown): value is BridgeMessage {
       return sharePageRequest.safeParse(message.request).success;
     case 'share-save/response':
       return sharePageResponse.safeParse(message.response).success;
+    case 'mcp-handover/request':
+      return mcpHandoverRequest.safeParse(message.request).success;
+    case 'mcp-handover/response':
+      return mcpHandoverResponse.safeParse(message.response).success;
     default: {
       const _exhaustive: never = message;
       return _exhaustive;

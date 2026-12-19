@@ -16,6 +16,7 @@ export function filterEntries(
     (entry) =>
       entry.name.toLowerCase().includes(q) ||
       (entry.urlDomain?.toLowerCase().includes(q) ?? false) ||
-      (entry.username?.toLowerCase().includes(q) ?? false),
+      (entry.username?.toLowerCase().includes(q) ?? false) ||
+      (entry.host?.toLowerCase().includes(q) ?? false),
   );
 }

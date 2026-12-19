@@ -22,7 +22,9 @@ import { currentSecretCaptureDocument, secretCaptureCoordinator, secretCaptureFr
 import { PopupViewStore } from "./popup-view";
 import { shareSource } from './share-save/source';
 import { isConnectionCommand, handleConnectionCommand, saveConnectionSharingPreference } from "./config/connection-commands";
-import { workspaceService } from './workspace/runtime';
+import { activePanelUrl, mcpHandover, workspaceService } from './workspace/runtime';
+import { isPanelSender } from './mcp/handover';
+import { MCP_HANDOVER_CHANNEL } from '../shared/messaging/mcp-handover';
 import { automaticFillSession } from './session/automatic-fill-session';
 import { isSharedUnlockLinkSettingsCommand } from '../shared/messaging/shared-unlock-link-settings';
 import { handleSharedUnlockLinkSettings } from './shared-unlock/link-settings-runtime';
@@ -479,7 +481,22 @@ chrome.runtime.onConnect.addListener((port) => {
       });
       return;
     }
-    if (raw.type === 'share-save/response') return;
+    if (raw.type === 'share-save/response' || raw.type === 'mcp-handover/response') return;
+    if (raw.type === 'mcp-handover/request') {
+      void (async () => {
+        await initializeServerConfig();
+        const isPanel = () => isPanelSender(port.sender, chrome.runtime.id, browserDocumentIdForTab, activePanelUrl());
+        // No answer at all: another site must not learn that the extension is installed.
+        if (!isPanel()) return;
+        const status = await mcpHandover.answer(raw.request).catch(() => 'unavailable' as const);
+        if (!isPanel()) return;
+        port.postMessage({ type: 'mcp-handover/response', response: { channel: MCP_HANDOVER_CHANNEL, type: 'response', requestId: raw.request.requestId, status } });
+        if (status !== 'accepted') return;
+        void chrome.runtime.sendMessage({ type: 'mcp-handover/changed' }).catch(() => undefined);
+        void chrome.action.openPopup?.().catch(() => undefined);
+      })().catch(() => undefined);
+      return;
+    }
     const reply = routePortMessage(raw);
     if (reply) port.postMessage(reply);
   }));
