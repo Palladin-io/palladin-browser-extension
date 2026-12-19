@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react';
 import { PopupIcon } from '../components/PopupIcon';
 import { useI18n, type TranslationKey } from '../i18n';
 
@@ -14,35 +14,30 @@ const CHANNEL_TEXT: Record<Channel, { label: TranslationKey; description: Transl
   1: { label: 'grant.get', description: 'grant.getDesc' },
 };
 
-function scrollParent(node: HTMLElement): Element {
-  for (let element = node.parentElement; element; element = element.parentElement) {
-    const { overflowY } = getComputedStyle(element);
-    if ((overflowY === 'auto' || overflowY === 'scroll') && element.scrollHeight > element.clientHeight) return element;
-  }
-  return document.scrollingElement ?? document.documentElement;
-}
-
-// Centres the open list in its scroll container when it does not fit, and scrolls back on close.
-function useRevealWhileOpen(open: boolean, trigger: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
-  const restore = useRef<(() => void) | null>(null);
+// Opens towards the side with more room (upwards near the bottom of the review) and never leaves the popup.
+function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
+  const [style, setStyle] = useState<CSSProperties>({ position: 'fixed', visibility: 'hidden' });
   useLayoutEffect(() => {
-    if (!open) {
-      restore.current?.();
-      restore.current = null;
-      return;
-    }
-    if (!trigger.current || !list.current) return;
-    const scroller = scrollParent(list.current);
-    const isPage = scroller === document.scrollingElement || scroller === document.documentElement;
-    const view = isPage ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
-    const top = trigger.current.getBoundingClientRect().top;
-    const bottom = list.current.getBoundingClientRect().bottom;
-    if (top >= view.top && bottom <= view.bottom) return;
-    const previous = scroller.scrollTop;
-    const behavior: ScrollBehavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-    scroller.scrollBy({ top: (top + bottom) / 2 - (view.top + view.bottom) / 2, behavior });
-    restore.current = () => scroller.scrollTo({ top: previous, behavior });
+    if (!open) return;
+    const place = () => {
+      const rect = trigger.current?.getBoundingClientRect();
+      if (!rect || !list.current) return;
+      const below = window.innerHeight - rect.bottom - 8;
+      const above = rect.top - 8;
+      const up = list.current.scrollHeight > below && above > below;
+      setStyle({ position: 'fixed', left: rect.left, width: rect.width, maxHeight: up ? above : below, zIndex: 100,
+        ...(up ? { top: 'auto', bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4, bottom: 'auto' }) });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+      setStyle({ position: 'fixed', visibility: 'hidden' });
+    };
   }, [open, trigger, list]);
+  return style;
 }
 
 export function GrantMethodsSelect({ requested, value, disabled, onChange }: {
@@ -58,7 +53,7 @@ export function GrantMethodsSelect({ requested, value, disabled, onChange }: {
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const expanded = open && !disabled;
-  useRevealWhileOpen(expanded, trigger, list);
+  const listStyle = useListPlacement(expanded, trigger, list);
   useEffect(() => {
     if (!expanded) return;
     list.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
@@ -108,7 +103,7 @@ export function GrantMethodsSelect({ requested, value, disabled, onChange }: {
       <span className={summary ? undefined : 'grant-methods-placeholder'}>{summary || t('grant.methodsPlaceholder')}</span>
       <PopupIcon name="chevron" />
     </button>
-    {expanded ? <div className="filter-options grant-methods-options" id={id} ref={list} role="listbox"
+    {expanded ? <div className="filter-options grant-methods-options" id={id} ref={list} role="listbox" style={listStyle}
       aria-label={t('grant.methods')} aria-multiselectable>
       {option('all', allSelected, t('grant.allChannels'),
         t(requested === ALL_CHANNELS ? 'grant.allChannelsDesc' : 'grant.allRequestedDesc'),

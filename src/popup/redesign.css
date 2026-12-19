@@ -1854,7 +1854,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .grant-methods-hint .popup-icon, .grant-direct-warning .popup-icon { width: 14px; height: 14px; }
 .grant-direct-warning { display: inline-flex; margin-left: 6px; color: var(--cv-pending); }
 .grant-methods-select .grant-methods-placeholder { color: var(--cv-t3); }
-.filter-options.grant-methods-options { width: 100%; max-width: none; max-height: none; }
+.filter-options.grant-methods-options { max-width: none; }
 .grant-methods-options > button { align-items: flex-start; }
 .grant-methods-options > button:first-child { margin-bottom: 4px; border-bottom: 1px solid var(--cv-border); border-radius: 5px 5px 0 0; }
 .grant-methods-options > button > .popup-icon { margin-top: 1px; }
