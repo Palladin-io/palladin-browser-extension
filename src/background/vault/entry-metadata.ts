@@ -9,12 +9,13 @@
  * MemberSecret and are opened only for an explicit fill/reveal operation.
  */
 
-import { matchesTab } from "./domain";
+import { matchesPasskeyRpId, matchesTab } from "./domain";
 
 export const ENTRY_TYPE_KEY = 0 as const;
 export const ENTRY_TYPE_CREDENTIAL = 1 as const;
 export const ENTRY_TYPE_SCRIPT = 2 as const;
 export const ENTRY_TYPE_CREDIT_CARD = 3 as const;
+export const ENTRY_TYPE_PASSKEY = 4 as const;
 /** A remote MCP server: its own detail and grant flows, never the generic ones. */
 export const ENTRY_TYPE_MCP = 5 as const;
 /** A type added after this version: only its label is shown, its content stays closed. */
@@ -24,6 +25,7 @@ export type EntryTypeCode =
   | typeof ENTRY_TYPE_CREDENTIAL
   | typeof ENTRY_TYPE_SCRIPT
   | typeof ENTRY_TYPE_CREDIT_CARD
+  | typeof ENTRY_TYPE_PASSKEY
   | typeof ENTRY_TYPE_MCP
   | typeof ENTRY_TYPE_UNSUPPORTED;
 
@@ -35,8 +37,9 @@ export interface EntryMetadata {
   readonly vaultName: string;
   readonly name: string;
   readonly type: EntryTypeCode;
-  /** Credential username from MemberIndex; absent for other entry types. */
+  /** Credential username or passkey account from MemberIndex; absent for other entry types. */
   readonly username?: string;
+  /** Credential site, or the rpId of a passkey. */
   readonly urlDomain?: string;
   /** Host of an MCP server. Kept out of `urlDomain`, so no autofill or capture rule can match it to a page. */
   readonly host?: string;
@@ -52,6 +55,19 @@ export function entriesForTab(
 ): EntryMetadata[] {
   if (!tabUrl) return [];
   return entries.filter((entry) => matchesTab(tabUrl, entry.urlDomain));
+}
+
+/**
+ * Entries the popup lists first for the active tab. Display only: a passkey listed
+ * here cannot be filled, and the page surfaces never use this list.
+ */
+export function popupEntriesForTab(
+  entries: readonly EntryMetadata[],
+  tabUrl: string | undefined | null,
+): EntryMetadata[] {
+  return entries.filter((entry) => entry.type === ENTRY_TYPE_PASSKEY
+    ? matchesPasskeyRpId(tabUrl, entry.urlDomain)
+    : matchesTab(tabUrl, entry.urlDomain));
 }
 
 /**

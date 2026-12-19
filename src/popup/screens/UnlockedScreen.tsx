@@ -34,6 +34,8 @@ import { SearchBar } from '../components/SearchBar';
 import { GeneratorPanel } from '../generator/GeneratorPanel';
 import { createVaultClient, type VaultClient } from '../vault/client';
 import { filterEntries } from '../vault/filter';
+import { ENTRY_CREDENTIAL, ENTRY_CREDIT_CARD, ENTRY_KEY, ENTRY_PASSKEY, ENTRY_SCRIPT } from '../vault/entry-type';
+import { FilterSelect } from '../components/FilterSelect';
 import { useVaultList } from '../vault/useVaultList';
 import { OneClickSiteEntries } from './OneClickSettings';
 import { configuredPanelUrl } from '@shared/config/web-app';
@@ -136,6 +138,7 @@ function UnlockedContent({
     if (node) node.scrollTop = navigation.state.scrollTop;
   }, [navigation.state.scrollTop, selected]);
   const vaultOptions = useMemo(() => [...new Map(list.all.map(entry => [entry.vaultId, entry.vaultName])).entries()], [list.all]);
+  const [typeFilter, setTypeFilter] = useState<string[]>([]);
   const pendingShare = usePendingShareSave(shareRevision);
   const [heldShare, setHeldShare] = useState<typeof pendingShare>(null);
   const [shareDismissed, setShareDismissed] = useState<string | null>(null);
@@ -154,8 +157,9 @@ function UnlockedContent({
 
   const searching = query.trim().length > 0;
   const results = useMemo(
-    () => filterEntries(list.all, query).filter(entry => vaultFilter === null || vaultFilter.includes(entry.vaultId)),
-    [list.all, query, vaultFilter],
+    () => filterEntries(list.all, query).filter(entry => (vaultFilter === null || vaultFilter.includes(entry.vaultId))
+      && (typeFilter.length === 0 || typeFilter.includes(String(entry.type)))),
+    [list.all, query, vaultFilter, typeFilter],
   );
 
   if (visibleShare && visibleShare.id !== shareDismissed) {
@@ -274,7 +278,7 @@ function UnlockedContent({
             onBack={() => { setScope(null); setView(auditTarget?.kind === 'share' ? 'shares' : auditTarget ? 'grants' : 'vault'); }}
             onOpenEntry={(entry) => { setAuditTarget(undefined); navigation.update({ view: 'vault', scope: null, selected: entryRef(entry) }); }}
             onOpenAgent={(agent) => { setAuditTarget(undefined); setGrantAgent(agent); navigation.update({ view: 'grants', scope: null }); }}
-            onOpenVault={(vaultId) => { setAuditTarget(undefined); navigation.update({ view: 'vault', scope: null, selected: null, query: '', vaultFilter: [vaultId], scrollTop: 0, visibleCount: 100 }); }}
+            onOpenVault={(vaultId) => { setAuditTarget(undefined); setTypeFilter([]); navigation.update({ view: 'vault', scope: null, selected: null, query: '', vaultFilter: [vaultId], scrollTop: 0, visibleCount: 100 }); }}
             entryId={scope?.id}
             vaultId={auditTarget?.vaultId ?? scope?.vaultId}
           />
@@ -329,10 +333,20 @@ function UnlockedContent({
                       }} /><PopupIcon name="check" /><PopupIcon name="vault" /><span>{name}</span></label>)}
                     </div>
                   </details>
+                  <div className="vault-type-filter">
+                    <FilterSelect multiple aria-label={t('entry.type')} value={typeFilter} onValueChange={value => { setTypeFilter(value); setSelected(null); navigation.update({ scrollTop: 0, visibleCount: 100 }); }}>
+                      <option value="">{t('vault.typeAll')}</option>
+                      <option value={String(ENTRY_CREDENTIAL)}>{t('entry.typeCredential')}</option>
+                      <option value={String(ENTRY_PASSKEY)}>{t('vault.typePasskeys')}</option>
+                      <option value={String(ENTRY_KEY)}>{t('entry.typeKey')}</option>
+                      <option value={String(ENTRY_CREDIT_CARD)}>{t('entry.typeCard')}</option>
+                      <option value={String(ENTRY_SCRIPT)}>{t('entry.typeScript')}</option>
+                    </FilterSelect>
+                  </div>
                   <ListSection title="">
                     {results.length === 0 ? (
                       <p className="vault-empty">
-                        {searching || vaultFilter !== null ? t('vault.noResults') : t('vault.empty')}
+                        {searching || vaultFilter !== null || typeFilter.length > 0 ? t('vault.noResults') : t('vault.empty')}
                       </p>
                     ) : (
                       <EntryList

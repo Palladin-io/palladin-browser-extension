@@ -1088,5 +1088,15 @@
   "submission.usedByMcp": "An MCP server with Agent access uses this key. Change the key in the web panel.",
   "mcp.olderData": "Palladin returned older data than this device has seen.",
   "mcp.headerPrefix": "Header prefix",
-  "mcp.recipientChanged": "The key of {agent} has changed. Revoke its access first, then grant it again."
+  "mcp.recipientChanged": "The key of {agent} has changed. Revoke its access first, then grant it again.",
+  "entry.typePasskey": "Passkey",
+  "vault.typeAll": "All types",
+  "vault.typePasskeys": "Passkeys",
+  "passkey.service": "Service",
+  "passkey.account": "Account",
+  "passkey.signature": "Signature",
+  "passkey.postQuantum": "Post-quantum ({algorithm})",
+  "passkey.standard": "Standard ({algorithm})",
+  "passkey.privateKey": "Private key",
+  "passkey.keyWarning": "Anyone with this key can sign in to this account."
 }

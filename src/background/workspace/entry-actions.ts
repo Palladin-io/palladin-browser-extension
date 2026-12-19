@@ -10,6 +10,7 @@ import {
   listCanonicalGrantableFieldIds,
   GRANT_DELIVERY_POLICY,
   type currentVaultPlaintext,
+  type EntryShareField,
   createEntryShareSnapshot,
   entryShareFields,
   entryShareFragment,
@@ -43,6 +44,22 @@ import type { EntrySignInView } from '../../shared/workspace/commands';
 function signInView(secret: currentVaultPlaintext.MemberSecretV1): EntrySignInView {
   if (secret.entryType !== 'credential') return { status: 'unsupported' };
   return { status: 'methods', methods: readSignInMethods(secret).map(method => ({ id: method.id, provider: method.binding.provider, account: method.binding.account, agentVisible: method.agentVisible })) };
+}
+
+type PasskeySecret = Extract<currentVaultPlaintext.MemberSecretV1, { entryType: 'passkey' }>;
+
+/** The core's field list is a share projection and carries no passkey, so its own fields are listed here. */
+function passkeyFields(secret: PasskeySecret): EntryShareField[] {
+  const { rpId, username, algorithm, createdAt, privateKey, notes, customFields } = secret.content;
+  const common = entryShareFields({ ...secret, entryType: 'key', content: { value: '', notes, customFields } }).fields;
+  return [
+    { id: 'passkey.rpId', label: '', type: 'text', value: rpId },
+    ...(username ? [{ id: 'passkey.username', label: '', type: 'text', value: username } as const] : []),
+    { id: 'passkey.algorithm', label: '', type: 'text', value: algorithm === -49 ? 'ML-DSA-65' : 'ES256' },
+    ...(createdAt ? [{ id: 'passkey.createdAt', label: '', type: 'text', value: createdAt } as const] : []),
+    { id: 'passkey.privateKey', label: '', type: 'concealed', value: privateKey },
+    ...common.filter(field => field.id !== 'key.value'),
+  ];
 }
 
 interface OpenedGrantReason {
@@ -179,7 +196,7 @@ export class EntryActions {
       operation.assertCurrent();
       const secret = await this.deps.data.revealCurrentEntry(command.vaultId, command.entryId);
       operation.assertCurrent();
-      const fields = entryShareFields(secret).fields;
+      const fields = secret.entryType === 'passkey' ? passkeyFields(secret) : entryShareFields(secret).fields;
       if (command.type === 'workspace/detail') return {
         ok: true,
         data: {
@@ -201,6 +218,7 @@ export class EntryActions {
       operation,
       'read',
       async ({ vault, detail, secret }) => {
+        if (secret.entryType === 'passkey') throw new WorkspaceError('invalid');
         const challenge = (await operation.request(
           `${this.path(command)}/creation-challenge`,
           'POST',
@@ -362,6 +380,7 @@ export class EntryActions {
       operation,
       command.type === 'workspace/approve-grant' ? 'write' : 'read',
       async ({ vault, detail, secret, vaultKey, assertEpoch }) => {
+        if (secret.entryType === 'passkey') throw new WorkspaceError('invalid');
         const requestedMethods = methodsMask(grant.methods);
         const fieldIds = listCanonicalGrantableFieldIds(secret);
         if (

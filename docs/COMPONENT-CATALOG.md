@@ -39,6 +39,7 @@ The root `design/workbench/COMPONENTS.md` routes the offline mockup workflow.
 | Loading | `components/ListSkeleton.tsx`, `components/LoadingSkeleton.tsx`, `components/Spinner.tsx` | Choose the existing state for the affected surface. |
 | Error | `workspace/WorkspaceError.tsx` | Existing workspace error treatment. |
 | Inbox / grant approval | `workspace/GrantsPanel.tsx` | Reuse policy form, duration/operation/field controls and decision actions; they are not separate exported design controls. |
+| Danger zone | `components/DangerZone.tsx` | Red "Danger Zone" label and one sentence for any risk in a form or dialog, directly beside the exposed value or directly above the action buttons. |
 | Inbox decision bar | `components/PinnedActions.tsx` | Deny/Approve pinned to the bottom of a scrolling Inbox detail (`pinned-detail`): secondary left, primary right at 1:2, or one full-width action (`single`). A trashed submission's Restore is `secondary` (surface + border), never `subtle`. |
 | Agent submission review | `workspace/SubmissionDetail.tsx` | Pending submissions sit above grant requests in the Inbox. Values are verified and decrypted in the worker; concealed values are fetched only on reveal or copy. |
 | Sharing | `workspace/SharingOverview.tsx`, `workspace/SharingPanel.tsx` | Overview/detail and Entry-context creation respectively. |

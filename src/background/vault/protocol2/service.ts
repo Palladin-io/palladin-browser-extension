@@ -28,6 +28,7 @@ import {
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_MCP,
+  ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
   type EntryMetadata,
@@ -829,7 +830,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
             vaultId: vault.id,
             entryId,
             ...material,
-            deliveryPolicy: entry.secret.entryType === 'creditCard' ? 'injectOnly' : 'standard',
+            deliveryPolicy: ['creditCard', 'passkey'].includes(entry.secret.entryType) ? 'injectOnly' : 'standard',
           })
         })
       } catch (error) {
@@ -1802,17 +1803,16 @@ function customFieldAccess(
   return access
 }
 
-// Exhaustive, so a type added to the crypto package cannot pass for a Credential with a site.
 const UNRECORDED_FLOOR = (2n ** 64n).toString()
 
+/** A type the crypto package adds must be mapped here explicitly: no default may make it a Credential. */
 const ENTRY_TYPE_CODES: Record<ReadVaultEntryTypeName, EntryTypeCode> = {
-  credential: ENTRY_TYPE_CREDENTIAL,
   key: ENTRY_TYPE_KEY,
+  credential: ENTRY_TYPE_CREDENTIAL,
   script: ENTRY_TYPE_SCRIPT,
   creditCard: ENTRY_TYPE_CREDIT_CARD,
+  passkey: ENTRY_TYPE_PASSKEY,
   mcp: ENTRY_TYPE_MCP,
-  // The core reads it, but no view or fill rule here handles it yet.
-  passkey: ENTRY_TYPE_UNSUPPORTED,
   unsupported: ENTRY_TYPE_UNSUPPORTED,
 }
 
