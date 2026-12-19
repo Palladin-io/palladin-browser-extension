@@ -112,6 +112,8 @@ export class McpAddFlow {
     const server = readMcpSource(source, text => publicHttpsUrl(text)?.hostname ?? null).servers[0];
     const url = publicHttpsUrl(server?.url);
     if (!server || !url) throw new WorkspaceError('invalid');
+    // Before anything else is awaited: the popup asks for this access in the same click.
+    const absent = await this.deps.platform.access.contains([url.origin]) ? [] : [url.origin];
     const vaultId = await this.defaultVaultId();
     if (!vaultId) throw new WorkspaceError('invalid');
     const { auth, keyHeaderCandidates } = server;
@@ -121,7 +123,7 @@ export class McpAddFlow {
       headerOptions: keyHeaderCandidates.length ? keyHeaderCandidates : null,
       key: auth?.secret ? { headerName: auth.headerName, prefix: auth.prefix, source: { kind: 'new', value: auth.secret } } : null,
       keyHint: auth ?? { headerName: DEFAULT_KEY_HEADER, prefix: '' },
-    }, auth !== null || keyHeaderCandidates.length > 0);
+    }, auth !== null || keyHeaderCandidates.length > 0, absent);
   }
 
   /**
@@ -160,7 +162,12 @@ export class McpAddFlow {
       keyHint: { headerName: DEFAULT_KEY_HEADER, prefix: '' } }, method === 'header');
   }
 
-  private begin(server: FlowServer, usesKey: boolean): void { this.contact(this.newFlow(server), usesKey); }
+  /** `absent`: access this flow asked for, given back with it even when granted before the flow existed. */
+  private begin(server: FlowServer, usesKey: boolean, absent: readonly string[] = []): void {
+    const flow = this.newFlow(server);
+    for (const origin of absent) flow.grantedOrigins.add(origin);
+    this.contact(flow, usesKey);
+  }
 
   private newFlow(server: FlowServer): Flow {
     if (this.flow) this.discard(this.flow.id);
