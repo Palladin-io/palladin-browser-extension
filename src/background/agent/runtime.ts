@@ -1,3 +1,4 @@
+import { passkeyRequests } from '../passkey/runtime';
 import { initCryptoCore } from '../../shared/crypto/core';
 import { isAgentCaptureOutcome, type AgentCaptureMessage, type AgentCaptureOutcome } from '@shared/messaging/agent-capture';
 import { gateAgentFillDeps } from "./gated-deps";
@@ -87,6 +88,8 @@ let lifecycleVersion = 0;
 let lastImmediateReconnectAt: number | null = null;
 
 const agentFillDeps: AgentFillDeps = {
+  armPasskey: (tabId, documentId, rpId) => passkeyRequests.armAgent(tabId, documentId, rpId),
+  answerPasskey: (tabId, requestId, assertion) => passkeyRequests.answerAgent(tabId, requestId, assertion),
   async probeTarget(tabId, targetUrl) {
     // Browser-owned tab metadata distinguishes an absent tab from an unavailable
     // content script. Only the requested tab is inspected; no metadata is returned.

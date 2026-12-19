@@ -24,6 +24,12 @@ export function gateAgentFillDeps(
       return isActive() && prepared ? { ...prepared, deps: gateAgentFillDeps(prepared.deps, isActive) } : null;
     },
     currentAutomaticFillSession: () => isActive() ? deps.currentAutomaticFillSession?.() ?? null : null,
+    ...(deps.armPasskey ? { armPasskey: deps.armPasskey } : {}),
+    // A refusal (`null`) must still reach the page after the connection closed.
+    async answerPasskey(tabId, requestId, assertion) {
+      if (!deps.answerPasskey || (assertion !== null && !isActive())) return false;
+      return deps.answerPasskey(tabId, requestId, assertion);
+    },
     async fillDeferred(tabId, message) {
       if (!isActive() || !deps.fillDeferred) return null;
       const response = await deps.fillDeferred(tabId, message);

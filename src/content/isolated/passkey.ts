@@ -95,6 +95,8 @@ export class PasskeyController {
     if (this.current !== current) return;
     const result = beginResult(raw);
     const conditional = current.request.kind === 'get' && current.request.conditional;
+    // The armed Agent answers through the worker; Palladin shows nothing in its tab.
+    if (result?.status === 'agent') return;
     if (result?.status === 'locked') {
       current.locked = true;
       // Field suggestions already offer the unlock; a window appears only for an explicit request.
@@ -162,7 +164,7 @@ export class PasskeyController {
 function beginResult(raw: unknown): PasskeyBeginResult | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
-  if (value.status === 'fallback' || value.status === 'locked' || value.status === 'review') return { status: value.status };
+  if (value.status === 'fallback' || value.status === 'locked' || value.status === 'review' || value.status === 'agent') return { status: value.status };
   if (value.status !== 'choices' || typeof value.rpId !== 'string' || !Array.isArray(value.choices)) return null;
   const choices = value.choices.filter(isChoice);
   return choices.length === value.choices.length ? { status: 'choices', rpId: value.rpId, choices } : null;
