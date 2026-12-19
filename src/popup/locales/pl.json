@@ -1115,5 +1115,7 @@
   "mcp.scope.readWriteUnmarked": "Odczyt i zapis",
   "mcp.scope.unmarkedTool": "Obejmuje nieoznaczone narzędzia: {count}",
   "mcp.scope.unmarkedTools": "Obejmuje nieoznaczone narzędzia: {count}",
-  "mcp.scopeChangeFailed": "Nie udało się zmienić zakresu. Spróbuj ponownie."
+  "mcp.scopeChangeFailed": "Nie udało się zmienić zakresu. Spróbuj ponownie.",
+  "vault.filterSearch": "Szukaj sejfu",
+  "vault.filterNoMatch": "Brak pasujących sejfów"
 }
