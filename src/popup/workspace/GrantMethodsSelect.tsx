@@ -1,18 +1,16 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react';
 import { PopupIcon } from '../components/PopupIcon';
 import { useI18n, type TranslationKey } from '../i18n';
+import { GRANT_CREDENTIAL_DELIVERY_METHODS, GRANT_METHODS } from '@palladin/crypto';
 
-// Grant method bits in display order, from the Palladin extension to Direct (get).
-const CHANNELS = [4, 2, 8, 16, 1] as const;
-const ALL_CHANNELS = 31;
-type Channel = (typeof CHANNELS)[number];
-const CHANNEL_TEXT: Record<Channel, { label: TranslationKey; description: TranslationKey }> = {
-  4: { label: 'grant.inject', description: 'grant.injectDesc' },
-  2: { label: 'grant.exec', description: 'grant.execDesc' },
-  8: { label: 'grant.hermes', description: 'grant.hermesDesc' },
-  16: { label: 'grant.playwright', description: 'grant.playwrightDesc' },
-  1: { label: 'grant.get', description: 'grant.getDesc' },
-};
+// Credential delivery channels in display order, from the Palladin extension to Direct (get).
+const CHANNELS = [
+  { bit: GRANT_METHODS.inject, label: 'grant.inject', description: 'grant.injectDesc' },
+  { bit: GRANT_METHODS.exec, label: 'grant.exec', description: 'grant.execDesc' },
+  { bit: GRANT_METHODS.hermes, label: 'grant.hermes', description: 'grant.hermesDesc' },
+  { bit: GRANT_METHODS.playwright, label: 'grant.playwright', description: 'grant.playwrightDesc' },
+  { bit: GRANT_METHODS.get, label: 'grant.get', description: 'grant.getDesc' },
+] as const satisfies readonly { bit: number; label: TranslationKey; description: TranslationKey }[];
 
 // Opens upwards whenever there is reasonable room above; never leaves the popup.
 function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
@@ -40,10 +38,10 @@ function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>,
   return style;
 }
 
-export function GrantMethodsSelect({ requested, restricted = false, value, disabled, onChange }: {
+export function GrantMethodsSelect({ requested, allowed, value, disabled, onChange }: {
   requested: number;
-  /** Only a ScriptExecution request keeps the approver to its requested channels. */
-  restricted?: boolean;
+  /** Channels the approver may choose; the rest stay visible but disabled. */
+  allowed: number;
   value: number;
   disabled?: boolean;
   onChange(value: number): void;
@@ -67,10 +65,11 @@ export function GrantMethodsSelect({ requested, restricted = false, value, disab
   }, [expanded]);
 
   // "All" is the explicit requested mask, never an open-ended flag, so a later channel never widens the grant.
-  const allSelected = requested !== 0 && (value & requested) === requested;
-  const summary = allSelected && requested === ALL_CHANNELS
+  const all = requested & allowed;
+  const allSelected = all !== 0 && (value & all) === all;
+  const summary = allSelected && all === GRANT_CREDENTIAL_DELIVERY_METHODS
     ? t('grant.allChannels')
-    : CHANNELS.filter(bit => value & bit).map(bit => t(CHANNEL_TEXT[bit].label)).join(', ');
+    : CHANNELS.filter(({ bit }) => value & bit).map(({ label }) => t(label)).join(', ');
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -108,17 +107,17 @@ export function GrantMethodsSelect({ requested, restricted = false, value, disab
     {expanded ? <div className="filter-options grant-methods-options" id={id} ref={list} role="listbox" style={listStyle}
       aria-label={t('grant.methods')} aria-multiselectable>
       {option('all', allSelected, t('grant.allChannels'),
-        t(requested === ALL_CHANNELS ? 'grant.allChannelsDesc' : 'grant.allRequestedDesc'),
-        () => onChange(allSelected ? 0 : requested), requested === 0)}
-      {CHANNELS.map(bit => option(String(bit), !!(value & bit),
+        t(all === GRANT_CREDENTIAL_DELIVERY_METHODS ? 'grant.allChannelsDesc' : 'grant.allRequestedDesc'),
+        () => onChange(allSelected ? 0 : all), all === 0)}
+      {CHANNELS.map(({ bit, label, description }) => option(String(bit), !!(value & bit),
         <>
-          {t(CHANNEL_TEXT[bit].label)}
-          {bit === 1 ? <span className="grant-direct-warning"><PopupIcon name="warning" /></span> : null}
+          {t(label)}
+          {bit === GRANT_METHODS.get ? <span className="grant-direct-warning"><PopupIcon name="warning" /></span> : null}
           {requested & bit ? <span className="grant-status">{t('grant.requestedChannel')}</span> : null}
         </>,
-        t(CHANNEL_TEXT[bit].description),
+        t(description),
         () => onChange(value & bit ? value & ~bit : value | bit),
-        restricted && !(requested & bit)))}
+        !(allowed & bit)))}
     </div> : null}
   </div>;
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GrantsPanel } from './GrantsPanel';
 import { createWorkspaceClient } from './client';
@@ -190,13 +190,15 @@ it('discards old pagination while a replacement filter is loading', async () => 
   expect(send.mock.calls.some(([command]) => command.cursor === 'old-page')).toBe(false);
 });
 
-async function reviewWith(methods: number) {
-  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
+async function reviewWith(methods: number, { browserChannels = true, type = 'granular' } = {}) {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type, createdAt: '2026-10-01T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
-    ? { grant, entryId: 'entry', revision: 4, methods, fields: [] }
-    : { items: [grant], nextCursor: null } }));
+    ? { grant, entryId: 'entry', revision: 4, methods, browserChannels, fields: [] }
+    : command.type === 'workspace/approve-grant' ? null
+      : { items: [grant], nextCursor: null } }));
   render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
+  return send;
 }
 const methodOption = (name: RegExp) => screen.getByRole('option', { name });
 
@@ -217,7 +219,7 @@ it('preselects requested delivery methods and lets the approver add unrequested 
 });
 
 it('All selects exactly the requested delivery methods and the summary names them', async () => {
-  await reviewWith(4 | 8);
+  await reviewWith(4 | 16);
   const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
   fireEvent.click(delivery);
   const all = methodOption(/^All/);
@@ -230,8 +232,36 @@ it('All selects exactly the requested delivery methods and the summary names the
   expect(delivery).toHaveTextContent('Palladin extension, Hermes');
 });
 
+it('approves a widened request with the exact selected mask', async () => {
+  const send = await reviewWith(4);
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  fireEvent.click(delivery);
+  fireEvent.click(methodOption(/^Playwright/));
+  fireEvent.click(screen.getByRole('button', { name: 'Approve access' }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'workspace/approve-grant', methods: 4 | 32 })));
+});
+
+it('keeps Hermes and Playwright disabled and unselected when the Entry cannot take them', async () => {
+  await reviewWith(4 | 16, { browserChannels: false });
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  expect(delivery).toHaveTextContent(/^Palladin extension$/);
+  fireEvent.click(delivery);
+  for (const name of [/^Hermes/, /^Playwright/]) {
+    expect(methodOption(name)).toBeDisabled();
+    expect(methodOption(name)).toHaveAttribute('aria-selected', 'false');
+  }
+  expect(methodOption(/^All/)).toHaveAttribute('aria-selected', 'true');
+});
+
+it('limits a Script request to its requested channel', async () => {
+  await reviewWith(2, { type: 'scriptExecution' });
+  fireEvent.click(await screen.findByRole('combobox', { name: 'Delivery' }));
+  expect(methodOption(/^Script/)).toBeEnabled();
+  for (const name of [/^Palladin extension/, /^Hermes/, /^Playwright/, /^Direct/]) expect(methodOption(name)).toBeDisabled();
+});
+
 it('All clears every channel when the agent requested all of them and Direct shows the Warning Zone', async () => {
-  await reviewWith(31);
+  await reviewWith(55);
   const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
   expect(delivery).toHaveTextContent(/^All$/);
   expect(screen.getByText('The agent sees the secret')).toBeInTheDocument();

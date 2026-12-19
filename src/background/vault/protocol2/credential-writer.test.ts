@@ -12,7 +12,7 @@ import { VaultClientError } from '../transport'
 
 const cryptoMocks = vi.hoisted(() => ({
   openMemberVaultProjection: vi.fn(), openCurrentMemberSecret: vi.fn(), openVaultDerivedKey: vi.fn(),
-  sealCanonicalCredentialEntry: vi.fn(), buildCanonicalGrantEnvelope: vi.fn(),
+  sealCanonicalCredentialEntry: vi.fn(), buildCanonicalGrantEnvelope: vi.fn(), buildCanonicalGrantEnvelopeV4: vi.fn(),
   buildCanonicalScriptExecutionManifest: vi.fn(), sealCanonicalScriptExecutionPackage: vi.fn(), wipe: vi.fn(),
   openVaultSigningKey: vi.fn(), vaultSigningPublication: vi.fn(),
 }))
@@ -100,6 +100,7 @@ describe('captured Credential canonical writer', () => {
     cryptoMocks.openCurrentMemberSecret.mockResolvedValue(secret)
     cryptoMocks.sealCanonicalCredentialEntry.mockResolvedValue({ entryKey: {}, memberSecret: {}, memberIndex: {}, agentDiscovery: {} })
     cryptoMocks.buildCanonicalGrantEnvelope.mockResolvedValue({ ciphertext: 'grant-envelope' })
+    cryptoMocks.buildCanonicalGrantEnvelopeV4.mockResolvedValue({ ciphertext: 'grant-envelope-v4' })
     cryptoMocks.buildCanonicalScriptExecutionManifest.mockReturnValue({ contractVersion: 1 })
     cryptoMocks.sealCanonicalScriptExecutionPackage.mockResolvedValue({ ciphertext: 'script-package' })
     canWrite.mockResolvedValue(true)
@@ -299,13 +300,28 @@ describe('captured Credential canonical writer', () => {
     }))
     expect(client.updateEntry.mock.calls[0]![1].scriptGrantPackages).toEqual([{ ciphertext: 'script-package' }])
   })
-  it.each(['missing-recipient', 'missing-recipient-suite', 'field-scope', 'methods', 'vault-scope', 'builder-error'])(
+  it('re-seals an all-fields Hermes grant in GrantPayload v4 with a custom field added in this edit', async () => {
+    const added = 'custom:22222222-2222-4222-8222-222222222222'
+    client.getActiveGrants.mockResolvedValue([{ ...grant, methods: 'Inject, Hermes',
+      entryScopes: [{ ...grant.entryScopes[0]!, fieldSelectionMode: 'all', fieldIds: ['credential.password'] }] }])
+    await writer.save(credential, url, target, authorized, { entryType: 'credential', label: 'Alice', username: 'alice',
+      password: 'new-pass', url: 'https://accounts.example.com', notes: '',
+      customFields: [{ id: added, label: 'Added later', type: 'concealed', value: 'synthetic-added' }] })
+    expect(cryptoMocks.buildCanonicalGrantEnvelope).not.toHaveBeenCalled()
+    expect(cryptoMocks.buildCanonicalGrantEnvelopeV4).toHaveBeenCalledWith(expect.objectContaining({ approvedMethods: 20 }))
+    expect(cryptoMocks.sealCanonicalCredentialEntry.mock.calls[0]?.[1].agentFieldAccess[added]).toBe('onGrantValue')
+    expect(cryptoMocks.buildCanonicalGrantEnvelopeV4.mock.calls[0]![0].approvedFieldIds).toContain(added)
+    expect(client.updateEntry.mock.calls[0]![1].grantEnvelopes).toEqual([{ ciphertext: 'grant-envelope-v4' }])
+  })
+  it.each(['missing-recipient', 'missing-recipient-suite', 'field-scope', 'methods', 'call-method', 'unknown-method', 'vault-scope', 'builder-error'])(
     'fails before any mutation for invalid grant material: %s', async (scenario) => {
       let nextGrant = grant
       if (scenario === 'missing-recipient') nextGrant = { ...grant, agentPublicKey: null }
       if (scenario === 'missing-recipient-suite') nextGrant = { ...grant, agentKeySuiteId: null }
       if (scenario === 'field-scope') nextGrant = { ...grant, entryScopes: [{ ...grant.entryScopes[0]!, fieldIds: ['credential.urlDomain'] }] }
       if (scenario === 'methods') nextGrant = { ...grant, methods: 'unregistered' }
+      if (scenario === 'call-method') nextGrant = { ...grant, methods: 'Inject, Call' }
+      if (scenario === 'unknown-method') nextGrant = { ...grant, methods: 'Inject, Teleport' }
       if (scenario === 'vault-scope') nextGrant = { ...grant, vaultId: 'other' }
       if (scenario === 'builder-error') cryptoMocks.buildCanonicalGrantEnvelope.mockRejectedValue(new Error('invalid'))
       client.getActiveGrants.mockResolvedValue([nextGrant])

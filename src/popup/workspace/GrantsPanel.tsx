@@ -5,6 +5,8 @@ import { EntryScopeHeader, ScopeHeader } from '../components/EntryScopeHeader';
 import { EntryIcon } from '../components/EntryIcon';
 import { WarningZone } from '../components/WarningZone';
 import { GrantMethodsSelect } from './GrantMethodsSelect';
+import { GRANT_CREDENTIAL_DELIVERY_METHODS } from '@palladin/crypto';
+import { BROWSER_CHANNELS } from '../../shared/workspace/grant-methods';
 import { PopupIcon } from '../components/PopupIcon';
 import { FilterSelect } from '../components/FilterSelect';
 import { RefreshButton } from '../components/RefreshButton';
@@ -40,6 +42,13 @@ const states: Record<string, TranslationKey> = {
   superseded: 'grant.superseded',
 };
 const shortId = (value: string) => `${value.slice(0, 8)}…${value.slice(-6)}`;
+// A Script request is approved only as requested; other requests may be widened to any channel the Entry can take.
+const approvableMethods = (review: GrantReview): number =>
+  review.grant.type === 'scriptExecution'
+    ? review.methods
+    : review.browserChannels
+      ? GRANT_CREDENTIAL_DELIVERY_METHODS
+      : GRANT_CREDENTIAL_DELIVERY_METHODS & ~BROWSER_CHANNELS;
 
 export function GrantsPanel({
   client,
@@ -187,7 +196,7 @@ export function GrantsPanel({
       });
       if (!mounted.current || run !== reasonRun.current) return;
       setReview(data);
-      setMethods(data.methods);
+      setMethods(data.methods & approvableMethods(data));
     } catch (error) {
       if (mounted.current) setError(error);
     } finally {
@@ -445,7 +454,7 @@ export function GrantsPanel({
                           <PopupIcon name="info" />
                         </span>
                       </p>
-                      <GrantMethodsSelect requested={review.methods} restricted={review.grant.type === 'scriptExecution'} value={methods} disabled={busy} onChange={setMethods} />
+                      <GrantMethodsSelect requested={review.methods} allowed={approvableMethods(review)} value={methods} disabled={busy} onChange={setMethods} />
                       {methods & 1 ? (
                         <WarningZone title={t('grant.getWarningTitle')}>{t('grant.getWarning')}</WarningZone>
                       ) : null}

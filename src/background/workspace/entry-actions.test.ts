@@ -17,6 +17,7 @@ const cryptoMocks = vi.hoisted(() => ({
   openMemberVaultProjection: vi.fn(),
   openCurrentMemberSecret: vi.fn(),
   buildCanonicalGrantEnvelope: vi.fn(),
+  buildCanonicalGrantEnvelopeV4: vi.fn(),
   openEncryptedReason: vi.fn(),
 }));
 vi.mock('@palladin/crypto', async (original) => ({
@@ -484,33 +485,46 @@ describe('encrypted workspace operations', () => {
     expect(request.mock.calls.some((call) => call[1] === 'PUT')).toBe(false);
   });
 
-  it('does not expand the methods requested by the agent', async () => {
+  const approveWith = (methods: number) => ({
+    type: 'workspace/approve-grant' as const, vaultId, grantId, entryId, revision: '4', methods,
+    fields: ['credential.password'], selection: 'selected' as const, policy: { kind: 'lifetime' as const },
+  });
+
+  it('offers Hermes and Playwright only for an Entry with a URL and seals them only in GrantPayload v4', async () => {
     const { actions, operation, request } = setup();
-    request.mockResolvedValue({
-      id: grantId,
-      vaultId,
-      entryId,
-      agentId,
-      type: 'granular',
-      methods: 'Inject',
-    });
-    await expect(
-      actions.handle(
-        {
-          type: 'workspace/approve-grant',
-          vaultId,
-          grantId,
-          entryId,
-          revision: '4',
-          methods: 5,
-          fields: ['credential.password'],
-          selection: 'selected',
-          policy: { kind: 'lifetime' },
-        },
-        operation,
-      ),
-    ).rejects.toMatchObject({ code: 'invalid' });
+    mockGrantRequests(request);
+    expect(await actions.handle({ type: 'workspace/review-grant', vaultId, grantId }, operation))
+      .toMatchObject({ ok: true, data: { methods: 4, browserChannels: true } });
+    cryptoMocks.openCurrentMemberSecret.mockResolvedValue({ ...source, content: { ...source.content, url: null } });
+    expect(await actions.handle({ type: 'workspace/review-grant', vaultId, grantId }, operation))
+      .toMatchObject({ ok: true, data: { methods: 4, browserChannels: false } });
+    cryptoMocks.openCurrentMemberSecret.mockResolvedValue(source);
+    expect(await actions.handle(approveWith(4 | 16 | 32), operation)).toEqual({ ok: true, data: null });
     expect(cryptoMocks.buildCanonicalGrantEnvelope).not.toHaveBeenCalled();
+    expect(cryptoMocks.buildCanonicalGrantEnvelopeV4).toHaveBeenCalledWith(expect.objectContaining({ approvedMethods: 52 }));
+    expect(request).toHaveBeenLastCalledWith(`/api/vaults/${vaultId}/grants/${grantId}/approve`, 'PUT',
+      expect.objectContaining({ methods: 'Inject, Hermes, Playwright' }), expect.any(Function));
+  });
+
+  it.each([[4 | 8, 'Call'], [64, 'an unregistered bit'], [0, 'no method']])('refuses to approve %s (%s)', async (methods) => {
+    const { actions, operation, request } = setup();
+    mockGrantRequests(request);
+    await expect(actions.handle(approveWith(methods), operation)).rejects.toMatchObject({ code: 'invalid' });
+    expect(cryptoMocks.buildCanonicalGrantEnvelope).not.toHaveBeenCalled();
+    expect(cryptoMocks.buildCanonicalGrantEnvelopeV4).not.toHaveBeenCalled();
+    expect(request.mock.calls.some((call) => call[1] === 'PUT')).toBe(false);
+  });
+
+  it.each(['Inject, Teleport', 'Call', ''])('fails closed on the requested methods %j instead of narrowing them', async (methods) => {
+    const { actions, operation, request } = setup();
+    mockGrantRequests(request);
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (path, ...rest) => {
+      const value = await respond(path, ...rest);
+      return path.endsWith(`/grants/${grantId}`) ? { ...value as object, methods } : value;
+    });
+    await expect(actions.handle({ type: 'workspace/review-grant', vaultId, grantId }, operation)).rejects.toMatchObject({ code: 'invalid' });
+    expect(cryptoMocks.openEncryptedReason).not.toHaveBeenCalled();
   });
 
   it.each(['before building the envelope', 'before submitting', 'while the request layer authenticates'])('rejects an approval when a concurrent operation raises the floor %s', async (boundary) => {
