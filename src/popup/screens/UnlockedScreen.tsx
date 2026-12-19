@@ -17,9 +17,14 @@ import type { AgentIdentity } from '../../shared/workspace/contracts';
 import { Header } from '../components/Header';
 import { PopupIcon } from '../components/PopupIcon';
 import { EntryDetail } from '../components/EntryDetail';
+import { McpServerDetail } from '../mcp/McpServerDetail';
+import { ENTRY_MCP } from '../vault/entry-type';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { AddEntryForm } from '../entries/AddEntryForm';
+import { AddEntryForm, type EntryType } from '../entries/AddEntryForm';
+import { McpAddForm } from '../mcp/McpAddForm';
+import { useMcpHandover } from '../mcp/useMcpHandover';
+import type { McpAddView } from '../../shared/workspace/mcp-add';
 import { createCaptureClient, type CaptureClient } from '../capture/client';
 import { useCapturePrompt } from '../capture/useCapturePrompt';
 import { Button } from '../components/Button';
@@ -90,6 +95,32 @@ function UnlockedContent({
   const list = useVaultList(client, viewRevision);
   const navigation = usePopupView()!;
   const { query, vaultFilter, view, selected, scope } = navigation.state;
+  const [addType, setAddType] = useState<EntryType | 'mcp'>('credential');
+  const [mcpResume, setMcpResume] = useState<McpAddView | null>(null);
+  useEffect(() => {
+    if (view !== 'add-entry') { setAddType('credential'); setMcpResume(null); return; }
+    let active = true;
+    // A permission or sign-in window closes the popup; the worker still has the server being added.
+    workspaceClient.send({ type: 'workspace/mcp-add-state' })
+      .then(state => { if (active && state) { setMcpResume(state); setAddType('mcp'); } })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [view, workspaceClient]);
+  useMcpHandover(workspaceClient, view === 'add-entry', ({ open, offered }) => {
+    if (offered) setView('add-entry');
+    else if (open) navigation.update({ view: 'vault', query: '', vaultFilter: null, scope: null, selected: { id: open.entryId, vaultId: open.vaultId } });
+  });
+  const hasMcpServers = list.all.some(entry => entry.type === ENTRY_MCP);
+  const [needsReconnect, setNeedsReconnect] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!hasMcpServers) return;
+    let active = true;
+    // Without an answer the list shows no state rather than a wrong one.
+    workspaceClient.send({ type: 'workspace/mcp-servers' })
+      .then(({ reconnectRequired }) => { if (active) setNeedsReconnect(new Set(reconnectRequired.map(({ vaultId, entryId }) => `${vaultId}:${entryId}`))); })
+      .catch(() => { if (active) setNeedsReconnect(new Set()); });
+    return () => { active = false; };
+  }, [hasMcpServers, workspaceClient, viewRevision]);
   useEffect(() => { if (view === 'grants') markInboxSeen(); }, [view, pendingGrants.revision]);
   useEffect(() => { if (view !== 'grants') setGrantAgent(null); }, [view]);
   const setQuery = (query: string) => navigation.update({ query, scrollTop: 0, visibleCount: 100 });
@@ -252,7 +283,12 @@ function UnlockedContent({
             vaultId={auditTarget?.vaultId ?? scope?.vaultId}
           />
         ) : view === 'add-entry' ? (
-          <AddEntryForm client={client} onBack={() => setView('vault')} />
+          addType === 'mcp' ? (
+            <McpAddForm key={mcpResume?.flowId ?? 'new'} client={workspaceClient} resume={mcpResume} entries={list.all} onBack={() => setView('vault')} onTypeChange={setAddType}
+              onSaved={saved => navigation.update({ view: 'vault', query: '', selected: { id: saved.entryId, vaultId: saved.vaultId } })} />
+          ) : (
+            <AddEntryForm key={addType} client={client} initialType={addType} onSelectMcp={() => { setMcpResume(null); setAddType('mcp'); }} onBack={() => setView('vault')} />
+          )
         ) : view === 'generator' ? (
           capture.prompt === null ? (
             <GeneratorPanel client={client} />
@@ -319,11 +355,25 @@ function UnlockedContent({
                         priorityEntries={searching ? [] : list.forSite}
                         selectedId={selectedId}
                         onSelect={setSelected}
+                        needsReconnect={needsReconnect}
                       />
                     )}
                   </ListSection>
                 </div>
-                {current ? (
+                {current?.type === ENTRY_MCP ? (
+                  <McpServerDetail
+                    key={`${current.vaultId}:${current.id}`}
+                    entry={current}
+                    entries={list.all}
+                    onEditConnection={() => setView('add-entry')}
+                    client={workspaceClient}
+                    vaultClient={client}
+                    onGrants={() => { setScope(current); setView('grants'); }}
+                    onLogs={() => { setScope(current); setView('logs'); }}
+                    onOpenEntry={setSelected}
+                    onBack={() => setSelected(null)}
+                  />
+                ) : current ? (
                   <EntryDetail
                     key={`${current.vaultId}:${current.id}:${current.updatedAt}`}
                     entry={current}

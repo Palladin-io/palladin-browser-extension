@@ -8,7 +8,8 @@ import {
 import type { AuditLogItem, Page } from '../../shared/workspace/contracts';
 
 export class WorkspaceError extends Error {
-  constructor(readonly code: WorkspaceErrorCode, readonly httpStatus?: number) {
+  /** `reason` is the backend's own code and never leaves the worker. `agentId` names the Agent a refusal is about. */
+  constructor(readonly code: WorkspaceErrorCode, readonly httpStatus?: number, readonly reason?: string, readonly retryAfterMs?: number, readonly agentId?: string) {
     super(code);
   }
 }
@@ -58,68 +59,72 @@ export class WorkspaceService {
       return null;
     const parsed = workspaceCommandSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, code: 'invalid' };
-    const controller = new AbortController();
-    this.pending.add(controller);
+    const command = parsed.data;
     try {
-      const command = parsed.data;
-      if (
-        (command.type === 'workspace/create-share' ||
-          command.type === 'workspace/protect-share') &&
-        !validShareProtection(command.protection, command.protectionSecret)
-      )
-        throw new WorkspaceError('invalid');
-      const keys = this.deps.session.getKeys(),
-        apiUrl = this.deps.apiUrl();
-      const assertCurrent = () => {
-        if (
-          !keys ||
-          this.deps.session.getKeys() !== keys ||
-          this.deps.apiUrl() !== apiUrl ||
-          controller.signal.aborted
-        )
-          throw new WorkspaceError('locked');
-      };
-      assertCurrent();
-      const operation: WorkspaceOperation = {
-        assertCurrent,
-        signal: controller.signal,
-        request: async (path, method, body, beforeSend) => {
-          assertCurrent();
-          const result = await this.request(path, method, body, beforeSend);
-          assertCurrent();
-          return result;
-        },
-      };
-      const action = await this.deps.actions?.handle(command, operation);
-      assertCurrent();
-      if (action) return action;
-      const route = this.route(command);
-      let data = await this.request(route.path, route.method, route.body);
-      assertCurrent();
-      if (command.type === 'workspace/audit' && this.deps.actions?.attachAuditReasons) {
-        data = await this.deps.actions.attachAuditReasons(data as Page<AuditLogItem>, operation);
-        assertCurrent();
-      }
-      return {
-        ok: true,
-        data: (route.method === 'GET' ? data : null) as Extract<
-          WorkspaceReply,
-          { ok: true }
-        >['data'],
-      };
+      return await this.run(operation => this.execute(command, operation));
     } catch (error) {
       return {
         ok: false,
         ...(error instanceof WorkspaceError && error.httpStatus ? { httpStatus: error.httpStatus } : {}),
-        code: controller.signal.aborted
-          ? 'locked'
-          : error instanceof WorkspaceError
-            ? error.code
-            : 'internal',
+        ...(error instanceof WorkspaceError && error.agentId ? { agentId: error.agentId } : {}),
+        code: error instanceof WorkspaceError ? error.code : 'internal',
       };
+    }
+  }
+
+  /** Runs work under the current keys and server; a lock or a server change aborts it. */
+  async run<T>(work: (operation: WorkspaceOperation) => Promise<T>): Promise<T> {
+    const controller = new AbortController();
+    this.pending.add(controller);
+    const keys = this.deps.session.getKeys();
+    try {
+      const apiUrl = this.deps.apiUrl();
+      const assertCurrent = () => {
+        if (!keys || this.deps.session.getKeys() !== keys || this.deps.apiUrl() !== apiUrl || controller.signal.aborted) throw new WorkspaceError('locked');
+      };
+      assertCurrent();
+      const result = await work({
+        assertCurrent,
+        signal: controller.signal,
+        request: async (path, method, body, beforeSend) => {
+          assertCurrent();
+          const response = await this.request(path, method, body, beforeSend);
+          assertCurrent();
+          return response;
+        },
+      });
+      assertCurrent();
+      return result;
+    } catch (error) {
+      throw controller.signal.aborted ? new WorkspaceError('locked') : error;
     } finally {
       this.pending.delete(controller);
     }
+  }
+
+  private async execute(command: WorkspaceCommand, operation: WorkspaceOperation): Promise<WorkspaceReply> {
+    if (
+      (command.type === 'workspace/create-share' ||
+        command.type === 'workspace/protect-share') &&
+      !validShareProtection(command.protection, command.protectionSecret)
+    )
+      throw new WorkspaceError('invalid');
+    const action = await this.deps.actions?.handle(command, operation);
+    operation.assertCurrent();
+    if (action) return action;
+    const route = this.route(command);
+    let data = await operation.request(route.path, route.method, route.body);
+    if (command.type === 'workspace/audit' && this.deps.actions?.attachAuditReasons) {
+      data = await this.deps.actions.attachAuditReasons(data as Page<AuditLogItem>, operation);
+      operation.assertCurrent();
+    }
+    return {
+      ok: true,
+      data: (route.method === 'GET' ? data : null) as Extract<
+        WorkspaceReply,
+        { ok: true }
+      >['data'],
+    };
   }
 
   private route(command: WorkspaceCommand): {
@@ -155,6 +160,22 @@ export class WorkspaceService {
       case 'workspace/field':
       case 'workspace/create-share':
       case 'workspace/discard-share':
+      case 'workspace/mcp-server':
+      case 'workspace/mcp-setting':
+      case 'workspace/mcp-classify-tool':
+      case 'workspace/mcp-servers':
+      case 'workspace/mcp-grant-scope-view':
+      case 'workspace/mcp-grant-scope':
+      case 'workspace/mcp-reconnect':
+      case 'workspace/mcp-edit':
+      case 'workspace/mcp-edit-connect':
+      case 'workspace/mcp-handover':
+      case 'workspace/mcp-add-state':
+      case 'workspace/mcp-add-start':
+      case 'workspace/mcp-add-step':
+      case 'workspace/mcp-add-test':
+      case 'workspace/mcp-add-save':
+      case 'workspace/mcp-host-icon':
         throw new WorkspaceError('invalid');
       case 'workspace/grants':
         return {
@@ -258,22 +279,16 @@ export class WorkspaceService {
           assertCurrent();
           continue;
         }
-        if (response.status === 409) {
-          const code = await conflictCode(response);
+        if (!response.ok) {
+          const body = await errorBody(response);
           assertCurrent();
-          throw new WorkspaceError(code, 409);
+          const code = response.status === 409 ? conflictCode(body)
+            : response.status === 403 ? 'forbidden' : response.status === 401 ? 'locked' : 'network';
+          const reason = (body as { code?: unknown } | null)?.code;
+          const retryAfter = Number(response.headers.get('retry-after') ?? NaN);
+          throw new WorkspaceError(code, response.status, typeof reason === 'string' ? reason : undefined,
+            Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter * 1000 : undefined);
         }
-        if (!response.ok)
-          throw new WorkspaceError(
-            response.status === 403
-              ? 'forbidden'
-              : response.status === 409
-                ? 'conflict'
-                : response.status === 401
-                  ? 'locked'
-                  : 'network',
-            response.status,
-          );
         const data: unknown =
           response.status === 204 ||
           response.headers.get('content-length') === '0'
@@ -295,13 +310,16 @@ const CONFLICT_KEYS: Readonly<Record<string, WorkspaceErrorCode>> = {
   'submission-already-decided': 'submission-decided',
   'approver-key-rotated': 'submission-decided',
   'agent-already-has-access': 'agent-has-access',
+  'mcp-grant-refresh-incomplete': 'used-by-mcp',
 };
 
-async function conflictCode(response: Response): Promise<WorkspaceErrorCode> {
+async function errorBody(response: Response): Promise<unknown> {
   const text = await response.text().catch(() => '');
-  if (text.length > 16_384) return 'conflict';
-  let body: unknown;
-  try { body = JSON.parse(text); } catch { return 'conflict'; }
+  if (text.length > 16_384) return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+function conflictCode(body: unknown): WorkspaceErrorCode {
   const found = new Set<WorkspaceErrorCode>();
   const visit = (value: unknown, depth: number): void => {
     if (typeof value === 'string' && Object.hasOwn(CONFLICT_KEYS, value)) found.add(CONFLICT_KEYS[value]!);

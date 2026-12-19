@@ -8,6 +8,7 @@ import {
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
   ENTRY_TYPE_PASSKEY,
+  ENTRY_TYPE_MCP,
   ENTRY_TYPE_UNSUPPORTED,
   type EntryTypeCode,
 } from "../../background/vault/entry-metadata";
@@ -42,7 +43,8 @@ export function EntryIcon({ name, type, icon, color }: EntryIconProps): React.JS
   );
 }
 
-function TypeIcon({ type }: { readonly type: EntryTypeCode }): React.JSX.Element {
+function TypeIcon({ type }: { readonly type: EntryTypeCode }): React.JSX.Element | null {
+  if (type === ENTRY_TYPE_MCP) return <EntryGlyph name="dns" />;
   const name = type === ENTRY_TYPE_CREDENTIAL ? 'key'
     : type === ENTRY_TYPE_KEY ? 'terminal'
     : type === ENTRY_TYPE_CREDIT_CARD ? 'card'

@@ -266,10 +266,10 @@ it('lists agent submissions above grant requests and filters them with the same 
   expect(screen.getByRole('button', { name: /Test runner/ })).toBeInTheDocument();
 });
 
-it('lets an Agent request for an unsupported Entry be denied but not approved', async () => {
+it.each([['unsupported type', -1], ['MCP server', 5]] as const)('lets an Agent request for an Entry without a per-field grant be denied but not approved (%s)', async (_name, type) => {
   const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/deny' ? null : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'Company VPN', vaultName: 'Work', type: -1, updatedAt: '' }]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'Company VPN', vaultName: 'Work', type, updatedAt: '' }]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   expect(await screen.findByText('Update the extension to open this Entry.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Approve access' })).toBeDisabled();

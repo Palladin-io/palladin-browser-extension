@@ -37,6 +37,7 @@ const FORBIDDEN: readonly {
       CAPTURE_PREFERENCES,
       join('generator', 'runtime.ts'),
       join('extension-connect', 'runtime.ts'),
+      join('mcp', 'recovery-runtime.ts'),
     ],
   },
   { label: "storage.sync", pattern: /\bstorage\.sync\b/ },

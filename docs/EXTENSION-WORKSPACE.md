@@ -38,6 +38,21 @@ the record's `entryId` and shows the Entry name with a separate login chip from 
 on the same domain stay distinguishable; locked, deleted or inaccessible Entries show
 `Unavailable entry · prefix…suffix`. The login is the Entry's current login; the audit record holds only the opaque Entry ID, so when the Entry changed after the event the login is marked current rather than presented as the login used then.
 
+An MCP server Entry has its own details: connection state, the Entry with its API key or
+sign-in, two settings and a Tools view. `GET …/mcp-servers/{entryId}` returns sealed objects;
+the worker opens them with the keys of the current MemberSecret as core key handles and frees
+the handles after each command. The popup receives display fields only: no key, token, header
+value or full URL. A change applies to the policy and catalog the worker last showed under that
+`viewId`, and the server compares their revisions. Tools of a catalog that does not open, or that
+no member approved while approval is required, are not shown. An unreadable server is an error
+of that Entry alone; the list, autofill and the Vault cache are not affected.
+
+"MCP server" in the add form takes a URL or an `mcpServers` configuration, finds out how the
+server signs members in, and stores the server after its tools were listed. The worker holds the
+flow, so it goes on when the permission prompt or the sign-in window closes the popup; the popup
+resumes at the step the worker reports. A new API key becomes its own Key Entry in the same
+request. The rules for the requests are in [ARCHITECTURE.md](ARCHITECTURE.md#mcp-servers).
+
 ## Security boundary
 
 Only the existing trusted extension-page handler accepts `workspace/*` messages. Its

@@ -9,6 +9,11 @@ import type {
   OrgGrant,
   Page,
 } from './contracts';
+import type { McpAddView } from './mcp-add';
+import { isMcpHeaderName } from './mcp-source';
+import {
+  MAX_MCP_SCOPE_TOOLS, MCP_EXTRA_HEADER_CHOICES, MCP_RECONNECT_ACTIONS, MCP_SETTINGS, MCP_TOOL_CLASSIFICATIONS, type McpReconnectView, type McpScope, type McpServerView,
+} from './mcp';
 
 const id = z.string().uuid();
 const cursor = z.string().max(4096).optional();
@@ -28,6 +33,17 @@ const policy = z.discriminatedUnion('kind', [
 const protection = {
   protection: z.enum(['none', 'password', 'pin']),
   protectionSecret: z.string().max(128).nullable(),
+};
+
+export const MAX_MCP_SOURCE = 65_536;
+const presentation = { icon: z.string().min(1).max(2048).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() };
+const revision = z.string().regex(/^[1-9][0-9]{0,19}$/);
+const mcpEdit = {
+  revision, name: z.string().trim().min(1).max(256), description: z.string().max(500),
+  /** Left out when the member did not touch it; null returns to the icon of the service. */
+  icon: presentation.icon.nullable(), color: presentation.color.nullable(),
+  /** Left out when nobody was asked; the worker then refuses to take extra headers to another origin. */
+  extraHeaders: z.enum(MCP_EXTRA_HEADER_CHOICES).optional(),
 };
 
 // This is a browser-message boundary, not validation of first-party API state.
@@ -162,9 +178,51 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
       type: z.literal('workspace/revoke-grant'),
       vaultId: id,
       grantId: id,
+      /** The MCP server of an MCP access: this device then reseals nothing for the grant until it rotates the keys. */
+      mcpEntryId: id.optional(),
     })
     .strict(),
   z.object({ type: z.literal('workspace/shares'), ...scope, cursor }).strict(),
+  z.object({ type: z.literal('workspace/mcp-server'), ...scope }).strict(),
+  z.object({ type: z.literal('workspace/mcp-servers') }).strict(),
+  z.object({ type: z.literal('workspace/mcp-grant-scope-view'), ...scope, grantId: id }).strict(),
+  z.object({
+    type: z.literal('workspace/mcp-grant-scope'), ...scope, grantId: id,
+    scope: z.union([
+      z.object({ kind: z.enum(['all', 'readWrite', 'readOnly']) }).strict(),
+      z.object({ kind: z.literal('selected'), tools: z.array(z.string().min(1).max(128)).min(1).max(MAX_MCP_SCOPE_TOOLS) }).strict(),
+    ]),
+  }).strict(),
+  z.object({ type: z.literal('workspace/mcp-reconnect'), ...scope, action: z.enum(MCP_RECONNECT_ACTIONS), revision: revision.optional() }).strict(),
+  z.object({
+    type: z.literal('workspace/mcp-edit'), ...scope, ...mcpEdit,
+    /** The connection of a server with an API key. `confirmedHost` is the member's answer about the same key on a new host. */
+    header: z.object({ url: z.string().min(1).max(2048), name: z.string().min(1).max(128), keyEntryId: id, confirmedHost: z.string().max(253).optional() }).strict().optional(),
+  }).strict(),
+  z.object({ type: z.literal('workspace/mcp-edit-connect'), ...scope, ...mcpEdit, url: z.string().min(1).max(2048), authKind: z.enum(['oauth', 'header']) }).strict(),
+  z.object({ type: z.literal('workspace/mcp-handover') }).strict(),
+  z.object({ type: z.literal('workspace/mcp-add-state') }).strict(),
+  z.object({ type: z.literal('workspace/mcp-add-start'), source: z.string().min(1).max(MAX_MCP_SOURCE) }).strict(),
+  z.object({ type: z.literal('workspace/mcp-add-step'), flowId: id, action: z.enum(['accept-offer', 'sign-in', 'cancel-sign-in', 'use-key', 'tools', 'discard']) }).strict(),
+  z.object({
+    type: z.literal('workspace/mcp-add-test'), flowId: id, headerName: z.string().refine(isMcpHeaderName),
+    value: z.string().min(1).max(8192).optional(), keyEntryId: id.optional(),
+  }).strict(),
+  z.object({
+    type: z.literal('workspace/mcp-add-save'), flowId: id, name: z.string().trim().min(1).max(256), keyLabel: z.string().trim().min(1).max(256), ...presentation,
+  }).strict(),
+  z.object({ type: z.literal('workspace/mcp-host-icon'), host: z.string().min(1).max(253) }).strict(),
+  z.object({ type: z.literal('workspace/mcp-setting'), ...scope, viewId: id, setting: z.enum(MCP_SETTINGS), enabled: z.boolean() }).strict(),
+  z
+    .object({
+      type: z.literal('workspace/mcp-classify-tool'),
+      ...scope,
+      viewId: id,
+      tool: z.string().min(1).max(128),
+      /** Null returns the tool to the server's own label. */
+      access: z.enum(MCP_TOOL_CLASSIFICATIONS).nullable(),
+    })
+    .strict(),
   z
     .object({
       type: z.literal('workspace/revoke-share'),
@@ -272,11 +330,29 @@ export interface WorkspaceResults {
   'workspace/shares': EntrySharesPage;
   'workspace/revoke-share': null;
   'workspace/protect-share': null;
+  'workspace/mcp-server': McpServerView;
+  'workspace/mcp-servers': { reconnectRequired: { vaultId: string; entryId: string }[] };
+  'workspace/mcp-grant-scope-view': { scope: McpScope };
+  'workspace/mcp-grant-scope': null;
+  'workspace/mcp-reconnect': McpReconnectView | null;
+  'workspace/mcp-edit': null;
+  'workspace/mcp-edit-connect': McpAddView | null;
+  /** What the web panel asked to show: a stored server once, or that an offered one waits in the add form. */
+  'workspace/mcp-handover': { open: { vaultId: string; entryId: string } | null; offered: boolean };
+  'workspace/mcp-add-state': McpAddView | null;
+  'workspace/mcp-add-start': McpAddView | null;
+  'workspace/mcp-add-step': McpAddView | null;
+  'workspace/mcp-add-test': McpAddView | null;
+  'workspace/mcp-add-save': McpAddView | null;
+  'workspace/mcp-host-icon': { icon: string | null };
+  'workspace/mcp-setting': null;
+  'workspace/mcp-classify-tool': null;
 }
 export type WorkspaceErrorCode =
   'reason-contract' | 'reason-key' | 'reason-proof'
   | 'approver-keys' | 'unverified' | 'stale-target' | 'type-mismatch' | 'secret-not-nfc' | 'submission-decided' | 'agent-has-access'
+  | 'recipient-changed' | 'older-data' | 'used-by-mcp' | 'access-needed' | 'auth-not-required' | 'account-mismatch'
   | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
 export type WorkspaceReply =
   | { ok: true; data: WorkspaceResults[keyof WorkspaceResults] }
-  | { ok: false; code: WorkspaceErrorCode; httpStatus?: number };
+  | { ok: false; code: WorkspaceErrorCode; httpStatus?: number; agentId?: string };

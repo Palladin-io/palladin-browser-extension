@@ -22,6 +22,7 @@
  */
 
 export const BRIDGE_CHANNEL = "palladin.bridge.v1" as const;
+import { mcpHandoverRequest, mcpHandoverResponse, type McpHandoverRequest, type McpHandoverResponse } from './mcp-handover';
 import { sharePageRequest, sharePageResponse, type SharePageRequest, type SharePageResponse } from './share-save';
 
 /** Direction of a window envelope, named relative to the isolated content script. */
@@ -39,7 +40,9 @@ export type BridgeMessage =
   | { readonly type: "bridge/pong"; readonly at: number }
   | { readonly type: "webauthn/observed"; readonly kind: "get" | "create" }
   | { readonly type: 'share-save/request'; readonly request: SharePageRequest }
-  | { readonly type: 'share-save/response'; readonly response: SharePageResponse };
+  | { readonly type: 'share-save/response'; readonly response: SharePageResponse }
+  | { readonly type: 'mcp-handover/request'; readonly request: McpHandoverRequest }
+  | { readonly type: 'mcp-handover/response'; readonly response: McpHandoverResponse };
 
 export type BridgeMessageType = BridgeMessage["type"];
 
@@ -51,6 +54,8 @@ const BRIDGE_MESSAGE_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   "webauthn/observed",
   'share-save/request',
   'share-save/response',
+  'mcp-handover/request',
+  'mcp-handover/response',
 ]);
 
 /** Envelope wrapping a {@link BridgeMessage} for the window.postMessage transport. */
@@ -91,6 +96,10 @@ export function isBridgeMessage(value: unknown): value is BridgeMessage {
       return sharePageRequest.safeParse(message.request).success;
     case 'share-save/response':
       return sharePageResponse.safeParse(message.response).success;
+    case 'mcp-handover/request':
+      return mcpHandoverRequest.safeParse(message.request).success;
+    case 'mcp-handover/response':
+      return mcpHandoverResponse.safeParse(message.response).success;
     default: {
       const _exhaustive: never = message;
       return _exhaustive;

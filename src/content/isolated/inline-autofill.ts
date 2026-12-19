@@ -1465,7 +1465,8 @@ export const INLINE_STYLES = `
   .option { display:flex; width:100%; align-items:center; gap:10px; min-width:0; min-height:52px; padding:0; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
   .option:focus-visible { outline:2px solid var(--cv-primary); outline-offset:-3px; border-radius:8px; }
   .entry-icon { display:flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; height:32px; border-radius:8px; background:var(--cv-hover); }
-  .entry-icon img { display:block; width:24px; height:24px; object-fit:contain; }
+  .entry-icon:has(> img) { overflow:hidden; background:transparent; }
+  .entry-icon > img { display:block; width:100%; height:100%; object-fit:cover; }
   .credential-icon { flex-shrink:0; width:22px; height:22px; color:var(--cv-t2); fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   .submit-login { display:inline-flex; align-items:center; justify-content:center; width:32px; min-height:32px; padding:0; border:1px solid var(--cv-secondary-border); border-radius:6px; background:var(--cv-card-bg); color:var(--cv-t1); cursor:pointer; }
   .submit-login:hover { background:var(--cv-hover); }

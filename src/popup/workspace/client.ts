@@ -6,7 +6,7 @@ import type {
 } from '../../shared/workspace/commands';
 
 export class WorkspaceClientError extends Error {
-  constructor(readonly code: string, readonly httpStatus?: number) { super(code); }
+  constructor(readonly code: string, readonly httpStatus?: number, readonly agentId?: string) { super(code); }
 }
 
 export const WORKSPACE_LIST_TTL_MS = 60_000;
@@ -63,12 +63,14 @@ export function createWorkspaceClient(
       if (cached && cached.expires > Date.now()) return cached.result as Promise<WorkspaceResults[C['type']]>;
       const request = async (): Promise<WorkspaceResults[C['type']]> => {
         const response = await send(command).catch(error => { throw error instanceof WorkspaceClientError ? error : new WorkspaceClientError('worker'); });
-        if (!response?.ok) throw new WorkspaceClientError(response?.code ?? 'worker', response?.httpStatus);
+        if (!response?.ok) throw new WorkspaceClientError(response?.code ?? 'worker', response?.httpStatus, response && !response.ok ? response.agentId : undefined);
         if (['workspace/approve-grant', 'workspace/deny', 'workspace/revoke-grant', 'workspace/approve-submission',
           'workspace/deny-submission', 'workspace/restore-submission'].includes(command.type))
           invalidate(['workspace/grants', 'workspace/audit']);
         if (['workspace/create-share', 'workspace/revoke-share', 'workspace/protect-share'].includes(command.type))
           invalidate(['workspace/shares', 'workspace/my-shares', 'workspace/audit']);
+        if (['workspace/mcp-setting', 'workspace/mcp-classify-tool'].includes(command.type))
+          invalidate(['workspace/audit']);
         return response.data as WorkspaceResults[C['type']];
       };
       if (!cacheable) return request();

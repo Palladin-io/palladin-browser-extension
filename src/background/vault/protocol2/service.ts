@@ -17,6 +17,7 @@ import {
   type ScriptInterpreter,
   type TotpParams,
 } from '@palladin/crypto'
+import { assertMcpSuccessor } from './mcp-successor'
 
 import { openMemberVaultProjection, type MemberKey } from '@shared/crypto/member-key'
 import { matchesTab, registrableDomain } from '@shared/security/domain'
@@ -26,6 +27,7 @@ import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
+  ENTRY_TYPE_MCP,
   ENTRY_TYPE_PASSKEY,
   ENTRY_TYPE_SCRIPT,
   ENTRY_TYPE_UNSUPPORTED,
@@ -40,7 +42,8 @@ import type {
   CachedItemPage,
   MemberSyncCache,
 } from './cache'
-import { MAXIMUM_PROFILE_CACHE_BYTES } from './cache'
+import { logger } from '../../telemetry/logger'
+import { MAXIMUM_PROFILE_CACHE_BYTES, type EndedMcpGrant, type EntryRevision } from './cache'
 import {
   Protocol2AccessDeniedError,
   Protocol2MutationConflictError,
@@ -57,6 +60,8 @@ import type {
   OfflineAccessContext,
 } from './contracts'
 import type { VaultKeyEpochFloor } from './key-epoch-floor'
+
+export type McpMemberSecret = Extract<currentVaultPlaintext.MemberSecretV1, { entryType: 'mcp' }>
 
 const CACHE_PAGE_SIZE = 200
 const MAXIMUM_CLOCK_ROLLBACK_MS = 5 * 60_000
@@ -143,6 +148,8 @@ export interface Protocol2VaultDataServiceDeps {
   readonly cache: MemberSyncCache
   readonly session: Protocol2SessionAccessor
   readonly keyEpochFloor: VaultKeyEpochFloor
+  /** The Palladin API in use; revision floors are kept per origin and account. */
+  readonly apiUrl?: () => string
   readonly createNamespace?: () => string
   readonly now?: () => number
   readonly monotonicNow?: () => number
@@ -332,6 +339,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
     if (userId === null || memberKey === null) return []
 
     const metadata: EntryMetadata[] = []
+    const opened: EntryRevision[] = []
     const activeStates = await this.deps.cache.listActiveStates(userId)
     if (this.connected) {
       activeStates.push(...[...this.volatileDisabledVaults.values()].map((value) => value.active))
@@ -382,10 +390,11 @@ export class Protocol2VaultDataService implements VaultDataSource {
             } catch {
               throw new VaultDataError('decrypt-failed', 'member-index')
             }
+            opened.push({ vaultId, entryId: item.entryId, revision: item.currentRevision })
             const icon = index.icon ? presentationIconReference(index.icon) : undefined
             const type = ENTRY_TYPE_CODES[index.entryType]
-            // Without a site or account an unsupported Entry cannot match any autofill or capture rule.
-            const supported = type !== ENTRY_TYPE_UNSUPPORTED
+            // Without a site or account an MCP server or unsupported Entry cannot match any autofill or capture rule.
+            const generic = type !== ENTRY_TYPE_MCP && type !== ENTRY_TYPE_UNSUPPORTED
             metadata.push({
               id: item.entryId,
               vaultId,
@@ -393,8 +402,9 @@ export class Protocol2VaultDataService implements VaultDataSource {
               name: index.memberLabel,
               type,
               updatedAt: item.updatedAt,
-              ...(supported && index.username !== null ? { username: index.username } : {}),
-              ...(supported && index.urlDomain ? { urlDomain: index.urlDomain } : {}),
+              ...(generic && index.username !== null ? { username: index.username } : {}),
+              ...(generic && index.urlDomain ? { urlDomain: index.urlDomain } : {}),
+              ...(type === ENTRY_TYPE_MCP && index.urlDomain ? { host: index.urlDomain } : {}),
               ...(icon ? { icon } : {}),
               ...(index.color ? { color: index.color } : {}),
             })
@@ -409,6 +419,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
         if (vaultKey !== null) vaultKey.free()
       }
     }
+    // The list does not depend on it; a later read tries again.
+    await this.raiseRevisionFloors(userId, opened).catch(() => logger.error('entry revision floor not stored'))
     return metadata
   }
 
@@ -420,7 +432,110 @@ export class Protocol2VaultDataService implements VaultDataSource {
     return this.enqueueSync(() => this.revealEntryNow(vaultId, entryId, openCurrentMemberSecret))
   }
 
-  private async revealEntryNow<T>(vaultId: string, entryId: string, open: (...args: Parameters<typeof openMemberSecret>) => Promise<T>): Promise<T> {
+  /**
+   * The only way to the content of an MCP server, which holds its keys. An unreadable server is an
+   * error of that Entry alone: the Vault cache that the list and autofill use stays.
+   */
+  /** Persisted per account with the cache; loaded once per account into memory. */
+  private revisionFloors: { userId: string; floors: Promise<Map<string, string>> } | null = null
+
+  /** Entries whose highest revision could not be stored: no MCP change may rest on them until it is. */
+  private readonly unrecordedFloors = new Set<string>()
+
+  private accountOf(userId: string): string {
+    return `${this.deps.apiUrl ? new URL(this.deps.apiUrl()).origin : ''}|${userId}`
+  }
+
+  private async account(): Promise<string> {
+    const userId = await this.deps.session.getUserId()
+    if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
+    return this.accountOf(userId)
+  }
+
+  /** MCP grants revoked here: every reseal on this device leaves them out until its own rotation without them is stored. */
+  async endedMcpGrants(vaultId: string, entryId: string): Promise<string[]> {
+    const ended = await this.deps.cache.readEndedMcpGrants(await this.account())
+    return ended.filter(grant => grant.vaultId === vaultId && grant.entryId === entryId).map(({ grantId }) => grantId)
+  }
+
+  async recordEndedMcpGrant(grant: EndedMcpGrant): Promise<void> {
+    await this.deps.cache.addEndedMcpGrant(await this.account(), grant)
+  }
+
+  async forgetEndedMcpGrants(grantIds: readonly string[]): Promise<void> {
+    await this.deps.cache.removeEndedMcpGrants(await this.account(), grantIds)
+  }
+
+  private floorsOf(userId: string): Promise<Map<string, string>> {
+    const account = this.accountOf(userId)
+    if (this.revisionFloors?.userId !== account) {
+      const floors = this.deps.cache.readRevisionFloors(account)
+      this.revisionFloors = { userId: account, floors }
+      void floors.catch(() => { if (this.revisionFloors?.floors === floors) this.revisionFloors = null })
+    }
+    return this.revisionFloors.floors
+  }
+
+  /** Entries never go back behind a revision this account has opened or saved on this device. */
+  private async raiseRevisionFloors(userId: string, revisions: readonly EntryRevision[]): Promise<void> {
+    const floors = await this.floorsOf(userId)
+    const higher = revisions.filter(({ vaultId, entryId, revision }) => {
+      const floor = floors.get(`${vaultId}:${entryId}`)
+      return floor === undefined || BigInt(revision) > BigInt(floor)
+    })
+    if (higher.length === 0) return
+    try {
+      await this.deps.cache.raiseRevisionFloors(this.revisionFloors!.userId, higher)
+    } catch (error) {
+      for (const { vaultId, entryId } of higher) this.unrecordedFloors.add(`${vaultId}:${entryId}`)
+      throw error
+    }
+    for (const { vaultId, entryId, revision } of higher) {
+      floors.set(`${vaultId}:${entryId}`, revision)
+      this.unrecordedFloors.delete(`${vaultId}:${entryId}`)
+    }
+  }
+
+  /** After the own save of `revision`. */
+  async noteEntryRevision(vaultId: string, entryId: string, revision: string): Promise<void> {
+    const userId = await this.deps.session.getUserId()
+    if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
+    await this.raiseRevisionFloors(userId, [{ vaultId, entryId, revision }])
+  }
+
+  /** The highest revision of the Entry opened or saved on this device, if any. */
+  async entryRevisionFloor(vaultId: string, entryId: string): Promise<string | null> {
+    const userId = await this.deps.session.getUserId()
+    if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
+    const floors = await this.floorsOf(userId)
+    // Higher than any revision: the Entry is shown, but nothing changes until the floor is stored.
+    if (this.unrecordedFloors.has(`${vaultId}:${entryId}`)) return UNRECORDED_FLOOR
+    return floors.get(`${vaultId}:${entryId}`) ?? null
+  }
+
+  /** The current revision in the verified local copy; null when the Entry is not active or that copy went back. */
+  async localEntryRevision(vaultId: string, entryId: string): Promise<string | null> {
+    const userId = await this.deps.session.getUserId()
+    if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
+    const persistent = await this.deps.cache.readActiveEntry(userId, vaultId, entryId, this.now())
+    const volatile = this.volatileDisabledVaults.get(vaultId)
+    const item = persistent?.item ?? (this.connected ? volatile?.items.get(entryId) : undefined)
+    if (item?.kind !== 'head' || item.state !== 'active') return null
+    const floor = await this.entryRevisionFloor(vaultId, entryId)
+    return floor === null || BigInt(item.currentRevision) >= BigInt(floor) ? item.currentRevision : null
+  }
+
+  revealMcpServer(vaultId: string, entryId: string): Promise<{ organizationId: string; revision: string; secret: McpMemberSecret }> {
+    return this.enqueueSync(() => this.revealEntryNow(vaultId, entryId, async (entryKey, memberSecret, vaultKey, expected) => {
+      const secret = await openCurrentMemberSecret(entryKey, memberSecret, vaultKey, expected)
+      if (secret.entryType !== 'mcp') throw new Error('MemberSecret and MemberIndex disagree on the Entry type')
+      return { organizationId: expected.organizationId, revision: expected.revision, secret }
+    }, true))
+  }
+
+  private async revealEntryNow<T>(
+    vaultId: string, entryId: string, open: (...args: Parameters<typeof openMemberSecret>) => Promise<T>, mcp = false,
+  ): Promise<T> {
     const memberKey = this.deps.session.getMemberKey()
     if (memberKey === null) throw new VaultDataError('locked', 'Session is locked')
     const userId = await this.deps.session.getUserId()
@@ -437,6 +552,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
       throw new VaultDataError('decrypt-failed', 'Current entry is unavailable')
     }
     let vaultKey: SecretKeyHandle | null = null
+    let openingMcpContent = false
     try {
       this.validateActiveState(cached.active, userId, this.now())
       validateCompleteItem(cached.item, cached.active)
@@ -451,13 +567,14 @@ export class Protocol2VaultDataService implements VaultDataSource {
         revision: cached.item.currentRevision,
       }
       const index = await openMemberIndex(cached.item.entryKey, cached.item.memberIndex, vaultKey, expected)
-      if (index.entryType === 'unsupported') {
+      if (ENTRY_TYPE_CODES[index.entryType] === ENTRY_TYPE_UNSUPPORTED || (index.entryType === 'mcp') !== mcp) {
         throw new VaultDataError('unsupported-type', 'Entry type is not supported')
       }
+      openingMcpContent = mcp
       return await open(cached.item.entryKey, cached.item.memberSecret, vaultKey, expected)
     } catch (error) {
       if (error instanceof VaultDataError && error.code === 'unsupported-type') throw error
-      await this.purgeVault(userId, vaultId)
+      if (!openingMcpContent) await this.purgeVault(userId, vaultId)
       if (error instanceof VaultDataError) throw error
       throw new VaultDataError('decrypt-failed', 'Failed to decrypt entry')
     } finally {
@@ -519,6 +636,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
 
   async deleteEntry(vaultId: string, entryId: string): Promise<void> {
     let dispatched = false
+    let behind = false
     try {
       await this.enqueueSync(async () => {
         const memberKey = this.deps.session.getMemberKey()
@@ -544,6 +662,13 @@ export class Protocol2VaultDataService implements VaultDataSource {
               ...scope,
               revision: detail.currentRevision,
             })
+          if (secret !== null) assertMcpSuccessor(secret, secret)
+          // The deleted revision carries this content on, so an MCP server or Key must be the one this device verified.
+          if ((secret?.entryType === 'mcp' || secret?.entryType === 'key')
+            && await this.localEntryRevision(vaultId, entryId) !== detail.currentRevision) {
+            behind = true
+            throw new Protocol2MutationConflictError()
+          }
           discoveryKey = openVaultDiscoveryKey(vault, vaultKey)
           this.deps.keyEpochFloor.assertCurrent(userId, vault)
           const coordinates = {
@@ -591,6 +716,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
         }
       })
     } finally {
+      if (behind) await this.repair().catch(() => { this.lastSuccessfulRefreshAt = null })
       if (dispatched) {
         try {
           await this.repair()
@@ -675,6 +801,8 @@ export class Protocol2VaultDataService implements VaultDataSource {
     isCurrent?: () => boolean,
     catalogAssetId?: string,
   ): Promise<{ status: 'created'; entryId: string; vaultId: string } | Extract<GeneratedPasswordSaveResult, { status: 'blocked' }>> {
+    // An MCP server is created only together with its state, catalog and policy, through its own route.
+    if (entry.secret.entryType === 'mcp') throw new VaultDataError('unsupported-type', 'Entry type is not supported')
     const memberKey = this.deps.session.getMemberKey()
     if (memberKey === null) throw new VaultDataError('locked', 'Session is locked')
     const userId = await this.deps.session.getUserId()
@@ -1699,6 +1827,8 @@ function customFieldAccess(
   return access
 }
 
+const UNRECORDED_FLOOR = (2n ** 64n).toString()
+
 /** A type the crypto package adds must be mapped here explicitly: no default may make it a Credential. */
 const ENTRY_TYPE_CODES: Record<ReadVaultEntryTypeName, EntryTypeCode> = {
   key: ENTRY_TYPE_KEY,
@@ -1706,6 +1836,7 @@ const ENTRY_TYPE_CODES: Record<ReadVaultEntryTypeName, EntryTypeCode> = {
   script: ENTRY_TYPE_SCRIPT,
   creditCard: ENTRY_TYPE_CREDIT_CARD,
   passkey: ENTRY_TYPE_PASSKEY,
+  mcp: ENTRY_TYPE_MCP,
   unsupported: ENTRY_TYPE_UNSUPPORTED,
 }
 
