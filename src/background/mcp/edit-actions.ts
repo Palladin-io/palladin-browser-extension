@@ -14,7 +14,11 @@ import { mcpServerPath, type McpVaults } from './vault';
 export interface McpEditDeps {
   vaults: McpVaults;
   flow: McpAddFlow;
-  data: { refreshAfterWrite(): Promise<unknown>; recordEndedMcpGrant(grant: { vaultId: string; entryId: string; grantId: string }): Promise<void> };
+  data: {
+    refreshAfterWrite(): Promise<unknown>;
+    recordEndedMcpGrant(grant: { vaultId: string; entryId: string; grantId: string }): Promise<void>;
+    forgetEndedMcpGrants(grantIds: readonly string[]): Promise<void>;
+  };
   accessToken(): Promise<string | null>;
   changed(): void;
 }
@@ -23,10 +27,18 @@ type Edit = Extract<WorkspaceCommand, { type: 'workspace/mcp-edit' }>;
 
 export async function handleMcpEdit({ vaults, flow, data, accessToken, changed }: McpEditDeps, command: WorkspaceCommand, operation: WorkspaceOperation): Promise<WorkspaceReply | null> {
   if (command.type === 'workspace/revoke-grant' && command.mcpEntryId) {
+    const { vaultId, grantId } = command;
     // Recorded before the revocation, so no later reseal here can include it; the revocation itself must not wait on it.
-    await data.recordEndedMcpGrant({ vaultId: command.vaultId, entryId: command.mcpEntryId, grantId: command.grantId })
-      .catch(() => logger.error('ended MCP grant not stored'));
-    return null;
+    const recorded = await data.recordEndedMcpGrant({ vaultId, entryId: command.mcpEntryId, grantId })
+      .then(() => true, () => { logger.error('ended MCP grant not stored'); return false; });
+    try {
+      await operation.request(`/api/vaults/${vaultId}/grants/${grantId}`, 'DELETE', {});
+    } catch (error) {
+      // An answer says the grant stays active, and an active grant must keep its packages. Without one it may have ended.
+      if (recorded && error instanceof WorkspaceError && error.httpStatus !== undefined) await data.forgetEndedMcpGrants([grantId]).catch(() => undefined);
+      throw error;
+    }
+    return { ok: true, data: null };
   }
   if (command.type === 'workspace/mcp-grant-scope-view') {
     const { vaultId, entryId, grantId } = command;

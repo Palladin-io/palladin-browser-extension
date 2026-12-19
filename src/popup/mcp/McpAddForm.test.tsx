@@ -18,8 +18,14 @@ const apiKey = (extra: Partial<McpAddView> = {}) => view({ step: 'apikey', signI
 const keyEntry: EntryMetadata = { id: 'b0000000-0000-4000-8000-000000000002', vaultId: 'vault-1', vaultName: 'Team', name: 'Shared key', type: 0, updatedAt: '1' };
 
 let allow: boolean;
+let had: boolean;
 const request = vi.fn(async () => allow);
-beforeEach(() => { allow = true; request.mockClear(); vi.stubGlobal('chrome', { permissions: { request } }); });
+const contains = vi.fn(async () => had);
+const remove = vi.fn(async () => true);
+beforeEach(() => {
+  allow = true; had = false; request.mockClear(); remove.mockClear();
+  vi.stubGlobal('chrome', { permissions: { request, contains, remove } });
+});
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function setup(resume: McpAddView | null = null, entries: EntryMetadata[] = []) {
@@ -48,6 +54,17 @@ describe('McpAddForm', () => {
     await click(user, 'Connect');
     expect(request).toHaveBeenLastCalledWith({ origins: ['https://auth.example.com/*'] });
     expect(await screen.findByRole('button', { name: 'Reopen window' })).toBeInTheDocument();
+  });
+
+  it.each([[false, 1], [true, 0]])('gives back the access of a start that failed, unless it was there before (%s)', async (before, removals) => {
+    had = before;
+    const { send, user } = setup();
+    send.mockImplementation(async (command: WorkspaceCommand) => command.type === 'workspace/mcp-add-start' ? { ok: false, code: 'invalid' } : { ok: true, data: null });
+    await paste(user, 'https://mcp.example.com/mcp');
+    await click(user, 'Continue');
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(removals));
+    if (removals) expect(remove).toHaveBeenCalledWith({ origins: ['https://mcp.example.com/*'] });
   });
 
   it.each([

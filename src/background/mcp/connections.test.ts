@@ -452,11 +452,9 @@ describe('upkeep after an unlock', () => {
     vault.listsRevoked = true;
     const revoke = { type: 'workspace/revoke-grant', vaultId: VAULT, grantId: revoked.grantId, mcpEntryId: target.entryId } as WorkspaceCommand;
     const edit = { vaults: vault.vaults, flow: {} as never, data: vault.data, accessToken: () => vault.session.getAccessToken(), changed: () => undefined };
-    await vault.service.run(async operation => {
-      await expect(handleMcpEdit(edit, revoke, operation)).resolves.toBeNull();
-      await operation.request(`/api/vaults/${VAULT}/grants/${revoked.grantId}`, 'DELETE', {});
-    });
+    await vault.service.run(operation => handleMcpEdit(edit, revoke, operation));
     expect([...vault.ended.keys()]).toEqual([revoked.grantId]);
+    expect(revoked.revoked).toBe(true);
 
     await vault.service.run(operation => vault.vaults.open(VAULT, operation, async open => {
       const current = await open.readServer(target.entryId);
@@ -470,6 +468,21 @@ describe('upkeep after an unlock', () => {
     expect(vault.sent('POST', '/state-key-rotation')[0]!.body.update.mcpGrantPackages.map((item: { package: { grantId: string } }) => item.package.grantId)).toEqual([kept.grantId]);
     expect(revoked).toMatchObject({ package: null, packageRevision: 1n });
     expect(vault.ended.size).toBe(0);
+  });
+
+  it('keeps resealing an access whose revocation the server refused, and one whose answer was lost stays out', async () => {
+    const { target } = await connected({});
+    const grant = await vault.addGrant(target.entryId);
+    const edit = { vaults: vault.vaults, flow: {} as never, data: vault.data, accessToken: () => vault.session.getAccessToken(), changed: () => undefined };
+    const revoke = (operation: Parameters<Parameters<typeof vault.service.run>[0]>[0]) =>
+      handleMcpEdit(edit, { type: 'workspace/revoke-grant', vaultId: VAULT, grantId: grant.grantId, mcpEntryId: target.entryId }, operation);
+    vault.before('DELETE', `/grants/${grant.grantId}`, () => Response.json({ code: 'forbidden' }, { status: 403 }));
+    await expect(vault.service.run(revoke)).rejects.toMatchObject({ httpStatus: 403 });
+    expect(vault.ended.size).toBe(0);
+    expect(grant.revoked).toBeUndefined();
+    vault.before('DELETE', `/grants/${grant.grantId}`, () => { throw new TypeError('Failed to fetch'); });
+    await expect(vault.service.run(revoke)).rejects.toThrow();
+    expect([...vault.ended.keys()]).toEqual([grant.grantId]);
   });
 
   it('rotates after an unlock only for a member with both permissions', async () => {

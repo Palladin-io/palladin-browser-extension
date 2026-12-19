@@ -14,7 +14,7 @@ import { Spinner } from '../components/Spinner';
 import { EntryField, EntryTextArea, type EntryType } from '../entries/AddEntryForm';
 import { useI18n, type TranslationKey } from '../i18n';
 import type { WorkspaceClient } from '../workspace/client';
-import { requestMcpAccess } from './access';
+import { hasMcpAccess, removeMcpAccess, requestMcpAccess } from './access';
 import { McpRecipientChanged } from './McpRecipientChanged';
 import { revealAlert } from './reveal-alert';
 import { McpToolBrowser } from './McpToolBrowser';
@@ -95,9 +95,13 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
     }
     setKey({ mode: 'new' }); setKeyEdited(false); setNameDraft(null);
     const started = send({ type: 'workspace/mcp-add-start', source }, 'mcp.detectFailed');
-    void requestMcpAccess([typed.url]).then(async allowed => {
+    const origins = [typed.url];
+    const had = hasMcpAccess(origins);
+    void requestMcpAccess(origins).then(async allowed => {
       const flow = await started;
-      if (allowed || !flow) return;
+      // No flow will give back what this click was allowed.
+      if (!flow) { if (allowed && !await had) await removeMcpAccess(origins); return; }
+      if (allowed) return;
       await client.send({ type: 'workspace/mcp-add-step', flowId: flow.flowId, action: 'discard' }).catch(() => undefined);
       setView(null); setError('mcp.accessNeeded');
     });
