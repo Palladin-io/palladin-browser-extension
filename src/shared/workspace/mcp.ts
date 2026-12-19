@@ -22,6 +22,11 @@ export interface McpToolView {
   descriptionShortened: boolean;
 }
 
+/** The tools one Agent may call: by access, or by name. */
+export const MCP_SCOPE_KINDS = ['all', 'readWrite', 'readOnly', 'selected'] as const;
+export type McpScope = { kind: Exclude<(typeof MCP_SCOPE_KINDS)[number], 'selected'> } | { kind: 'selected'; tools: string[] };
+export const MAX_MCP_SCOPE_TOOLS = 1000;
+
 /** `state` only reads; `dismiss` also refuses another account that waits for a confirmation. */
 export const MCP_RECONNECT_ACTIONS = ['start', 'state', 'confirm', 'dismiss'] as const;
 /** The member's answer about extra headers when a server moves to another origin. */

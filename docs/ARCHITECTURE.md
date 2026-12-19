@@ -433,7 +433,10 @@ but nothing can be changed or granted from it; the same applies when the highest
 could not be stored. Work without a member's action synchronizes first and signs nothing
 when the revisions differ. Every Agent package comes from the members' copy of the grant
 scope under the Vault key, which names the Agent, its key and the end of the access:
-another Agent or key stops the whole save, and an expired access gets no new package.
+another Agent or key stops the whole save, and an expired access gets no new package. The
+core opens that encrypted copy itself and keeps its tool scope; only a member's scope change
+in the grant detail (VaultManage and GrantManage) names another scope, for the same Agent,
+expiry and use count.
 
 The web panel can hand a server over with `palladin.mcp.handover.v1`: an address and a
 name, or the IDs of a stored server. Any script of the page can send that, so it is a hint

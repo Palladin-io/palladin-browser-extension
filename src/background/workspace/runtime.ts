@@ -85,7 +85,7 @@ export const workspaceService: WorkspaceService = new WorkspaceService({
       ? { ok: true, data: { open: mcpHandover.take(), offered: mcpAdd.view()?.step === 'offered' } } :
       (await submissionActions.handle(command, operation)) ?? (await mcpActions.handle(command, operation))
         ?? (await handleMcpAdd(mcpAdd, mcpVaults, command, operation))
-        ?? (await handleMcpEdit({ vaults: mcpVaults, flow: mcpAdd, data: vaultData, changed: publishVaultChanged }, command, operation))
+        ?? (await handleMcpEdit({ vaults: mcpVaults, flow: mcpAdd, data: vaultData, accessToken: session.getAccessToken, changed: publishVaultChanged }, command, operation))
         ?? entryActions.handle(command, operation),
     attachAuditReasons: (page, operation) => entryActions.attachAuditReasons(page, operation),
     clear: () => {

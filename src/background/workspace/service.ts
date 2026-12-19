@@ -164,6 +164,8 @@ export class WorkspaceService {
       case 'workspace/mcp-setting':
       case 'workspace/mcp-classify-tool':
       case 'workspace/mcp-servers':
+      case 'workspace/mcp-grant-scope-view':
+      case 'workspace/mcp-grant-scope':
       case 'workspace/mcp-reconnect':
       case 'workspace/mcp-edit':
       case 'workspace/mcp-edit-connect':

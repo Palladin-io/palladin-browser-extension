@@ -33,7 +33,7 @@ beforeEach(() => {
   };
   vault = new FakeMcpVault({
     handle: async (command, operation) => await handleMcpAdd(flow, vault.vaults, command, operation)
-      ?? handleMcpEdit({ vaults: vault.vaults, flow, data: vault.data, changed: () => undefined }, command, operation),
+      ?? handleMcpEdit({ vaults: vault.vaults, flow, data: vault.data, accessToken: () => vault.session.getAccessToken(), changed: () => undefined }, command, operation),
     clear: () => flow.discard(),
   });
   const run = (work: Parameters<typeof vault.service.run<void>>[0]) => vault.service.run(work);
@@ -428,4 +428,45 @@ it('keeps the stored query exactly when a switch of the sign-in leaves the addre
   await step('tools');
   await save('Reports');
   expect((await vault.read(entryId)).secret.content.server.url).toBe(stored);
+});
+
+describe('changing the tool scope of an access', () => {
+  const scopeOf = (entryId: string, grantId: string) => reply({ type: 'workspace/mcp-grant-scope-view', vaultId: VAULT, entryId, grantId });
+  const change = (entryId: string, grantId: string, scope: Extract<WorkspaceCommand, { type: 'workspace/mcp-grant-scope' }>['scope']) =>
+    reply({ type: 'workspace/mcp-grant-scope', vaultId: VAULT, entryId, grantId, scope });
+
+  it('seals the new scope for the same Agent from the stored copy, without a new server revision', async () => {
+    const entryId = await add('oauth');
+    const grant = await vault.addGrant(entryId);
+    await expect(scopeOf(entryId, grant.grantId)).resolves.toEqual({ ok: true, data: { scope: { kind: 'readOnly' } } });
+    await expect(change(entryId, grant.grantId, { kind: 'selected', tools: ['b-tool', 'a-tool', 'b-tool'] })).resolves.toEqual({ ok: true, data: null });
+    expect(vault.sent('PUT', `/grants/${grant.grantId}/scope`)[0]!.body).toMatchObject({ expectedPackageRevision: '1' });
+    expect(grant.packageRevision).toBe(2n);
+    const { scope, payload } = await vault.openPackage(grant);
+    expect(scope).toMatchObject({ kind: 'selected', tools: ['a-tool', 'b-tool'], recipient: { agentId: grant.agentId }, stateKeyVersion: 1 });
+    expect(payload).toBeDefined();
+    await expect(scopeOf(entryId, grant.grantId)).resolves.toEqual({ ok: true, data: { scope: { kind: 'selected', tools: ['a-tool', 'b-tool'] } } });
+    expect(vault.sent('PUT', entryId)).toEqual([]);
+  });
+
+  it('needs both VaultManage and GrantManage, and changes nothing that moved meanwhile', async () => {
+    const entryId = await add('oauth');
+    const grant = await vault.addGrant(entryId);
+    vault.permissions = 8;
+    await expect(change(entryId, grant.grantId, { kind: 'all' })).resolves.toMatchObject({ ok: false, code: 'forbidden' });
+    vault.permissions = 8 | 32;
+    const scopeBefore = grant.memberScope;
+    vault.before('PUT', `/grants/${grant.grantId}/scope`, () => { grant.packageRevision += 1n; return undefined; });
+    await expect(change(entryId, grant.grantId, { kind: 'all' })).resolves.toMatchObject({ ok: false, code: 'conflict' });
+    expect(grant.memberScope).toBe(scopeBefore);
+    await expect(change(entryId, crypto.randomUUID(), { kind: 'all' })).resolves.toMatchObject({ ok: false, code: 'conflict' });
+  });
+
+  it('gives nothing to an Agent whose key changed', async () => {
+    const entryId = await add('oauth');
+    const grant = await vault.addGrant(entryId);
+    grant.agent = generateAgentKeyPair();
+    await expect(change(entryId, grant.grantId, { kind: 'all' })).resolves.toEqual({ ok: false, code: 'recipient-changed', agentId: grant.agentId });
+    expect(vault.sent('PUT', `/grants/${grant.grantId}/scope`)).toEqual([]);
+  });
 });

@@ -1098,5 +1098,14 @@
   "passkey.postQuantum": "Post-quantum ({algorithm})",
   "passkey.standard": "Standard ({algorithm})",
   "passkey.privateKey": "Private key",
-  "passkey.keyWarning": "Anyone with this key can sign in to this account."
+  "passkey.keyWarning": "Anyone with this key can sign in to this account.",
+  "mcp.scope": "Scope",
+  "mcp.scope.all": "All tools",
+  "mcp.scope.readOnly": "Read only",
+  "mcp.scope.readWrite": "Read & write (no delete)",
+  "mcp.scope.selected": "Selected tools",
+  "mcp.scope.readWriteUnmarked": "Read & write",
+  "mcp.scope.unmarkedTool": "Includes {count} unmarked tool",
+  "mcp.scope.unmarkedTools": "Includes {count} unmarked tools",
+  "mcp.scopeChangeFailed": "Could not change the scope. Try again."
 }

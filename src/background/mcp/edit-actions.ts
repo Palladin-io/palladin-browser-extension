@@ -1,24 +1,43 @@
 import type { WorkspaceCommand, WorkspaceReply } from '../../shared/workspace/commands';
-import type { McpExtraHeaderChoice } from '../../shared/workspace/mcp';
+import type { McpExtraHeaderChoice, McpScope } from '../../shared/workspace/mcp';
 import { isMcpHeaderName, type McpHeader } from '../../shared/workspace/mcp-source';
 import { hidesMcpQuery, shownMcpUrl } from '../../shared/workspace/mcp-url';
+import { hasGrantManagePermission, hasVaultManagePermission } from '../capture/permissions';
 import type { McpMemberSecret } from '../vault/protocol2/service';
 import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
 import type { McpAddFlow } from './add-flow';
 import { publicHttpsUrl } from './http';
 import { updateMcpServer, type McpServerChange } from './server-update';
-import type { McpVaults } from './vault';
+import { mcpServerPath, type McpVaults } from './vault';
 
 export interface McpEditDeps {
   vaults: McpVaults;
   flow: McpAddFlow;
   data: { refreshAfterWrite(): Promise<unknown> };
+  accessToken(): Promise<string | null>;
   changed(): void;
 }
 
 type Edit = Extract<WorkspaceCommand, { type: 'workspace/mcp-edit' }>;
 
-export async function handleMcpEdit({ vaults, flow, data, changed }: McpEditDeps, command: WorkspaceCommand, operation: WorkspaceOperation): Promise<WorkspaceReply | null> {
+export async function handleMcpEdit({ vaults, flow, data, accessToken, changed }: McpEditDeps, command: WorkspaceCommand, operation: WorkspaceOperation): Promise<WorkspaceReply | null> {
+  if (command.type === 'workspace/mcp-grant-scope-view') {
+    const { vaultId, entryId, grantId } = command;
+    const scope = await vaults.open(vaultId, operation, async vault => vault.grantScope(await vault.readServer(entryId), grantId));
+    return { ok: true, data: { scope } };
+  }
+  if (command.type === 'workspace/mcp-grant-scope') {
+    const { vaultId, entryId, grantId } = command;
+    const token = await accessToken();
+    // The backend asks for both: the server's secret opens only with VaultManage, and the decision is GrantManage.
+    if (!hasVaultManagePermission(token) || !hasGrantManagePermission(token)) throw new WorkspaceError('forbidden');
+    await vaults.open(vaultId, operation, async vault => {
+      const body = await vault.sealScopeChange(await vault.readServer(entryId), grantId, canonicalScope(command.scope));
+      vault.assertCurrent();
+      await operation.request(`${mcpServerPath(vaultId, entryId)}/grants/${grantId}/scope`, 'PUT', body);
+    });
+    return { ok: true, data: null };
+  }
   if (command.type === 'workspace/mcp-edit') {
     await vaults.open(command.vaultId, operation, async vault => {
       const current = await vault.readShownServer(command.entryId, command.revision);
@@ -72,3 +91,8 @@ const prefixFor = (auth: { headerName: string; prefix: string }, name: string): 
 
 /** The popup never sees the query, so an address it returns unchanged is the stored one. */
 const editedUrl = (shown: string, stored: string): string => shown.trim() === shownMcpUrl(stored) ? stored : shown.trim();
+
+/** Tool names once each and sorted, as the scope copy stores them. */
+function canonicalScope(scope: McpScope): McpScope {
+  return scope.kind === 'selected' ? { kind: 'selected', tools: [...new Set(scope.tools)].sort() } : { kind: scope.kind };
+}

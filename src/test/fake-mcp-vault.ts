@@ -199,6 +199,8 @@ export class FakeMcpVault {
       recipientKeySuiteId: grant.agent.keySuiteId, mcpEntryId: entryId, packageRevision: String(grant.packageRevision), needsRefresh: false, memberScope: grant.memberScope })) };
     const server = this.servers.get(entryId);
     if (!server) throw new Refusal(404, 'not-found');
+    const [, scopeGrantId] = /^grants\/([^/]+)\/scope$/.exec(rest) ?? [];
+    if (method === 'PUT' && scopeGrantId) return this.changeScope(entryId, scopeGrantId, body);
     switch (`${method} ${rest}`) {
       case 'GET ': return server;
       case 'PUT ': return this.update(entryId, server, body);
@@ -217,6 +219,14 @@ export class FakeMcpVault {
         return {};
       default: throw new Refusal(404, 'not-found');
     }
+  }
+
+  private changeScope(entryId: string, grantId: string, body: Body): unknown {
+    if ((this.permissions & (8 | 32)) !== (8 | 32)) throw new Refusal(403, 'forbidden');
+    const grant = this.grants.find(candidate => candidate.grantId === grantId && candidate.mcpEntryId === entryId);
+    if (!grant || body.expectedPackageRevision !== String(grant.packageRevision)) throw new Refusal(409, 'mcp-package-stale');
+    Object.assign(grant, { packageRevision: grant.packageRevision + 1n, package: body.package, memberScope: body.memberScope });
+    return { packageRevision: String(grant.packageRevision) };
   }
 
   private create(body: Body): unknown {

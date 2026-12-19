@@ -11,7 +11,9 @@ import type {
 } from './contracts';
 import type { McpAddView } from './mcp-add';
 import { isMcpHeaderName } from './mcp-source';
-import { MCP_EXTRA_HEADER_CHOICES, MCP_RECONNECT_ACTIONS, MCP_SETTINGS, MCP_TOOL_CLASSIFICATIONS, type McpReconnectView, type McpServerView } from './mcp';
+import {
+  MAX_MCP_SCOPE_TOOLS, MCP_EXTRA_HEADER_CHOICES, MCP_RECONNECT_ACTIONS, MCP_SETTINGS, MCP_TOOL_CLASSIFICATIONS, type McpReconnectView, type McpScope, type McpServerView,
+} from './mcp';
 
 const id = z.string().uuid();
 const cursor = z.string().max(4096).optional();
@@ -181,6 +183,14 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('workspace/shares'), ...scope, cursor }).strict(),
   z.object({ type: z.literal('workspace/mcp-server'), ...scope }).strict(),
   z.object({ type: z.literal('workspace/mcp-servers') }).strict(),
+  z.object({ type: z.literal('workspace/mcp-grant-scope-view'), ...scope, grantId: id }).strict(),
+  z.object({
+    type: z.literal('workspace/mcp-grant-scope'), ...scope, grantId: id,
+    scope: z.union([
+      z.object({ kind: z.enum(['all', 'readWrite', 'readOnly']) }).strict(),
+      z.object({ kind: z.literal('selected'), tools: z.array(z.string().min(1).max(128)).min(1).max(MAX_MCP_SCOPE_TOOLS) }).strict(),
+    ]),
+  }).strict(),
   z.object({ type: z.literal('workspace/mcp-reconnect'), ...scope, action: z.enum(MCP_RECONNECT_ACTIONS), revision: revision.optional() }).strict(),
   z.object({
     type: z.literal('workspace/mcp-edit'), ...scope, ...mcpEdit,
@@ -320,6 +330,8 @@ export interface WorkspaceResults {
   'workspace/protect-share': null;
   'workspace/mcp-server': McpServerView;
   'workspace/mcp-servers': { reconnectRequired: { vaultId: string; entryId: string }[] };
+  'workspace/mcp-grant-scope-view': { scope: McpScope };
+  'workspace/mcp-grant-scope': null;
   'workspace/mcp-reconnect': McpReconnectView | null;
   'workspace/mcp-edit': null;
   'workspace/mcp-edit-connect': McpAddView | null;

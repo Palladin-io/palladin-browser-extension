@@ -19,12 +19,14 @@ import type {
 import { WorkspaceClientError, type WorkspaceClient } from './client';
 import { Button } from '../components/Button';
 import { ENTRY_PASSKEY, isGenericEntryType, isReleasableEntryType } from '../vault/entry-type';
+import { McpGrantScopeForm } from '../mcp/McpGrantScopeForm';
 import { useI18n, type TranslationKey } from '../i18n';
 import { AgentIcon } from '../components/AgentIcon';
 import { SubmissionDetail } from './SubmissionDetail';
 import type { VaultClient } from '../vault/client';
 import { PinnedActions } from '../components/PinnedActions';
 
+const MCP_ACCESS = 'mcpAccess';
 type Approval = Extract<WorkspaceCommand, { type: 'workspace/approve-grant' }>;
 const states: Record<string, TranslationKey> = {
   pending: 'grant.pending',
@@ -360,6 +362,10 @@ export function GrantsPanel({
               </section>
             ) : null}
             </div>
+            {selected.type === MCP_ACCESS && selected.status === 'active' && selected.canRevoke && selected.entryId ? (
+              <McpGrantScopeForm key={selected.id} client={client} vaultId={selected.vaultId} entryId={selected.entryId} grantId={selected.id}
+                onChanged={() => client.invalidate?.(['workspace/grants', 'workspace/audit'], false)} />
+            ) : null}
             {selected.status === 'pending' ? (
               <form
                 id={`grant-approval-${selected.id}`}
