@@ -80,11 +80,13 @@ export interface McpSaveInput { name: string; keyLabel: string; icon?: string | 
 
 export class McpAddFlow {
   private flow: Flow | null = null;
+  /** Raised by a lock, so a start that was still looking up its Vault creates nothing afterwards. */
+  private generation = 0;
   constructor(private readonly deps: McpAddDeps) {}
 
   view(): McpAddView | null {
     const { flow } = this;
-    if (flow?.offeredUntil && this.deps.platform.clock.now() >= flow.offeredUntil) this.discard();
+    if (flow?.offeredUntil && this.deps.platform.clock.now() >= flow.offeredUntil) this.discard(flow.id);
     if (!flow || this.flow !== flow) return null;
     const { id, step, busy, error, errorAgentId, host, name, vaultId, signIn, connection, key, keyHint, headerOptions, listing, saved, editing } = flow;
     return {
@@ -144,7 +146,9 @@ export class McpAddFlow {
   }
 
   private async defaultVaultId(): Promise<string | undefined> {
+    const { generation } = this;
     const vaults = await this.deps.data.sharedCopyVaults();
+    if (generation !== this.generation) return undefined;
     return (vaults.find(vault => vault.isDefault) ?? vaults[0])?.id;
   }
 
@@ -159,7 +163,7 @@ export class McpAddFlow {
   private begin(server: FlowServer, usesKey: boolean): void { this.contact(this.newFlow(server), usesKey); }
 
   private newFlow(server: FlowServer): Flow {
-    this.discard();
+    if (this.flow) this.discard(this.flow.id);
     return this.flow = {
       ...server, id: this.deps.randomUUID(), step: 'detecting', busy: null, error: null, errorAgentId: null, signIn: null, connection: null, listing: null,
       grantedOrigins: new Set(), sealed: null, pendingEdit: null, saved: null, attempt: null, work: Promise.resolve(), offeredUntil: null,
@@ -371,6 +375,7 @@ export class McpAddFlow {
 
   /** Also on lock: forgets the draft, revokes tokens nobody will use and gives back access that was asked for in vain. */
   discard(flowId?: string): void {
+    if (flowId === undefined) this.generation += 1;
     const { flow } = this;
     if (!flow || (flowId !== undefined && flow.id !== flowId)) return;
     flow.attempt?.abort();

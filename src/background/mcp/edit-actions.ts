@@ -51,6 +51,7 @@ export async function handleMcpEdit({ vaults, flow, data, accessToken, changed }
     const { vaultId, entryId, revision, name, description, icon, color, extraHeaders } = command;
     const { content } = await vaults.open(vaultId, operation, async vault => (await vault.readShownServer(entryId, revision)).secret);
     const url = editedUrl(command.url, content.server.url);
+    operation.assertCurrent();
     await flow.startEdit({ vaultId, entryId, revision, name, description, icon, color, ...(content.auth.kind === 'oauth' ? { previousIssuer: content.auth.issuer } : {}) }, {
       url, headers: headersFor(content, url, extraHeaders), method: command.authKind,
     });
