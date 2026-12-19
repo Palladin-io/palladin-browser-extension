@@ -69,6 +69,8 @@ const AGENT_FIELD_ACCESS = {
  */
 export class PasskeyRequests {
   private readonly pending = new Map<number, Pending>();
+  /** The latest request each tab started; an older initialization must not install itself after it. */
+  private readonly latest = new Map<number, { readonly requestId: string }>();
   /** Memory only: the Vault the last passkey was saved to in this unlocked session. */
   private lastVaultId: string | null = null;
 
@@ -79,18 +81,23 @@ export class PasskeyRequests {
     if (scope === null) return { status: 'fallback' };
     const previous = this.pending.get(source.tabId);
     if (previous && !previous.saving) this.pending.delete(source.tabId);
+    const reservation = { requestId };
+    this.latest.set(source.tabId, reservation);
+    const superseded = () => this.latest.get(source.tabId) !== reservation;
     const status = await this.deps.status();
+    if (superseded()) return { status: 'fallback' };
     if (status === 'locked') return { status: 'locked' };
     if (status !== 'unlocked' || this.pending.get(source.tabId)?.saving) return { status: 'fallback' };
     // A conditional request waits as long as the page's own call does; the document binding bounds it.
     const conditional = request.kind === 'get' && request.conditional;
     const base = { requestId, source, request, scope, expires: conditional ? Number.POSITIVE_INFINITY : this.deps.now() + LIFETIME_MS };
     if (request.kind === 'create') {
+      if (superseded()) return { status: 'fallback' };
       this.pending.set(source.tabId, base);
       return { status: 'review' };
     }
     const candidates = await this.candidates(scope.rpId, request.allowCredentials);
-    if (candidates.size === 0 || !await this.deps.current(source)) return { status: 'fallback' };
+    if (candidates.size === 0 || !await this.deps.current(source) || superseded()) return { status: 'fallback' };
     this.pending.set(source.tabId, { ...base, candidates });
     return { status: 'choices', rpId: scope.rpId, choices: [...candidates.values()].map(item => item.choice) };
   }
@@ -142,6 +149,7 @@ export class PasskeyRequests {
 
   /** The isolated world stops waiting: returns an outcome already produced, else hands the request back. */
   async end(source: PasskeySource, requestId: string): Promise<PasskeyPageResult> {
+    if (this.latest.get(source.tabId)?.requestId === requestId) this.latest.delete(source.tabId);
     const pending = this.pending.get(source.tabId);
     if (!pending || pending.requestId !== requestId || !this.matches(pending, source)) return FALLBACK;
     pending.ended = true;
@@ -197,8 +205,8 @@ export class PasskeyRequests {
     return { status: 'dismissed' };
   }
 
-  clear(): void { this.pending.clear(); this.lastVaultId = null; }
-  clearTab(tabId: number): void { this.pending.delete(tabId); }
+  clear(): void { this.pending.clear(); this.latest.clear(); this.lastVaultId = null; }
+  clearTab(tabId: number): void { this.pending.delete(tabId); this.latest.delete(tabId); }
 
   private async store(pending: Pending, vaultId: string, authorized: () => Promise<boolean>): Promise<PasskeyCaptureResult> {
     if (pending.request.kind !== 'create') return { status: 'stale' };

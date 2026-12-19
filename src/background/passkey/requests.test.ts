@@ -173,6 +173,24 @@ describe('PasskeyRequests sign-in', () => {
     expect(subject.requests.suggestions(from)).toEqual([]);
   });
 
+  it('never lets an older initialization replace a newer request', async () => {
+    const subject = await withPasskey();
+    let release!: () => void;
+    const metadata = subject.deps.metadata;
+    Object.assign(subject.deps, { metadata: async () => { await new Promise<void>(resolve => { release = resolve; }); return metadata(); } });
+    const requests = new PasskeyRequests(subject.deps);
+    const older = requests.begin(source, requestId, get());
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    const releaseOlder = release;
+    const next = 'b'.repeat(32);
+    Object.assign(subject.deps, { metadata });
+    const newer = await requests.begin(source, next, get());
+    releaseOlder();
+    expect(await older).toEqual({ status: 'fallback' });
+    if (newer.status !== 'choices') throw new Error('choices expected');
+    expect((await requests.sign(source, next, newer.choices[0]!.vaultId, newer.choices[0]!.entryId)).status).toBe('credential');
+  });
+
   it('asks to unlock when the Vault is locked', async () => {
     const subject = await withPasskey();
     subject.lock();

@@ -79,7 +79,10 @@ export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridg
     return new Promise<Credential | null>((resolve, reject) => {
       let done = false;
       void ours.promise.then(result => {
-        if (done || result.status !== 'credential' || result.credential.kind !== 'get') return;
+        if (done) return;
+        // A newer call replaced this one: neither Palladin nor the browser may still answer it.
+        if (result.status === 'aborted') { done = true; ownAbort.abort(); reject(timedOut()); return; }
+        if (result.status !== 'credential' || result.credential.kind !== 'get') return;
         done = true;
         ownAbort.abort();
         resolve(assertionCredential(win, result.credential));

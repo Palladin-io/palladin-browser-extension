@@ -104,6 +104,16 @@ describe('installWebAuthnInterceptor', () => {
     await vi.waitFor(() => expect(subject.requests).toHaveLength(1));
   });
 
+  it('ends a replaced conditional request and its browser suggestions', async () => {
+    const subject = page();
+    const pending = subject.credentials.get({ mediation: 'conditional', publicKey: { challenge: bytes(1) } });
+    await vi.waitFor(() => expect(subject.nativeGet).toHaveBeenCalled());
+    const nativeSignal = subject.nativeGet.mock.calls[0]![0]!.signal!;
+    subject.settle(subject.requests[0]!.requestId, { status: 'aborted' });
+    await expect(pending).rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect(nativeSignal.aborted).toBe(true);
+  });
+
   it('rejects a request replaced by a newer one without opening the browser prompt', async () => {
     const subject = page();
     const first = subject.credentials.create({ publicKey });
