@@ -53,7 +53,8 @@ export class PasskeyController {
 
   request(requestId: string, request: PasskeyPageRequest): void {
     const previous = this.current;
-    if (previous) void this.finish(previous, true);
+    // A newer call from the same document replaces the pending one instead of being rejected.
+    if (previous) void this.finish(previous, true, true);
     const current = { requestId, request, locked: false, reviewing: false };
     this.current = current;
     void this.begin(current);
@@ -133,7 +134,7 @@ export class PasskeyController {
   }
 
   /** Ends the request with the worker; a credential produced meanwhile still reaches the page. */
-  private async finish(current: Current, closeReview: boolean): Promise<void> {
+  private async finish(current: Current, closeReview: boolean, superseded = false): Promise<void> {
     if (this.current !== current) return;
     this.current = null;
     current.reviewing = false;
@@ -143,7 +144,9 @@ export class PasskeyController {
     const raw = await this.deps.send({ channel: PASSKEY_CHANNEL, type: 'end', documentId: this.deps.documentId, requestId: current.requestId })
       .catch(() => null);
     const parsed = passkeyPageResult.safeParse(raw);
-    this.deps.reply(current.requestId, parsed.success ? parsed.data : FALLBACK);
+    // A replaced request never opens the browser's own prompt; only a credential already made still reaches the page.
+    const result = parsed.success && parsed.data.status === 'credential' ? parsed.data : superseded ? { status: 'aborted' as const } : parsed.success ? parsed.data : FALLBACK;
+    this.deps.reply(current.requestId, result);
   }
 
   private release(current: Current, result: PasskeyPageResult): void {

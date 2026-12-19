@@ -52,9 +52,10 @@ const assertion = z.strictObject({
 export const passkeyCredential = z.discriminatedUnion('kind', [registration, assertion]);
 export type PasskeyCredential = z.infer<typeof passkeyCredential>;
 
-/** `fallback` hands the request to the browser's own WebAuthn. */
+/** `fallback` hands the request to the browser's own WebAuthn; `aborted` ends a request a newer one replaced. */
 export const passkeyPageResult = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('fallback') }),
+  z.strictObject({ status: z.literal('aborted') }),
   z.strictObject({ status: z.literal('credential'), credential: passkeyCredential }),
 ]);
 export type PasskeyPageResult = z.infer<typeof passkeyPageResult>;

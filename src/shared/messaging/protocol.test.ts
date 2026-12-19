@@ -46,6 +46,7 @@ describe("WebAuthn bridge vocabulary", () => {
     expect(isBridgeMessage({ type: "webauthn/request", requestId, request: get })).toBe(true);
     expect(isBridgeMessage({ type: "webauthn/request", requestId, request: create })).toBe(true);
     expect(isBridgeMessage({ type: "webauthn/result", requestId, result: { status: "fallback" } })).toBe(true);
+    expect(isBridgeMessage({ type: "webauthn/result", requestId, result: { status: "aborted" } })).toBe(true);
   });
 
   it.each([

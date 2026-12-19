@@ -149,8 +149,10 @@ sign-in window or, for a pending conditional request, a passkey row in the field
 suggestions; an unlocked Vault plus that click is the user verification (UV).
 Registration is answered only after the passkey Entry is stored through the
 capture-only review frame; a failed save leaves the site without a credential.
-"Use another device", closing the window and no matching passkey hand the call
-to the browser.
+"Use another device", closing the window, no matching passkey, a security-key or
+hybrid hint and the `prf` or `largeBlob` extensions hand the call to the browser.
+An unanswered request fails after its timeout, and a newer call from the same
+document replaces a pending one; neither opens the browser's own prompt.
 
 ## Non-negotiable gates
 

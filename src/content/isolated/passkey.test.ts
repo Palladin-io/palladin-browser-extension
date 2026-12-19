@@ -61,6 +61,27 @@ describe('PasskeyController', () => {
     expect(subject.send.mock.calls.filter(([command]) => command.type === 'begin')).toHaveLength(2);
   });
 
+  it('replaces a pending request with an immediate second one from the same document', async () => {
+    const subject = setup(command => command.type === 'begin' ? command.request.kind === 'create' ? { status: 'review' }
+      : { status: 'choices', rpId: 'example.com', choices: [choice] } : command.type === 'end' ? { status: 'fallback' } : assertion);
+    subject.controller.request(requestId, create);
+    const second = 'b'.repeat(32);
+    subject.controller.request(second, get);
+    await vi.waitFor(() => expect(subject.reply).toHaveBeenCalledWith(requestId, { status: 'aborted' }));
+    expect(subject.deps.closeSaveReview).toHaveBeenCalled();
+    await vi.waitFor(() => expect(subject.surface.showSignIn).toHaveBeenCalled());
+    await subject.events().signIn(choice);
+    expect(subject.reply).toHaveBeenLastCalledWith(second, assertion);
+  });
+
+  it('still delivers a passkey the replaced request already saved', async () => {
+    const saved = { status: 'credential', credential: { kind: 'create', id: 'AAEC', clientDataJSON: 'e30', attestationObject: 'oA', authenticatorData: 'AAAA', publicKey: 'MAA', publicKeyAlgorithm: -7 } } as const;
+    const subject = setup(command => command.type === 'begin' ? { status: 'review' } : command.type === 'end' ? saved : null);
+    subject.controller.request(requestId, create);
+    subject.controller.request('b'.repeat(32), create);
+    await vi.waitFor(() => expect(subject.reply).toHaveBeenCalledWith(requestId, saved));
+  });
+
   it('hands the request to the browser on "use another device"', async () => {
     const subject = setup(command => command.type === 'begin' ? { status: 'choices', rpId: 'example.com', choices: [choice] } : { status: 'fallback' });
     subject.controller.request(requestId, get);

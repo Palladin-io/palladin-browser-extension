@@ -78,6 +78,47 @@ describe('installWebAuthnInterceptor', () => {
     expect(page({ protocol: 'http:' }).installed).toBe(false);
   });
 
+  it.each([
+    ['PRF on registration', 'create', { extensions: { prf: {} } }],
+    ['large blob on registration', 'create', { extensions: { largeBlob: { support: 'preferred' } } }],
+    ['PRF on sign-in', 'get', { extensions: { prf: { eval: { first: bytes(1) } } } }],
+    ['a security-key hint', 'create', { hints: ['security-key'] }],
+    ['a hybrid hint', 'get', { hints: ['hybrid', 'client-device'] }],
+  ] as const)('hands %s to the browser', async (_name, kind, extra) => {
+    const subject = page();
+    if (kind === 'create') {
+      const options = { publicKey: { ...publicKey, ...extra } } as CredentialCreationOptions;
+      await subject.credentials.create(options);
+      expect(subject.nativeCreate).toHaveBeenCalledWith(options);
+    } else {
+      const options = { publicKey: { challenge: bytes(1), ...extra } } as CredentialRequestOptions;
+      void subject.credentials.get(options);
+      await vi.waitFor(() => expect(subject.nativeGet).toHaveBeenCalledWith(options));
+    }
+    expect(subject.requests).toEqual([]);
+  });
+
+  it('keeps a request whose first hint is this device', async () => {
+    const subject = page();
+    void subject.credentials.get({ publicKey: { challenge: bytes(1), hints: ['client-device', 'hybrid'] } } as CredentialRequestOptions);
+    await vi.waitFor(() => expect(subject.requests).toHaveLength(1));
+  });
+
+  it('rejects a request replaced by a newer one without opening the browser prompt', async () => {
+    const subject = page();
+    const first = subject.credentials.create({ publicKey });
+    await vi.waitFor(() => expect(subject.requests).toHaveLength(1));
+    const second = subject.credentials.get({ publicKey: { challenge: bytes(1) } });
+    await vi.waitFor(() => expect(subject.requests).toHaveLength(2));
+    subject.settle(subject.requests[0]!.requestId, { status: 'aborted' });
+    await expect(first).rejects.toMatchObject({ name: 'NotAllowedError' });
+    subject.settle(subject.requests[1]!.requestId, { status: 'credential', credential: { kind: 'get', id: 'AAEC', clientDataJSON: 'e30',
+      authenticatorData: 'AAAA', signature: 'AAAA', userHandle: null } });
+    await expect(second).resolves.toBeInstanceOf(PublicKeyCredential);
+    expect(subject.nativeCreate).not.toHaveBeenCalled();
+    expect(subject.nativeGet).not.toHaveBeenCalled();
+  });
+
   it('hands requests beyond the bridge limits to the browser', async () => {
     const subject = page();
     const options = { publicKey: { challenge: bytes(1), allowCredentials: Array.from({ length: 65 }, () => ({ type: 'public-key' as const, id: bytes(1, 2) })) } };

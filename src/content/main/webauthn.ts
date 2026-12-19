@@ -20,6 +20,15 @@ interface Pending { readonly promise: Promise<Outcome>; cancel(): void }
 const deadline = (timeout: number | undefined) => Math.min(Math.max(Number.isFinite(timeout) ? timeout! : 300_000, 30_000), 600_000);
 const timedOut = () => new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError');
 
+/** Requests Palladin cannot fully honour go to the browser: a security key or phone, or extensions such as PRF. */
+function browserOnly(options: { extensions?: AuthenticationExtensionsClientInputs; hints?: readonly string[] }): boolean {
+  const extensions = options.extensions ?? {};
+  // A passkey made without PRF or large blob would look usable but break the site's own use of it.
+  if ('prf' in extensions || 'largeBlob' in extensions) return true;
+  const hints = [...options.hints ?? []];
+  return hints.length > 0 && hints[0] !== 'client-device' && (hints.includes('security-key') || hints.includes('hybrid'));
+}
+
 export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridge, newId: () => string): ((requestId: string, result: PasskeyPageResult) => void) | null {
   const container = win.navigator.credentials;
   if (!container || win.top !== win || win.location.protocol !== 'https:' || typeof container.get !== 'function') return null;
@@ -46,7 +55,7 @@ export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridg
     const request = options?.publicKey && await bridge.ready() && !options.signal?.aborted ? createRequest(options.publicKey) : null;
     if (!request) return nativeCreate(options);
     const result = await ask(request, options!.signal, deadline(options!.publicKey!.timeout)).promise;
-    if (result.status === 'timeout') throw timedOut();
+    if (result.status === 'timeout' || result.status === 'aborted') throw timedOut();
     if (result.status !== 'credential' || result.credential.kind !== 'create') return nativeCreate(options);
     return registrationCredential(win, result.credential, options!.publicKey!.extensions?.credProps === true);
   }
@@ -59,7 +68,7 @@ export function installWebAuthnInterceptor(win: PageWindow, bridge: PasskeyBridg
     if (!request) return nativeGet(options);
     if (!conditional) {
       const result = await ask(request, options!.signal, deadline(options!.publicKey!.timeout)).promise;
-      if (result.status === 'timeout') throw timedOut();
+      if (result.status === 'timeout' || result.status === 'aborted') throw timedOut();
       return result.status === 'credential' && result.credential.kind === 'get' ? assertionCredential(win, result.credential) : nativeGet(options);
     }
     // Field suggestions: Palladin's and the browser's run side by side; the first choice cancels the other.
@@ -93,7 +102,7 @@ function bridgeable(request: PasskeyPageRequest): PasskeyPageRequest | null {
 function createRequest(options: PublicKeyCredentialCreationOptions): PasskeyPageRequest | null {
   try {
     // A request for a security key or phone goes straight to the browser.
-    if (options.authenticatorSelection?.authenticatorAttachment === 'cross-platform') return null;
+    if (options.authenticatorSelection?.authenticatorAttachment === 'cross-platform' || browserOnly(options)) return null;
     return bridgeable({
       kind: 'create',
       rp: { ...(options.rp.id === undefined ? {} : { id: String(options.rp.id) }), name: String(options.rp.name ?? '') },
@@ -107,6 +116,7 @@ function createRequest(options: PublicKeyCredentialCreationOptions): PasskeyPage
 
 function getRequest(options: PublicKeyCredentialRequestOptions, conditional: boolean): PasskeyPageRequest | null {
   try {
+    if (browserOnly(options)) return null;
     return bridgeable({
       kind: 'get',
       ...(options.rpId === undefined ? {} : { rpId: String(options.rpId) }),
