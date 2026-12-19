@@ -214,17 +214,20 @@ async function reviewWith(methods: number) {
 }
 const methodOption = (name: RegExp) => screen.getByRole('option', { name });
 
-it('preselects requested delivery methods and keeps unrequested ones disabled in the list', async () => {
+it('preselects requested delivery methods and lets the approver add unrequested ones', async () => {
   await reviewWith(4);
   const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
   expect(delivery).toHaveTextContent('Palladin extension');
   fireEvent.click(delivery);
   expect(methodOption(/^Palladin extension/)).toHaveAttribute('aria-selected', 'true');
   for (const name of [/^Script/, /^Hermes/, /^Playwright/, /^Direct/]) {
-    expect(methodOption(name)).toBeDisabled();
+    expect(methodOption(name)).toBeEnabled();
     expect(methodOption(name)).toHaveAttribute('aria-selected', 'false');
   }
+  fireEvent.click(methodOption(/^Script/));
+  expect(delivery).toHaveTextContent('Palladin extension, Script');
   expect(screen.queryByText('The agent sees the secret')).toBeNull();
+  expect(screen.queryByText('Accessible fields')).toBeNull();
 });
 
 it('All selects exactly the requested delivery methods and the summary names them', async () => {

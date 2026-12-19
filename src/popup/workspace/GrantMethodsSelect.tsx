@@ -40,8 +40,10 @@ function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>,
   return style;
 }
 
-export function GrantMethodsSelect({ requested, value, disabled, onChange }: {
+export function GrantMethodsSelect({ requested, restricted = false, value, disabled, onChange }: {
   requested: number;
+  /** Only a ScriptExecution request keeps the approver to its requested channels. */
+  restricted?: boolean;
   value: number;
   disabled?: boolean;
   onChange(value: number): void;
@@ -112,10 +114,11 @@ export function GrantMethodsSelect({ requested, value, disabled, onChange }: {
         <>
           {t(CHANNEL_TEXT[bit].label)}
           {bit === 1 ? <span className="grant-direct-warning"><PopupIcon name="warning" /></span> : null}
+          {requested & bit ? <span className="grant-status">{t('grant.requestedChannel')}</span> : null}
         </>,
         t(CHANNEL_TEXT[bit].description),
         () => onChange(value & bit ? value & ~bit : value | bit),
-        !(requested & bit)))}
+        restricted && !(requested & bit)))}
     </div> : null}
   </div>;
 }

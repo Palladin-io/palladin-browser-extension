@@ -106,8 +106,6 @@ export function GrantsPanel({
   const [customDate, setCustomDate] = useState('');
   const [uses, setUses] = useState(1);
   const [methods, setMethods] = useState(0);
-  const [fields, setFields] = useState<string[]>([]);
-  const [allFields, setAllFields] = useState(true);
   const [reason, setReason] = useState('');
   const generation = useRef(0);
   const mounted = useRef(true);
@@ -190,8 +188,6 @@ export function GrantsPanel({
       if (!mounted.current || run !== reasonRun.current) return;
       setReview(data);
       setMethods(data.methods);
-      setFields(data.fields.map((field) => field.id));
-      setAllFields(true);
     } catch (error) {
       if (mounted.current) setError(error);
     } finally {
@@ -226,8 +222,9 @@ export function GrantsPanel({
           entryId: review.entryId,
           revision: review.revision,
           methods,
-          fields: allFields ? review.fields.map((field) => field.id) : fields,
-          selection: allFields ? 'all' : 'selected',
+          // Agents always receive every grantable field (product decision).
+          fields: review.fields.map((field) => field.id),
+          selection: 'all',
           policy: selectedPolicy,
         });
       } else
@@ -448,49 +445,11 @@ export function GrantsPanel({
                           <PopupIcon name="info" />
                         </span>
                       </p>
-                      <GrantMethodsSelect requested={review.methods} value={methods} disabled={busy} onChange={setMethods} />
+                      <GrantMethodsSelect requested={review.methods} restricted={review.grant.type === 'scriptExecution'} value={methods} disabled={busy} onChange={setMethods} />
                       {methods & 1 ? (
                         <WarningZone title={t('grant.getWarningTitle')}>{t('grant.getWarning')}</WarningZone>
                       ) : null}
                       </div>
-                      {review.grant.type === 'granular' ? (
-                        <div className="grant-control-section">
-                          <p className="field-label">{t('grant.fieldsLabel')}</p>
-                          <label className="workspace-check">
-                            <input
-                              type="checkbox"
-                              checked={allFields}
-                              onChange={(event) =>
-                                setAllFields(event.target.checked)
-                              }
-                            />
-                            {t('grant.allFields')}
-                          </label>
-                          {!allFields
-                            ? review.fields.map((field) => (
-                                <label
-                                  className="workspace-check"
-                                  key={field.id}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={fields.includes(field.id)}
-                                    onChange={(event) =>
-                                      setFields((previous) =>
-                                        event.target.checked
-                                          ? [...previous, field.id]
-                                          : previous.filter(
-                                              (id) => id !== field.id,
-                                            ),
-                                      )
-                                    }
-                                  />
-                                  {field.label}
-                                </label>
-                              ))
-                            : null}
-                        </div>
-                      ) : null}
                     </fieldset>
                   </>
                 ) : entry && !isGenericEntryType(entry.type) ? (
@@ -537,7 +496,7 @@ export function GrantsPanel({
                   form={`grant-approval-${selected.id}`}
                   variant="positive"
                   loading={busy}
-                  disabled={!review || !methods || (review.grant.type === 'granular' && !allFields && !fields.length)}
+                  disabled={!review || !methods}
                 >
                   {t('grant.approve')}
                 </Button>}
