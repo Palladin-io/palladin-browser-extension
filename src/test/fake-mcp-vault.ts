@@ -28,6 +28,8 @@ interface StoredServer extends McpServerResponse {
 interface StoredGrant {
   grantId: string; agentId: string; agent: ReturnType<typeof generateAgentKeyPair>; mcpEntryId: string; packageRevision: bigint; expiresAt: string | null;
   memberScope: McpObjectEnvelope; package: unknown;
+  /** Revoked; a stale or hostile server may still list it. */
+  revoked?: boolean;
 }
 interface PackageBody { package: { grantId: string }; memberScope: McpObjectEnvelope }
 // Request bodies of this fake are read as loosely as a JSON transport gives them.
@@ -66,7 +68,13 @@ export class FakeMcpVault {
   /** The API answers with this older detail of an Entry. */
   readonly replayed = new Map<string, object>();
   private readonly floor = new Map<string, bigint>();
+  /** The ended grants this account recorded, by grant id. */
+  readonly ended = new Map<string, { vaultId: string; entryId: string }>();
   readonly data = {
+    endedMcpGrants: async (vaultId: string, entryId: string) =>
+      [...this.ended].filter(([, grant]) => grant.vaultId === vaultId && grant.entryId === entryId).map(([grantId]) => grantId),
+    recordEndedMcpGrant: async ({ grantId, ...grant }: { vaultId: string; entryId: string; grantId: string }) => { this.ended.set(grantId, grant); },
+    forgetEndedMcpGrants: async (grantIds: readonly string[]) => { for (const grantId of grantIds) this.ended.delete(grantId); },
     localEntryRevision: async (_vaultId: string, entryId: string) => {
       const local = this.localRevisions.get(entryId) ?? (this.entries.has(entryId) ? String(this.entries.get(entryId)!.revision) : null);
       return local !== null && BigInt(local) >= (this.floor.get(entryId) ?? 0n) ? local : null;
@@ -95,10 +103,12 @@ export class FakeMcpVault {
 
   lock(): void { this.unlocked = null; this.service.lock(); }
 
-  private readonly vaultRow = {
+  readonly vaultRow = {
     id: VAULT, organizationId: ORG, isDefault: true, memberKeyGeneration: 1,
     currentKeyEpoch: { vaultKeyVersion: 1, vdkVersion: 1, agentMessageKeyVersion: 1, manifestSigningKeyVersion: 1 },
     vaultPrivateKeys: [{ descriptor: { purpose: 4, keyVersion: 1 } }], vaultManifestSigningPublicKey: vaultSigningPublicKeyContract(keys.publication),
+    /** Only its descriptor is read here; the projection that opens it is replaced. */
+    memberVaultKey: { wrappedVaultKey: { descriptor: { wrappedKeyVersion: 1 } } },
   };
   private icon(assetId: string | undefined) {
     return assetId ? { kind: 'publicAsset', assetId, revision: 1, url: `https://assets.example.test/${assetId}.png` } : null;
@@ -189,12 +199,23 @@ export class FakeMcpVault {
     }
   }) as typeof fetch;
 
+  /** A server that still lists grants after their revocation, as a stale replica or a hostile server could. */
+  listsRevoked = false;
+
   private route(method: string, path: string, body: Body): unknown {
+    const [, revokedId] = /^\/api\/vaults\/[^/]+\/grants\/([^/]+)$/.exec(path) ?? [];
+    if (method === 'DELETE' && revokedId) {
+      const grant = this.grants.find(candidate => candidate.grantId === revokedId);
+      if (!grant) throw new Refusal(404, 'not-found');
+      grant.revoked = true;
+      this.servers.get(grant.mcpEntryId)!.stateKeyRotationRequired = true;
+      return {};
+    }
     if (path === '/api/mcp-oauth-client') return { clientMetadataUrl: this.clientMetadataUrl };
     if (path === '/api/mcp-servers') return { hasMore: false, items: [...this.servers].map(([entryId, server]) => ({ vaultId: VAULT, entryId, ...server })) };
     const [, entryId = '', rest = ''] = /^\/api\/vaults\/[^/]+\/(?:mcp-servers|entries)(?:\/([^/]+))?(?:\/(.+))?$/.exec(path) ?? [];
     if (method === 'POST' && !entryId) return this.create(body);
-    if (rest === 'mcp-dependents') return { mcpEntryIds: [], grants: this.grants.filter(grant => grant.mcpEntryId === entryId).map(grant => ({
+    if (rest === 'mcp-dependents') return { mcpEntryIds: [], grants: this.grants.filter(grant => grant.mcpEntryId === entryId && (this.listsRevoked || !grant.revoked)).map(grant => ({
       grantId: grant.grantId, agentId: grant.agentId, agentAccessEpoch: 1, recipientKeyVersion: 1, recipientPublicKey: Buffer.from(grant.agent.publicKey).toString('base64'),
       recipientKeySuiteId: grant.agent.keySuiteId, mcpEntryId: entryId, packageRevision: String(grant.packageRevision), needsRefresh: false, memberScope: grant.memberScope })) };
     const server = this.servers.get(entryId);
@@ -254,7 +275,7 @@ export class FakeMcpVault {
     const entry = this.entries.get(entryId)!;
     if (update.baseRevision !== String(entry.revision)) throw new Refusal(409, 'stale-revision');
     // An expired access needs no package, as the backend allows within its tolerance.
-    const grants = this.grants.filter(grant => grant.mcpEntryId === entryId && (grant.expiresAt === null || Date.parse(grant.expiresAt) > Date.now()));
+    const grants = this.grants.filter(grant => grant.mcpEntryId === entryId && !grant.revoked && (grant.expiresAt === null || Date.parse(grant.expiresAt) > Date.now()));
     if (grants.length && !(this.permissions & 32)) throw new Refusal(403, 'forbidden');
     const packages = update.mcpGrantPackages as PackageBody[];
     if (JSON.stringify(grants.map(grant => grant.grantId).sort()) !== JSON.stringify(packages.map(item => item.package.grantId).sort())) throw new Refusal(409, 'mcp-grant-refresh-incomplete');

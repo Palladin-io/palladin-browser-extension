@@ -436,7 +436,9 @@ scope under the Vault key, which names the Agent, its key and the end of the acc
 another Agent or key stops the whole save, and an expired access gets no new package. The
 core opens that encrypted copy itself and keeps its tool scope; only a member's scope change
 in the grant detail (VaultManage and GrantManage) names another scope, for the same Agent,
-expiry and use count.
+expiry and use count. An MCP access revoked here is recorded per Palladin origin and account
+next to the revision floors and survives a sign-out; no reseal on this device includes it,
+whatever the server lists, until this device's own state key rotation without it is stored.
 
 The web panel can hand a server over with `palladin.mcp.handover.v1`: an address and a
 name, or the IDs of a stored server. Any script of the page can send that, so it is a hint

@@ -115,7 +115,11 @@ export class McpAddFlow {
     // Before anything else is awaited: the popup asks for this access in the same click.
     const absent = await this.deps.platform.access.contains([url.origin]) ? [] : [url.origin];
     const vaultId = await this.defaultVaultId();
-    if (!vaultId) throw new WorkspaceError('invalid');
+    if (!vaultId) {
+      // No flow will give it back, so the access this click asked for goes now.
+      await this.deps.platform.access.remove(absent).catch(() => undefined);
+      throw new WorkspaceError('invalid');
+    }
     const { auth, keyHeaderCandidates } = server;
     this.begin({
       url, serverUrl: server.url, host: server.host, vaultId, editing: null,

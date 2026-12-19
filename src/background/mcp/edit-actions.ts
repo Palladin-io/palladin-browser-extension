@@ -3,6 +3,7 @@ import type { McpExtraHeaderChoice, McpScope } from '../../shared/workspace/mcp'
 import { isMcpHeaderName, type McpHeader } from '../../shared/workspace/mcp-source';
 import { hidesMcpQuery, shownMcpUrl } from '../../shared/workspace/mcp-url';
 import { hasGrantManagePermission, hasVaultManagePermission } from '../capture/permissions';
+import { logger } from '../telemetry/logger';
 import type { McpMemberSecret } from '../vault/protocol2/service';
 import { WorkspaceError, type WorkspaceOperation } from '../workspace/service';
 import type { McpAddFlow } from './add-flow';
@@ -13,7 +14,7 @@ import { mcpServerPath, type McpVaults } from './vault';
 export interface McpEditDeps {
   vaults: McpVaults;
   flow: McpAddFlow;
-  data: { refreshAfterWrite(): Promise<unknown> };
+  data: { refreshAfterWrite(): Promise<unknown>; recordEndedMcpGrant(grant: { vaultId: string; entryId: string; grantId: string }): Promise<void> };
   accessToken(): Promise<string | null>;
   changed(): void;
 }
@@ -21,6 +22,12 @@ export interface McpEditDeps {
 type Edit = Extract<WorkspaceCommand, { type: 'workspace/mcp-edit' }>;
 
 export async function handleMcpEdit({ vaults, flow, data, accessToken, changed }: McpEditDeps, command: WorkspaceCommand, operation: WorkspaceOperation): Promise<WorkspaceReply | null> {
+  if (command.type === 'workspace/revoke-grant' && command.mcpEntryId) {
+    // Recorded before the revocation, so no later reseal here can include it; the revocation itself must not wait on it.
+    await data.recordEndedMcpGrant({ vaultId: command.vaultId, entryId: command.mcpEntryId, grantId: command.grantId })
+      .catch(() => logger.error('ended MCP grant not stored'));
+    return null;
+  }
   if (command.type === 'workspace/mcp-grant-scope-view') {
     const { vaultId, entryId, grantId } = command;
     const scope = await vaults.open(vaultId, operation, async vault => vault.grantScope(await vault.readServer(entryId), grantId));

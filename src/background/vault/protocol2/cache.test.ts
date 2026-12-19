@@ -354,3 +354,23 @@ describe('highest Entry revisions', () => {
     expect(await subject.getProfileUsageBytes(userId)).toBeGreaterThan(0)
   })
 })
+
+describe('MCP grants revoked on this device', () => {
+  const other = '44444444-4444-4444-8444-444444444444'
+  const grant = (grantId: string) => ({ vaultId, entryId, grantId })
+
+  it('stay per account through a sign-out and a rebuilt cache, until removed', async () => {
+    const databaseName = `palladin-vault-ciphertext-cache-test-${++databaseSequence}`
+    const subject = new IndexedDbProtocol2Cache(databaseName)
+    await subject.addEndedMcpGrant(userId, grant('grant-1'))
+    await subject.addEndedMcpGrant(userId, grant('grant-2'))
+    await subject.addEndedMcpGrant(other, grant('grant-3'))
+    await subject.removeProfile(userId)
+    await subject.clearAll()
+    const reopened = new IndexedDbProtocol2Cache(databaseName)
+    expect(await reopened.readEndedMcpGrants(userId)).toEqual([grant('grant-1'), grant('grant-2')])
+    await reopened.removeEndedMcpGrants(userId, ['grant-1', 'grant-3'])
+    expect(await reopened.readEndedMcpGrants(userId)).toEqual([grant('grant-2')])
+    expect(await reopened.readEndedMcpGrants(other)).toEqual([grant('grant-3')])
+  })
+})

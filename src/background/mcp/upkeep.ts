@@ -2,7 +2,7 @@
 import { generateMcpKeys, sealMcpTokenState, type McpTokenStateV1 } from '@palladin/crypto';
 import type { McpConnectionState } from '../../shared/workspace/mcp';
 import { hasGrantManagePermission, hasVaultManagePermission } from '../capture/permissions';
-import type { McpMemberSecret } from '../vault/protocol2/service';
+import type { McpMemberSecret, Protocol2VaultDataService } from '../vault/protocol2/service';
 import { openMcpPolicy, sealNextMcpPolicy, takeMcpServerMaterial, type McpServerMaterial, type McpServerResponse } from '../workspace/mcp-server';
 import type { WorkspaceOperation } from '../workspace/service';
 import type { McpConnections, McpTarget } from './connections';
@@ -39,7 +39,7 @@ export interface McpUpkeepDeps {
   platform: McpPlatform;
   vaults: McpVaults;
   connections: McpConnections;
-  data: { refreshAfterWrite(): Promise<unknown> };
+  data: Pick<Protocol2VaultDataService, 'refreshAfterWrite' | 'endedMcpGrants' | 'forgetEndedMcpGrants'>;
   accessToken(): Promise<string | null>;
   changed(): void;
   /** 0 to 1. */
@@ -59,7 +59,8 @@ export class McpUpkeep {
     if (!hasVaultManagePermission(token)) return;
     const mayRotate = hasGrantManagePermission(token);
     for (const server of await listMcpServers(operation)) {
-      if (server.stateKeyRotationRequired && mayRotate) await this.attempt(operation, () => this.rotateStateKey(server, operation));
+      const ended = server.stateKeyRotationRequired ? [] : await this.deps.data.endedMcpGrants(server.vaultId, server.entryId);
+      if ((server.stateKeyRotationRequired || ended.length > 0) && mayRotate) await this.attempt(operation, () => this.rotateStateKey(server, operation));
       if (server.keyEntryId !== null) continue;
       if (server.connectionState !== 'reconnectRequired') await this.attempt(operation, () => this.keepAlive(server, operation));
       // After any other reason a member has to sign in: renewed tokens could not be stored.
@@ -79,6 +80,8 @@ export class McpUpkeep {
   async rotateStateKey(target: McpTarget, operation: WorkspaceOperation): Promise<void> {
     const { vaults, platform: { clock }, data, changed } = this.deps;
     const path = mcpServerPath(target.vaultId, target.entryId);
+    // Read before sealing; a grant revoked meanwhile stays recorded for the next rotation.
+    const ended = await data.endedMcpGrants(target.vaultId, target.entryId);
     await vaults.open(target.vaultId, operation, async vault => {
       const current = await vault.readServer(target.entryId);
       const sealed = await operation.request(path, 'GET') as McpServerResponse;
@@ -103,6 +106,7 @@ export class McpUpkeep {
         after.release();
       }
     }, { unattended: true });
+    await data.forgetEndedMcpGrants(ended).catch(() => undefined);
     await data.refreshAfterWrite().catch(() => undefined);
     changed();
   }

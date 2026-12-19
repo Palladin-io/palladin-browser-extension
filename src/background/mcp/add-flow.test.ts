@@ -186,6 +186,14 @@ describe('adding a server with a sign-in', () => {
     await vi.waitFor(() => expect(removed).toEqual([MCP]));
   });
 
+  it('gives back the access of a start that finds no Vault', async () => {
+    granted.clear();
+    vault.data.sharedCopyVaults = async () => { allow(MCP); return []; };
+    await expect(vault.service.handle({ type: 'workspace/mcp-add-start', source: MCP_URL })).resolves.toMatchObject({ ok: false, code: 'invalid' });
+    expect(removed).toEqual([MCP]);
+    expect(flow.view()).toBeNull();
+  });
+
   it('creates no flow from a start or an offer that was still looking up its Vault when the lock came', async () => {
     const lookup = vault.data.sharedCopyVaults.bind(vault.data);
     let release!: () => void;

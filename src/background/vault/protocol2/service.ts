@@ -43,7 +43,7 @@ import type {
   MemberSyncCache,
 } from './cache'
 import { logger } from '../../telemetry/logger'
-import { MAXIMUM_PROFILE_CACHE_BYTES, type EntryRevision } from './cache'
+import { MAXIMUM_PROFILE_CACHE_BYTES, type EndedMcpGrant, type EntryRevision } from './cache'
 import {
   Protocol2AccessDeniedError,
   Protocol2MutationConflictError,
@@ -442,8 +442,32 @@ export class Protocol2VaultDataService implements VaultDataSource {
   /** Entries whose highest revision could not be stored: no MCP change may rest on them until it is. */
   private readonly unrecordedFloors = new Set<string>()
 
+  private accountOf(userId: string): string {
+    return `${this.deps.apiUrl ? new URL(this.deps.apiUrl()).origin : ''}|${userId}`
+  }
+
+  private async account(): Promise<string> {
+    const userId = await this.deps.session.getUserId()
+    if (userId === null) throw new VaultDataError('not-authenticated', 'No session')
+    return this.accountOf(userId)
+  }
+
+  /** MCP grants revoked here: every reseal on this device leaves them out until its own rotation without them is stored. */
+  async endedMcpGrants(vaultId: string, entryId: string): Promise<string[]> {
+    const ended = await this.deps.cache.readEndedMcpGrants(await this.account())
+    return ended.filter(grant => grant.vaultId === vaultId && grant.entryId === entryId).map(({ grantId }) => grantId)
+  }
+
+  async recordEndedMcpGrant(grant: EndedMcpGrant): Promise<void> {
+    await this.deps.cache.addEndedMcpGrant(await this.account(), grant)
+  }
+
+  async forgetEndedMcpGrants(grantIds: readonly string[]): Promise<void> {
+    await this.deps.cache.removeEndedMcpGrants(await this.account(), grantIds)
+  }
+
   private floorsOf(userId: string): Promise<Map<string, string>> {
-    const account = `${this.deps.apiUrl ? new URL(this.deps.apiUrl()).origin : ''}|${userId}`
+    const account = this.accountOf(userId)
     if (this.revisionFloors?.userId !== account) {
       const floors = this.deps.cache.readRevisionFloors(account)
       this.revisionFloors = { userId: account, floors }

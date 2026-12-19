@@ -477,6 +477,15 @@ describe('changing the tool scope of an access', () => {
     expect(vault.sent('PUT', entryId)).toEqual([]);
   });
 
+  it('opens and seals the copy under the version of the member\'s own Vault key envelope, not one the answer names', async () => {
+    const entryId = await add('oauth');
+    const grant = await vault.addGrant(entryId);
+    vault.vaultRow.currentKeyEpoch = { ...vault.vaultRow.currentKeyEpoch, vaultKeyVersion: 2 };
+    await expect(scopeOf(entryId, grant.grantId)).resolves.toEqual({ ok: true, data: { scope: { kind: 'readOnly' } } });
+    await expect(change(entryId, grant.grantId, { kind: 'all' })).resolves.toEqual({ ok: true, data: null });
+    expect((await vault.openPackage(grant)).scope).toMatchObject({ kind: 'all' });
+  });
+
   it('needs both VaultManage and GrantManage, and changes nothing that moved meanwhile', async () => {
     const entryId = await add('oauth');
     const grant = await vault.addGrant(entryId);

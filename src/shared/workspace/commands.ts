@@ -178,6 +178,8 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
       type: z.literal('workspace/revoke-grant'),
       vaultId: id,
       grantId: id,
+      /** The MCP server of an MCP access: this device then reseals nothing for the grant until it rotates the keys. */
+      mcpEntryId: id.optional(),
     })
     .strict(),
   z.object({ type: z.literal('workspace/shares'), ...scope, cursor }).strict(),

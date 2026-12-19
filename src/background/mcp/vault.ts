@@ -43,7 +43,7 @@ export interface McpVaultDeps {
   session: Protocol2SessionAccessor;
   keyEpochFloor: VaultKeyEpochFloor;
   writer: Pick<Protocol2CredentialWriter, 'prepareEntryUpdate'>;
-  data: Pick<Protocol2VaultDataService, 'localEntryRevision' | 'entryRevisionFloor' | 'noteEntryRevision' | 'refreshAfterWrite'>;
+  data: Pick<Protocol2VaultDataService, 'localEntryRevision' | 'entryRevisionFloor' | 'noteEntryRevision' | 'refreshAfterWrite' | 'endedMcpGrants'>;
 }
 
 export class McpVaults {
@@ -191,7 +191,7 @@ export class McpVault {
   async grantScope(current: McpEntry, grantId: string): Promise<McpScope> {
     const grant = await this.dependent(current.detail.id, grantId);
     const { kind, ...rest } = openMcpGrantScope(this.vaultKey, { ...this.scope(current.detail.id), grantId, packageRevision: grant.packageRevision,
-      vaultKeyVersion: this.vault.currentKeyEpoch.vaultKeyVersion, stateKeyVersion: current.secret.content.stateKey.version }, grant.memberScope);
+      vaultKeyVersion: this.ownVaultKeyVersion(), stateKeyVersion: current.secret.content.stateKey.version }, grant.memberScope);
     return ('tools' in rest ? { kind, tools: rest.tools } : { kind }) as McpScope;
   }
 
@@ -209,9 +209,16 @@ export class McpVault {
     });
   }
 
+  /** The version in the descriptor of this member's own Vault key envelope, which opened the key; never one named next to a copy. */
+  private ownVaultKeyVersion(): number {
+    return this.vault.memberVaultKey.wrappedVaultKey.descriptor.wrappedKeyVersion;
+  }
+
   private async dependents(entryId: string): Promise<DependentGrant[]> {
     const { grants } = await this.operation.request(`/api/vaults/${this.vault.id}/entries/${entryId}/mcp-dependents`, 'GET') as { grants: DependentGrant[] };
-    return grants;
+    // A grant revoked here gets nothing, whatever the server lists, until this device rotated the keys without it.
+    const ended = new Set(await this.deps.data.endedMcpGrants(this.vault.id, entryId));
+    return grants.filter(grant => !ended.has(grant.grantId));
   }
 
   private async dependent(entryId: string, grantId: string): Promise<DependentGrant> {
@@ -235,8 +242,7 @@ export class McpVault {
     const scope = this.scope(current.detail.id);
     const signingKey = openVaultManifestSigningKey(this.vault, signing, this.vaultKey);
     const encoded = [secret, ...(key ? [key.secret] : [])].map(value => currentVaultPlaintext.encodeMemberSecret(value));
-    // The version of the Vault key this member opened; never one named in the answer.
-    const { vaultKeyVersion } = this.vault.currentKeyEpoch;
+    const vaultKeyVersion = this.ownVaultKeyVersion();
     const now = wholeSeconds(Date.now());
     try {
       return use(grant => ({

@@ -9,6 +9,7 @@ import type { McpReconnectView } from '../../shared/workspace/mcp';
 import { McpActions } from '../workspace/mcp-actions';
 import { takeMcpServerMaterial } from '../workspace/mcp-server';
 import { McpConnections } from './connections';
+import { handleMcpEdit } from './edit-actions';
 import { wholeSeconds } from './oauth-client';
 import type { McpPlatform } from './platform';
 import { McpUpkeep } from './upkeep';
@@ -442,6 +443,33 @@ describe('upkeep after an unlock', () => {
     expect((await vault.openPackage(remaining)).payload.stateKey).toEqual(after.secret.content.stateKey);
     expect(vault.sent('POST', '/state-key-rotation')[0]).toMatchObject({ body: { update: { mcpGrantPackages: [{ package: { grantId: remaining.grantId } }] } } });
     expect(revoked).toMatchObject({ package: null, packageRevision: 1n });
+  });
+
+  it('seals nothing for an access revoked here, even while the server still lists it, until its own rotation', async () => {
+    const { target } = await connected({});
+    const kept = await vault.addGrant(target.entryId);
+    const revoked = await vault.addGrant(target.entryId);
+    vault.listsRevoked = true;
+    const revoke = { type: 'workspace/revoke-grant', vaultId: VAULT, grantId: revoked.grantId, mcpEntryId: target.entryId } as WorkspaceCommand;
+    const edit = { vaults: vault.vaults, flow: {} as never, data: vault.data, accessToken: () => vault.session.getAccessToken(), changed: () => undefined };
+    await vault.service.run(async operation => {
+      await expect(handleMcpEdit(edit, revoke, operation)).resolves.toBeNull();
+      await operation.request(`/api/vaults/${VAULT}/grants/${revoked.grantId}`, 'DELETE', {});
+    });
+    expect([...vault.ended.keys()]).toEqual([revoked.grantId]);
+
+    await vault.service.run(operation => vault.vaults.open(VAULT, operation, async open => {
+      const current = await open.readServer(target.entryId);
+      const update = await open.sealUpdate(current, { ...current.secret, memberLabel: 'Renamed' });
+      await operation.request(`/api/vaults/${VAULT}/mcp-servers/${target.entryId}`, 'PUT', { update, resetConnection: false });
+      await expect(open.sealScopeChange(await open.readServer(target.entryId), revoked.grantId, { kind: 'all' })).rejects.toMatchObject({ code: 'conflict' });
+    }));
+    expect(vault.sent('PUT', target.entryId)[0]!.body.update.mcpGrantPackages.map((item: { package: { grantId: string } }) => item.package.grantId)).toEqual([kept.grantId]);
+
+    await vault.service.run(operation => upkeep.rotateStateKey(target, operation));
+    expect(vault.sent('POST', '/state-key-rotation')[0]!.body.update.mcpGrantPackages.map((item: { package: { grantId: string } }) => item.package.grantId)).toEqual([kept.grantId]);
+    expect(revoked).toMatchObject({ package: null, packageRevision: 1n });
+    expect(vault.ended.size).toBe(0);
   });
 
   it('rotates after an unlock only for a member with both permissions', async () => {

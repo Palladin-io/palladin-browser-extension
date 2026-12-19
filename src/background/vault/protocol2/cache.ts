@@ -123,16 +123,22 @@ export interface MemberSyncCache {
   readRevisionFloors(account: string): Promise<Map<string, string>>
   /** Only ever raises; a lower revision is ignored. */
   raiseRevisionFloors(account: string, revisions: readonly EntryRevision[]): Promise<void>
+  /** MCP grants this account revoked whose server keys this device has not rotated yet. Kept like the floors. */
+  readEndedMcpGrants(account: string): Promise<EndedMcpGrant[]>
+  addEndedMcpGrant(account: string, grant: EndedMcpGrant): Promise<void>
+  removeEndedMcpGrants(account: string, grantIds: readonly string[]): Promise<void>
 }
 
 const DATABASE_NAME = 'palladin-vault-ciphertext-cache'
 export interface EntryRevision { vaultId: string; entryId: string; revision: string }
+export interface EndedMcpGrant { vaultId: string; entryId: string; grantId: string }
 
-const DATABASE_VERSION = 6
+const DATABASE_VERSION = 7
 const VAULT_STORE = 'member-vaults'
 const ITEM_STORE = 'member-items'
 /** Kept apart from the cache, which a sync may rebuild: it outlives every lock, restart and new snapshot. */
 const FLOOR_STORE = 'entry-revision-floors'
+const ENDED_MCP_GRANT_STORE = 'ended-mcp-grants'
 const USER_INDEX = 'userId'
 const SCOPE_NAMESPACE_INDEX = 'scopeNamespace'
 export const MAXIMUM_PROFILE_CACHE_BYTES = 512 * 1024 * 1024
@@ -193,6 +199,9 @@ function openDatabase(databaseName: string): Promise<IDBDatabase> {
       }
       if (!database.objectStoreNames.contains(FLOOR_STORE)) {
         database.createObjectStore(FLOOR_STORE, { keyPath: ['userId', 'scope'] }).createIndex(USER_INDEX, 'userId')
+      }
+      if (!database.objectStoreNames.contains(ENDED_MCP_GRANT_STORE)) {
+        database.createObjectStore(ENDED_MCP_GRANT_STORE, { keyPath: ['userId', 'grantId'] }).createIndex(USER_INDEX, 'userId')
       }
     }
     operation.onsuccess = () => {
@@ -364,6 +373,32 @@ export class IndexedDbProtocol2Cache implements MemberSyncCache {
       const stored = await request(store.get([account, scope])) as { revision: string } | undefined
       if (!stored || BigInt(revision) > BigInt(stored.revision)) await request(store.put({ userId: account, scope, revision }))
     }))
+    await done
+  }
+
+  async readEndedMcpGrants(account: string): Promise<EndedMcpGrant[]> {
+    const database = await this.getDatabase()
+    const transaction = database.transaction(ENDED_MCP_GRANT_STORE, 'readonly')
+    const done = transactionDone(transaction)
+    const rows = await request(transaction.objectStore(ENDED_MCP_GRANT_STORE).index(USER_INDEX).getAll(account)) as (EndedMcpGrant & { userId: string })[]
+    await done
+    return rows.map(({ vaultId, entryId, grantId }) => ({ vaultId, entryId, grantId }))
+  }
+
+  async addEndedMcpGrant(account: string, { vaultId, entryId, grantId }: EndedMcpGrant): Promise<void> {
+    const database = await this.getDatabase()
+    const transaction = database.transaction(ENDED_MCP_GRANT_STORE, 'readwrite')
+    const done = transactionDone(transaction)
+    await request(transaction.objectStore(ENDED_MCP_GRANT_STORE).put({ userId: account, vaultId, entryId, grantId }))
+    await done
+  }
+
+  async removeEndedMcpGrants(account: string, grantIds: readonly string[]): Promise<void> {
+    if (grantIds.length === 0) return
+    const database = await this.getDatabase()
+    const transaction = database.transaction(ENDED_MCP_GRANT_STORE, 'readwrite')
+    const done = transactionDone(transaction)
+    await Promise.all(grantIds.map(grantId => request(transaction.objectStore(ENDED_MCP_GRANT_STORE).delete([account, grantId]))))
     await done
   }
 

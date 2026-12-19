@@ -240,6 +240,7 @@ export function GrantsPanel({
                 type: 'workspace/revoke-grant',
                 vaultId: selected.vaultId,
                 grantId: selected.id,
+                ...(selected.type === MCP_ACCESS && selected.entryId ? { mcpEntryId: selected.entryId } : {}),
               },
         );
       if (!mounted.current) return;
