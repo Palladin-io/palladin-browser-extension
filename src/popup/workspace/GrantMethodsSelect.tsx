@@ -14,7 +14,7 @@ const CHANNEL_TEXT: Record<Channel, { label: TranslationKey; description: Transl
   1: { label: 'grant.get', description: 'grant.getDesc' },
 };
 
-// Opens towards the side with more room (upwards near the bottom of the review) and never leaves the popup.
+// Opens upwards when it fits there, otherwise towards the side with more room; never leaves the popup.
 function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
   const [style, setStyle] = useState<CSSProperties>({ position: 'fixed', visibility: 'hidden' });
   useLayoutEffect(() => {
@@ -24,7 +24,7 @@ function useListPlacement(open: boolean, trigger: RefObject<HTMLElement | null>,
       if (!rect || !list.current) return;
       const below = window.innerHeight - rect.bottom - 8;
       const above = rect.top - 8;
-      const up = list.current.scrollHeight > below && above > below;
+      const up = list.current.scrollHeight <= above || above > below;
       setStyle({ position: 'fixed', left: rect.left, width: rect.width, maxHeight: up ? above : below, zIndex: 100,
         ...(up ? { top: 'auto', bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4, bottom: 'auto' }) });
     };
