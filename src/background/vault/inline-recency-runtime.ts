@@ -1,5 +1,6 @@
 import { serverConfig } from "../config/server-runtime";
 import { sessionManager } from "../session/runtime";
+import { matchesTab } from "./domain";
 import { EntryUsage, type EntryRef } from "./entry-usage";
 import { InMemoryInlineAutofillRecency } from "./inline-runtime";
 import { vaultData } from "./runtime";
@@ -28,8 +29,15 @@ export async function rememberSubmittedLogin(tabId: number, url: string, vaultId
   const filled = inlineAutofillRecency.preferredForTab(tabId, url);
   // The same login saved twice: keep the copy the user filled, not the first identical one found.
   const keepFilled = filled !== null && await sameLogin(filled, { vaultId, entryId }).catch(() => false);
-  if (keys === null || sessionManager.getKeys() !== keys || keepFilled) return;
-  inlineAutofillRecency.remember(vaultId, entryId);
+  if (keys === null || sessionManager.getKeys() !== keys) return;
+  const used = keepFilled ? filled : { vaultId, entryId };
+  inlineAutofillRecency.remember(used.vaultId, used.entryId);
+  if (keepFilled) return;
+  // The tab must not return to the account it filled before. A related host still needs an explicit choice.
+  const entry = (await vaultData.getMetadata()).find((item) => item.vaultId === vaultId && item.id === entryId);
+  if (entry && sessionManager.getKeys() === keys && matchesTab(url, entry.urlDomain)) {
+    inlineAutofillRecency.rememberForTab(tabId, url, vaultId, entryId);
+  }
 }
 
 async function sameLogin(left: EntryRef, right: EntryRef): Promise<boolean> {

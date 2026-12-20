@@ -165,10 +165,11 @@ describe('captured Credential canonical writer', () => {
     expect((await writer.choices({ ...credential, username: 'bob' }, url)).defaultIndex).toBeNull()
     expect((await writer.choices({ ...credential, password: 'old-pass' }, url)).identical).toBe(true)
   })
-  it('does not offer writable vaults to read-only accounts', async () => {
+  it('offers read-only accounts no target but still recognizes the login they used', async () => {
     canWrite.mockResolvedValue(false)
     expect(await writer.choices(credential, url)).toEqual({ identical: false, targets: [], defaultIndex: null })
-    expect(client.listVaults).not.toHaveBeenCalled()
+    expect(await writer.choices({ ...credential, password: 'old-pass' }, url))
+      .toEqual({ identical: true, identicalEntry: { vaultId: VAULT, entryId: ENTRY }, targets: [], defaultIndex: null })
   })
   // Synthetic matching regression for regional sign-in hosts. This does not
   // claim a replay of AWS authentication or inspect a real stored credential.

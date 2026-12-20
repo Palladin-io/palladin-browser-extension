@@ -80,7 +80,8 @@ export class Protocol2CredentialWriter {
 
   async choices(credential: SubmittedCredential, url: string): Promise<CredentialCaptureChoices> {
     this.secureUrl(url)
-    if (!(await this.deps.canWrite())) return { identical: false, targets: [], defaultIndex: null }
+    // A member who may only read is offered no target, but the used login is still recognized.
+    const canWrite = await this.deps.canWrite()
     const { memberKey, userId } = await this.context()
     const metadata = await this.deps.data.refresh()
     const vaults = await this.withAuth((token) => this.deps.client.listVaults(token))
@@ -120,6 +121,7 @@ export class Protocol2CredentialWriter {
         }
       } finally { opened.vaultKey.free() }
     }
+    if (!canWrite) return { identical: false, targets: [], defaultIndex: null }
     const updates = targets.filter(target => target.action === 'update')
     if (updates.length > 0) return { identical: false, targets: updates, defaultIndex: updates.length === 1 ? 0 : null }
     return { identical: false, targets, defaultIndex: personalIndex }
