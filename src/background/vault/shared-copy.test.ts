@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createEntryShareSnapshot, createPasskey, type MemberSecretV1 } from '@palladin/crypto';
 import { sharedCopySecret } from './shared-copy';
+import { shareSnapshot } from '../../shared/messaging/share-save';
 
 const otp = 'otpauth://totp/Example:ada?secret=JBSWY3DPEHPK3PXP&issuer=Example&digits=6';
 const field = (id: string, type: 'text' | 'multiline' | 'concealed' | 'totp', value: string) =>
@@ -74,5 +76,43 @@ describe('received Entry conversion', () => {
     if (secret.entryType !== 'creditCard') throw new Error('wrong type');
     expect(secret.content.cvv).toBe('123');
     expect(secret.agentFieldAccess['creditCard.cvv']).toBe('never');
+  });
+
+  describe('a passkey', () => {
+    const passkey = (algorithm: -7 | -49): MemberSecretV1 => {
+      const { content } = createPasskey({ rpId: 'login.example.com', rpName: 'Example', userHandle: 'dXNlci0x',
+        username: 'ada', userDisplayName: null, algorithms: [algorithm], createdAt: '2026-12-16T10:20:30.123Z' });
+      return { schema: 'palladin.member-secret.v1', memberLabel: 'Example', agentLabel: 'Example', discoverable: true,
+        description: 'Work account', icon: null, color: null, entryType: 'passkey', agentFieldAccess: {},
+        content: { ...content, fido2Extensions: { credProps: { rk: true } }, notes: 'desk',
+          customFields: [{ id: 'custom:55555555-5555-4555-8555-555555555555', label: 'Device', type: 'concealed', value: 'kept' }] } };
+    };
+
+    it('saves the same key with notes, description and custom fields, used only by the runtime', () => {
+      for (const algorithm of [-7, -49] as const) {
+        const source = passkey(algorithm);
+        const secret = sharedCopySecret(createEntryShareSnapshot(source));
+        if (secret.entryType !== 'passkey' || source.entryType !== 'passkey') throw new Error('wrong type');
+        const { customFields: _source, ...content } = source.content;
+        expect(secret.content).toMatchObject(content);
+        expect(secret.description).toBe('Work account');
+        expect(secret.content.customFields).toMatchObject([{ label: 'Device', type: 'concealed', value: 'kept' }]);
+        expect(secret.content.customFields[0]!.id).not.toBe(source.content.customFields[0]!.id);
+        expect(secret.agentFieldAccess).toMatchObject({ 'passkey.privateKey': 'onGrantRuntime', 'passkey.fido2Extensions': 'never',
+          notes: 'never', [secret.content.customFields[0]!.id]: 'never' });
+      }
+    });
+
+    it('rejects a passkey that could not sign before any mutation', () => {
+      const snapshot = createEntryShareSnapshot(passkey(-7));
+      for (const id of ['passkey.privateKey', 'passkey.rpId', 'passkey.algorithm']) {
+        const partial = { ...snapshot, fields: snapshot.fields.filter(item => item.id !== id) };
+        expect(shareSnapshot.safeParse(partial).success, id).toBe(false);
+        expect(() => sharedCopySecret(partial), id).toThrow('Invalid shared copy');
+      }
+      const wrong = { ...snapshot, fields: snapshot.fields.map(item => item.id === 'passkey.algorithm' ? { ...item, value: '-257' } : item) };
+      expect(() => sharedCopySecret(wrong)).toThrow('Invalid shared copy');
+      expect(shareSnapshot.safeParse({ ...snapshot, entryType: 'key' }).success).toBe(false);
+    });
   });
 });

@@ -31,4 +31,13 @@ extension uses the current canonical writer for shared copies and the current
 reader for Entry reveal. Existing legacy Entry ciphertext remains readable. The
 web-account save path remains available as fallback.
 
+A received passkey (CVT-863) is saved whole as the same key. The worker builds
+its content with the core's `passkeyFromEntryShare`, which refuses a snapshot
+that could not sign, and gives it the extension's passkey policy: the runtime
+uses the signing fields, notes, custom fields and FIDO2 extensions are `never`.
+The page offers the extension only after a `status` request that carries
+`entryType: "passkey"`. An extension without passkey support rejects that
+unknown member, the probe times out as unavailable and the page keeps its
+web-account save.
+
 This is a draft feature branch, not a merged or browser-accepted release.

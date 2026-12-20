@@ -19,6 +19,19 @@ describe('isolated share bridge', () => {
     stop();
   });
 
+  it('answers a passkey status probe and rejects any other entry type in it', async () => {
+    window.history.replaceState(null, '', `/share/${id}`);
+    const send = vi.fn(async () => ({ channel: SHARE_SAVE_CHANNEL, type: 'response', requestId, status: 'ready' }));
+    const stop = startShareSaveBridge(window, send);
+    const probe = (entryType: string) => window.dispatchEvent(new MessageEvent('message', { source: window,
+      origin: window.location.origin, data: { channel: SHARE_SAVE_CHANNEL, type: 'status', requestId, entryType } }));
+    probe('credential');
+    probe('passkey');
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'status', entryType: 'passkey' }));
+    stop();
+  });
+
   it('rejects wrong source, origin, path, and malformed payload', () => {
     window.history.replaceState(null, '', `/share/${id}`);
     const send = vi.fn(async () => undefined);

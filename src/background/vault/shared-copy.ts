@@ -1,4 +1,5 @@
-import { currentVaultPlaintext, defaultCredentialAgentFieldAccess, parseOtpauthUri, wipe } from '@palladin/crypto';
+import { currentVaultPlaintext, defaultCredentialAgentFieldAccess, parseOtpauthUri, passkeyFromEntryShare, wipe } from '@palladin/crypto';
+import { PASSKEY_AGENT_FIELD_ACCESS } from '../passkey/requests';
 import { shareSnapshot, type ShareSnapshot } from '../../shared/messaging/share-save';
 
 type AgentFieldAccess = currentVaultPlaintext.AgentFieldAccess;
@@ -76,6 +77,16 @@ export function sharedCopySecret(raw: unknown): MemberSecretV1 {
     Object.assign(policy, { 'script.source': 'onGrantRuntime', 'script.interpreter': 'discovery', 'script.refs': 'onGrantRuntime' });
     secret = { ...common, entryType: 'script', agentFieldAccess: policy, content: {
       source: value('script.source') ?? '', interpreter, refs: [], notes: value('notes'), customFields,
+    } };
+  } else if (source.entryType === 'passkey') {
+    // The core validates the whole passkey; the copy is the same key (CVT-863).
+    let passkey: ReturnType<typeof passkeyFromEntryShare>;
+    try { passkey = passkeyFromEntryShare(source); } catch { throw new Error('Invalid shared copy'); }
+    Object.assign(policy, PASSKEY_AGENT_FIELD_ACCESS);
+    for (const field of customFields) policy[field.id] = 'never';
+    if (passkey.fido2Extensions) policy['passkey.fido2Extensions'] = 'never';
+    secret = { ...common, entryType: 'passkey', agentFieldAccess: policy, content: {
+      ...passkey, notes: value('notes'), customFields,
     } };
   } else {
     const cardholderName = value('creditCard.cardholderName');

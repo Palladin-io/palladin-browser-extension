@@ -15,12 +15,15 @@ const nativeTypes: Readonly<Record<string, z.infer<typeof field>['type']>> = {
   'creditCard.cardholderName': 'text', 'creditCard.cardNumber': 'concealed',
   'creditCard.cvv': 'concealed', 'creditCard.expiryMonth': 'text',
   'creditCard.expiryYear': 'text', 'creditCard.billingAddress': 'multiline',
+  'passkey.credentialId': 'text', 'passkey.rpId': 'text', 'passkey.rpName': 'text', 'passkey.userHandle': 'text',
+  'passkey.username': 'text', 'passkey.userDisplayName': 'text', 'passkey.algorithm': 'text',
+  'passkey.privateKey': 'concealed', 'passkey.createdAt': 'text', 'passkey.fido2Extensions': 'multiline',
   notes: 'multiline', description: 'multiline',
 };
 export const shareSnapshot = z.strictObject({
   schema: z.literal('palladin.entry-share.v1'),
   title: z.string().min(1).max(512),
-  entryType: z.enum(['key', 'credential', 'script', 'creditCard']),
+  entryType: z.enum(['key', 'credential', 'script', 'creditCard', 'passkey']),
   fields: z.array(field).min(1).max(256),
 }).refine(value => new Set(value.fields.map(item => item.id)).size === value.fields.length)
   .refine(value => value.fields.every(item => item.id.startsWith('custom:') && item.id.length > 7
@@ -34,7 +37,9 @@ export const shareSnapshot = z.strictObject({
     const required = value.entryType === 'credential' ? ['credential.username', 'credential.password']
       : value.entryType === 'key' ? ['key.value']
         : value.entryType === 'script' ? ['script.source', 'script.interpreter']
-          : ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'];
+          : value.entryType === 'passkey'
+            ? ['passkey.credentialId', 'passkey.rpId', 'passkey.username', 'passkey.algorithm', 'passkey.privateKey']
+            : ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'];
     return required.every(id => ids.has(id));
   });
 export type ShareSnapshot = z.infer<typeof shareSnapshot>;
@@ -42,7 +47,10 @@ export type ShareSnapshot = z.infer<typeof shareSnapshot>;
 export const SHARE_SAVE_CHANNEL = 'palladin.entry-share.extension-save.v1';
 const requestId = z.string().uuid();
 export const sharePageRequest = z.discriminatedUnion('type', [
-  z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('status'), requestId }),
+  // A page asks with `entryType: 'passkey'` before offering a passkey: an extension without
+  // passkey support rejects the unknown member, so the page falls back to saving on the web.
+  z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('status'), requestId,
+    entryType: z.literal('passkey').optional() }),
   z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('prepare'), requestId,
     snapshot: shareSnapshot }),
   z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('reconcile'), requestId }),
