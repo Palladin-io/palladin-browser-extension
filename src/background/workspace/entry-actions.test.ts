@@ -17,7 +17,7 @@ const cryptoMocks = vi.hoisted(() => ({
   openMemberVaultProjection: vi.fn(),
   openCurrentMemberSecret: vi.fn(),
   buildCanonicalGrantEnvelope: vi.fn(),
-  buildCanonicalGrantEnvelopeV4: vi.fn(),
+  buildCanonicalGrantEnvelopeV5: vi.fn(),
   openEncryptedReason: vi.fn(),
 }));
 vi.mock('@palladin/crypto', async (original) => ({
@@ -490,7 +490,7 @@ describe('encrypted workspace operations', () => {
     fields: ['credential.password'], selection: 'selected' as const, policy: { kind: 'lifetime' as const },
   });
 
-  it('offers Hermes and Playwright only for an Entry with a URL and seals them only in GrantPayload v4', async () => {
+  it('offers Hermes and Playwright only for an Entry with a URL and seals them only in GrantPayload v5', async () => {
     const { actions, operation, request } = setup();
     mockGrantRequests(request);
     expect(await actions.handle({ type: 'workspace/review-grant', vaultId, grantId }, operation))
@@ -501,7 +501,7 @@ describe('encrypted workspace operations', () => {
     cryptoMocks.openCurrentMemberSecret.mockResolvedValue(source);
     expect(await actions.handle(approveWith(4 | 16 | 32), operation)).toEqual({ ok: true, data: null });
     expect(cryptoMocks.buildCanonicalGrantEnvelope).not.toHaveBeenCalled();
-    expect(cryptoMocks.buildCanonicalGrantEnvelopeV4).toHaveBeenCalledWith(expect.objectContaining({ approvedMethods: 52 }));
+    expect(cryptoMocks.buildCanonicalGrantEnvelopeV5).toHaveBeenCalledWith(expect.objectContaining({ approvedMethods: 52 }));
     expect(request).toHaveBeenLastCalledWith(`/api/vaults/${vaultId}/grants/${grantId}/approve`, 'PUT',
       expect.objectContaining({ methods: 'Inject, Hermes, Playwright' }), expect.any(Function));
   });
@@ -511,7 +511,7 @@ describe('encrypted workspace operations', () => {
     mockGrantRequests(request);
     await expect(actions.handle(approveWith(methods), operation)).rejects.toMatchObject({ code: 'invalid' });
     expect(cryptoMocks.buildCanonicalGrantEnvelope).not.toHaveBeenCalled();
-    expect(cryptoMocks.buildCanonicalGrantEnvelopeV4).not.toHaveBeenCalled();
+    expect(cryptoMocks.buildCanonicalGrantEnvelopeV5).not.toHaveBeenCalled();
     expect(request.mock.calls.some((call) => call[1] === 'PUT')).toBe(false);
   });
 

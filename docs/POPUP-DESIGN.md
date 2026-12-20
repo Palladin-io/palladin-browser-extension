@@ -102,7 +102,7 @@ every grantable field (`selection: 'all'`), and a later re-seal includes custom
 fields added after approval. Approval details do not show Agent key protection.
 The worker accepts only credential-delivery masks within `0x37`; Call (8) belongs to
 FULL and MCP access, and an unknown method name from the API fails closed instead
-of being dropped. Hermes and Playwright are sealed only in GrantPayload v4.
+of being dropped. Hermes and Playwright are sealed only in GrantPayload v5.
 
 Entry-context sharing uses the same shadow-free identity card as Entry details.
 The back arrow stays left and resource identity aligns right, with its icon after the name. Recipient,

@@ -4,7 +4,7 @@ import type { ManualEntrySaveInput } from './service'
 import { buildVaultScriptPackage } from './script-package'
 import {
   buildCanonicalGrantEnvelope,
-  buildCanonicalGrantEnvelopeV4,
+  buildCanonicalGrantEnvelopeV5,
   canonicalGrantPolicyFieldId,
   createCapturedCredentialSecret,
   currentVaultPlaintext,
@@ -527,8 +527,8 @@ export class Protocol2CredentialWriter {
           .map((id) => canonicalGrantPolicyFieldId(secret.entryType, id)).filter((id) => grantable.has(id))
         if (approvedFieldIds.length === 0) throw new Error('Grant field policy changed')
         const approvedMethods = granularMethodsMask(grant.methods)
-        // Only GrantPayload v4 may carry Hermes or Playwright; other grants keep their existing payload version.
-        const build = approvedMethods & BROWSER_CHANNELS ? buildCanonicalGrantEnvelopeV4 : buildCanonicalGrantEnvelope
+        // Only GrantPayload v5 may carry Hermes or Playwright; other grants keep their existing payload version.
+        const build = approvedMethods & BROWSER_CHANNELS ? buildCanonicalGrantEnvelopeV5 : buildCanonicalGrantEnvelope
         grantEnvelopes.push(await build({
           secret, organizationId: vault.organizationId, vaultId: vault.id, entryId: detail.id,
           grantId: grant.id, agentId: grant.agentId, agentPublicKey: grant.agentPublicKey, agentKeySuiteId: grant.agentKeySuiteId,

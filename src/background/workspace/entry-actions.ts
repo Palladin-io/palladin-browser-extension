@@ -7,8 +7,8 @@ import {
   generateTotp,
   parseOtpauthUri,
   buildCanonicalGrantEnvelope,
-  buildCanonicalGrantEnvelopeV4,
-  projectCanonicalGrantPayloadV4,
+  buildCanonicalGrantEnvelopeV5,
+  projectCanonicalGrantPayloadV5,
   listCanonicalGrantableFieldIds,
   GRANT_DELIVERY_POLICY,
   type currentVaultPlaintext,
@@ -516,9 +516,9 @@ export class EntryActions {
           )
             throw new WorkspaceError('invalid');
           material = {
-            // Only GrantPayload v4 may carry Hermes or Playwright.
+            // Only GrantPayload v5 may carry Hermes or Playwright.
             grantEntry: await (command.methods & BROWSER_CHANNELS
-              ? buildCanonicalGrantEnvelopeV4
+              ? buildCanonicalGrantEnvelopeV5
               : buildCanonicalGrantEnvelope)({
               secret,
               organizationId: vault.organizationId,
@@ -657,10 +657,10 @@ function requestedGrantMethods(value: string | null | undefined): number {
   return mask;
 }
 
-// Mirrors the crypto producer's GrantPayload v4 rule so the approver is not offered a channel the
+// Mirrors the crypto producer's GrantPayload v5 rule so the approver is not offered a channel the
 // envelope build would refuse; the producer remains the authority.
 async function deliversBrowserChannels(secret: currentVaultPlaintext.MemberSecretV1, fieldIds: readonly string[]): Promise<boolean> {
   if (secret.entryType !== 'key' && secret.entryType !== 'credential') return false;
-  const { fields } = await projectCanonicalGrantPayloadV4(secret, fieldIds);
-  return fields.some((field) => field.id === `${secret.entryType}.url` && typeof field.value === 'string' && field.value !== '');
+  const payload = await projectCanonicalGrantPayloadV5(secret, fieldIds);
+  return 'fields' in payload && payload.fields.some((field) => field.id === `${secret.entryType}.url` && typeof field.value === 'string' && field.value !== '');
 }
