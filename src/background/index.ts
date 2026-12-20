@@ -311,8 +311,9 @@ sessionManager.hooks.onLocked(() => inlineCaptureReview.clear());
 sessionManager.hooks.onTerminating(() => passkeyRequests.clear());
 sessionManager.hooks.onLocked(() => passkeyRequests.clear());
 chrome.tabs.onRemoved.addListener(tabId => passkeyRequests.clearTab(tabId));
-// An armed Agent sign-in is bound to its document; any navigation of the tab ends it.
-chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.url) passkeyRequests.navigated(tabId); });
+// An armed Agent sign-in is bound to its document; any navigation of the tab ends it. Without the
+// `tabs` permission or a site host permission `change.url` is hidden, but `status: loading` is not.
+chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.url || change.status === 'loading') passkeyRequests.navigated(tabId); });
 chrome.tabs.onRemoved.addListener(tabId => inlineCaptureReview.revokeTab(tabId));
 chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.url) inlineCaptureReview.revokeTab(tabId); });
 function publishLoginCaptureInvalidation(tabId?: number): void {
