@@ -142,11 +142,12 @@ describe("key-storage guard", () => {
     expect(store).toContain("cleanBinding(value)");
   });
 
-  it("limits usage persistence to an order of opaque Entry IDs", () => {
+  it("limits usage persistence to a sealed document", () => {
     const runtime = stripComments(readFileSync(join(BACKGROUND_DIR, ENTRY_USAGE), "utf8"));
     expect(runtime.match(/storage\.local/g)).toHaveLength(2);
     expect(runtime).toContain("new EntryUsage({");
     const store = stripComments(readFileSync(join(BACKGROUND_DIR, "vault/entry-usage.ts"), "utf8"));
-    expect(store).not.toMatch(/\b(url|host|domain|username|password|name|vaultKey|masterKey|privateKey|Date)\b/i);
+    expect(store).toMatch(/const payload = session\.seal\([^;]+;\s+await this\.write\([^;]+\{ profileId, payload \}\]\);/);
+    expect(store).not.toMatch(/\b(url|host|domain|username|password|name|vaultKey|masterKey|privateKey)\b/i);
   });
 });

@@ -137,19 +137,23 @@ describe("inline autofill content runtime", () => {
     const stored: Record<string, unknown> = {};
     const storage = { get: async () => stored, set: async (values: Record<string, unknown>) => { Object.assign(stored, values); } };
     const second: EntryMetadata = { ...entries[0]!, id: "entry-2", name: "Second login", username: "grace@example.com" };
+    const session = { profileId: "api:user", memberKeyVersion: 1,
+      seal: (plaintext: Uint8Array) => btoa(new TextDecoder().decode(plaintext)),
+      open: (payload: string) => new TextEncoder().encode(atob(payload)),
+      pull: async () => { throw new Error("offline"); }, push: async () => false };
     const beforeLock = new EntryUsage(storage);
-    beforeLock.open("api:user");
+    beforeLock.open(session);
     const first = new InMemoryInlineAutofillRecency(beforeLock);
     const getMetadata = async () => [entries[0]!, second];
     await handleInlineAutofillContentMessage(deps({ recency: first, getMetadata }), {
       channel: INLINE_AUTOFILL_CHANNEL, type: "inline/fill", intent: "manual", documentId,
       vaultId: "vault-1", entryId: "entry-2", scope: "exact", loginTargetId: "login-2",
     }, sender, "extension-id");
-    first.clear();
     await vi.waitFor(() => expect(stored).toHaveProperty([ENTRY_USAGE_KEY]));
+    first.clear();
 
     const afterRestart = new EntryUsage(storage);
-    afterRestart.open("api:user");
+    afterRestart.open(session);
     expect(await handleInlineAutofillContentMessage(deps({ recency: new InMemoryInlineAutofillRecency(afterRestart), getMetadata }),
       { channel: INLINE_AUTOFILL_CHANNEL, type: "inline/list", documentId }, sender, "extension-id"))
       .toMatchObject({ entries: [{ entryId: "entry-2" }, { entryId: "entry-1" }] });

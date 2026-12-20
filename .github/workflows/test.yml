@@ -37,6 +37,8 @@ jobs:
         run: npm run test:browser:agent-frames
       - name: Verify manual autofill and shield layout
         run: npm run test:browser:inline
+      - name: Verify the last used account follows the user to another browser
+        run: npm run test:browser:entry-usage
       - name: Verify inline UI survives extension reload
         run: node tests/browser/inline-extension-reload.mjs
       - name: Verify encrypted credential capture

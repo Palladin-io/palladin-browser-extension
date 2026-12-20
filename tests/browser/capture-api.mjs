@@ -93,6 +93,7 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
     vault.detail.entryCount = vault.entries.size
     return entry
   }
+  const entryUsage = { revision: 0, memberKeyVersion: null, payload: null }
   const server = createServer(async (req, res) => {
     res.setHeader('access-control-allow-origin', '*')
     res.setHeader('access-control-allow-headers', '*')
@@ -144,6 +145,12 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
         res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(iconPng)
       }
       if (req.headers.authorization !== `Bearer ${accessToken}`) return send(null, 401)
+      if (url.pathname === '/api/account/entry-usage') {
+        if (req.method === 'GET') return send(entryUsage)
+        if (request.expectedRevision !== entryUsage.revision) return send(null, 409)
+        Object.assign(entryUsage, { revision: entryUsage.revision + 1, memberKeyVersion: request.memberKeyVersion, payload: request.payload })
+        return send({ revision: entryUsage.revision })
+      }
       if (url.pathname === '/api/public-assets/website-icons/ensure') {
         assert.deepEqual(Object.keys(request), ['hostnames'])
         return send({ items: request.hostnames.map(hostname => {
@@ -201,7 +208,7 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
     } catch { errors.push(`Synthetic API contract failure: ${req.method} ${new URL(req.url, 'http://localhost').pathname}`); return send(null, 500) }
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { email, password, vaults, writes, requests, errors, url: `http://localhost:${server.address().port}`,
+  return { entryUsage, userId, email, password, vaults, writes, requests, errors, url: `http://localhost:${server.address().port}`,
     rejectNextUpdate() { rejectNextUpdate = true },
     async addScriptFor(write) {
       const vault = vaults.find(({ detail }) => detail.id === write.vaultId)

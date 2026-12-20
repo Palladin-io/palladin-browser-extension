@@ -55,6 +55,13 @@ const creationChallengeSchema = z.object({
   }).strict()).min(1).max(500),
 }).strict()
 
+const entryUsageSchema = z.object({
+  revision: z.number(),
+  memberKeyVersion: z.number().nullable(),
+  payload: z.string().nullable(),
+})
+type EntryUsageDocument = z.infer<typeof entryUsageSchema>
+
 const createEntryResponseSchema = z.object({
   id: z.string().uuid(),
   currentRevision: z.string().regex(/^(0|[1-9][0-9]{0,19})$/),
@@ -178,6 +185,25 @@ export class Protocol2VaultClient {
       if (error instanceof VaultClientError) throw error
       throw new VaultClientError('network', 'Vault response failed strict validation')
     }
+  }
+
+  /** The account's encrypted Entry usage document; see `docs/AUTOFILL-POLICY.md`. */
+  async getEntryUsage(accessToken: string, signal: AbortSignal): Promise<EntryUsageDocument> {
+    return this.parse(await this.request('/api/account/entry-usage', accessToken, { signal }), entryUsageSchema)
+  }
+
+  /** False when the expected revision or member key version is no longer current. */
+  async putEntryUsage(
+    accessToken: string,
+    document: { expectedRevision: number; memberKeyVersion: number; payload: string },
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const response = await this.request('/api/account/entry-usage', accessToken, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(document), signal,
+    })
+    if (response.status === 409) return false
+    if (!response.ok) throw new VaultClientError('network', 'Entry usage update failed')
+    return true
   }
 
   async getCatalogIcon(accessToken: string, assetId: string): Promise<currentVaultPlaintext.PublicAssetVaultIconV1> {

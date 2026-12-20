@@ -5,7 +5,7 @@ vi.mock("../config/server-runtime", () => ({ serverConfig: { apiUrl: "https://ap
 vi.mock("../session/runtime", () => ({ sessionManager: {
   getKeys: () => mocks.keys, hooks: { onUnlocked: vi.fn(), onLocked: vi.fn() },
 } }));
-vi.mock("./runtime", () => ({ vaultData: {
+vi.mock("./runtime", () => ({ protocol2Client: {}, vaultData: {
   getMetadata: async () => [{ vaultId: "v", id: "filled", username: "ada", urlDomain: "accounts.example.test" },
     { vaultId: "v", id: "submitted", username: "ada", urlDomain: mocks.submittedDomain }],
   revealEntry: async (_vaultId: string, id: string) => ({ entryType: "credential", content: { username: "ada", password: mocks.passwords[id] } }),
