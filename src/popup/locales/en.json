@@ -15,6 +15,7 @@
   "shareSave.type.credential": "Login",
   "shareSave.type.script": "Script",
   "shareSave.type.creditCard": "Payment card",
+  "shareSave.type.passkey": "Passkey",
   "unlock.sharedUnlockCompleted": "Extension unlocked by the Palladin panel.",
   "sharedUnlockSettings.title": "Shared unlock",
   "sharedUnlockSettings.description": "Unlock, lock and sign out of the web panel and extension together on the same account.",

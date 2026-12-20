@@ -5,7 +5,7 @@ import { useI18n } from '../i18n';
 export interface ShareSaveView {
   readonly id: string;
   readonly title: string;
-  readonly entryType: 'key' | 'credential' | 'script' | 'creditCard';
+  readonly entryType: 'key' | 'credential' | 'script' | 'creditCard' | 'passkey';
   readonly vaults: readonly { id: string; name: string }[];
 }
 
