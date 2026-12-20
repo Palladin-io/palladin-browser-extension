@@ -1,9 +1,14 @@
+import { openEntryUsage, sealEntryUsage } from "@palladin/crypto";
+
 import { serverConfig } from "../config/server-runtime";
 import { sessionManager } from "../session/runtime";
 import { matchesTab } from "./domain";
-import { EntryUsage, type EntryRef } from "./entry-usage";
+import { EntryUsage, type EntryRef, type EntryUsageSession } from "./entry-usage";
 import { InMemoryInlineAutofillRecency } from "./inline-runtime";
-import { vaultData } from "./runtime";
+import { protocol2Client, vaultData } from "./runtime";
+import { VaultClientError } from "./transport";
+
+const REQUEST_TIMEOUT_MS = 15_000;
 
 const usage = new EntryUsage({
   get: (keys) => chrome.storage.local.get(keys),
@@ -12,8 +17,45 @@ const usage = new EntryUsage({
 export const inlineAutofillRecency = new InMemoryInlineAutofillRecency(usage);
 
 const profileId = (userId: string): string => `${serverConfig.apiUrl}:${userId}`;
-sessionManager.hooks.onUnlocked(({ userId }) => usage.open(profileId(userId)));
+
+function unlockedSession(userId: string): EntryUsageSession | null {
+  const keys = sessionManager.getKeys(), { apiUrl } = serverConfig;
+  if (!keys) return null;
+  const context = { accountId: userId, memberKeyVersion: keys.memberKeyVersion };
+  const assertCurrent = () => {
+    if (sessionManager.getKeys() !== keys || serverConfig.apiUrl !== apiUrl) throw new Error("Session ended");
+  };
+  const request = async <T>(operation: (token: string, signal: AbortSignal) => Promise<T>): Promise<T> => {
+    const attempt = async (token: string | null) => {
+      assertCurrent();
+      if (token === null) throw new Error("Session ended");
+      return operation(token, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+    };
+    try { return await attempt(await sessionManager.getAccessToken()); }
+    catch (error) {
+      if (!(error instanceof VaultClientError) || error.code !== "unauthorized") throw error;
+      return attempt(await sessionManager.refreshAccessToken());
+    }
+  };
+  return {
+    profileId: profileId(userId),
+    memberKeyVersion: keys.memberKeyVersion,
+    seal: (plaintext) => { assertCurrent(); return sealEntryUsage(plaintext, keys.privateKey, context); },
+    open: (payload) => { assertCurrent(); return openEntryUsage(payload, keys.privateKey, context); },
+    pull: () => request((token, signal) => protocol2Client.getEntryUsage(token, signal)),
+    push: (expectedRevision, payload) => request((token, signal) =>
+      protocol2Client.putEntryUsage(token, { expectedRevision, memberKeyVersion: keys.memberKeyVersion, payload }, signal)),
+  };
+}
+
+sessionManager.hooks.onUnlocked(({ userId }) => {
+  const session = unlockedSession(userId);
+  if (session) usage.open(session);
+});
 sessionManager.hooks.onLocked(() => inlineAutofillRecency.clear());
+
+/** Runs on unlock and with the periodic sync, never per sign-in: its timing is visible to the server. */
+export const syncEntryUsage = (): Promise<void> => usage.sync();
 
 /** Run `remove` and drop the removed account's usage order from this browser. */
 export async function forgetUsageAfter<T>(remove: () => Promise<T>): Promise<T> {

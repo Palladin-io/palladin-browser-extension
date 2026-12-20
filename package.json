@@ -26,6 +26,7 @@
     "test": "npm run check:docs && npm run check:icons && vitest run",
     "test:watch": "vitest",
     "test:browser:one-click": "node tests/browser/one-click.mjs",
+    "test:browser:entry-usage": "node tests/browser/entry-usage-sync.mjs",
     "test:browser:inline": "node tests/browser/inline-autofill.mjs",
     "test:browser:secret-capture": "node tests/browser/secret-capture.mjs",
     "test:browser:capture": "node tests/browser/credential-capture.mjs",
@@ -46,7 +47,7 @@
   },
   "dependencies": {
     "@microsoft/signalr": "10.0.0",
-    "@palladin/crypto": "0.22.0",
+    "@palladin/crypto": "0.27.0",
     "jsqr": "1.4.0",
     "lucide-react": "1.28.0",
     "qr": "0.7.2",
@@ -57,7 +58,7 @@
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.2.0",
-    "@palladin/crypto-testing": "0.22.0",
+    "@palladin/crypto-testing": "0.27.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",

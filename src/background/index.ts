@@ -112,7 +112,7 @@ import {
   handleInlineAutofillContentMessage,
   inlineAutofillSource,
 } from "./vault/inline-runtime";
-import { forgetUsageAfter, inlineAutofillRecency } from "./vault/inline-recency-runtime";
+import { forgetUsageAfter, inlineAutofillRecency, syncEntryUsage } from "./vault/inline-recency-runtime";
 import { credentialWriter, clipboardGuard, vaultCommandDeps, vaultData } from "./vault/runtime";
 import { legacyFirefoxDocuments } from "./vault/firefox-legacy-runtime";
 import { FIREFOX_LEGACY_FILL_PORT } from "../shared/messaging/firefox-legacy-fill";
@@ -361,6 +361,7 @@ sessionManager.hooks.onUnlocked(() => {
     () => vaultData.repair().then(() => publishSurfaceState(vaultChanged())),
     "vault refresh on unlock failed",
   );
+  runServerOperation(syncEntryUsage, "entry usage sync on unlock failed");
 });
 // On a full sign-out (not a plain lock), drop the cached metadata + wrapped keys.
 sessionManager.hooks.onLocked(({ userId }) => {
@@ -1023,5 +1024,6 @@ chrome.alarms.onAlarm.addListener(deferUntilCryptoCore((alarm) => {
       },
       "vault refresh on alarm failed",
     );
+    runServerOperation(syncEntryUsage, "entry usage sync on alarm failed");
   });
 }));

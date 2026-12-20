@@ -81,8 +81,8 @@ apart from the site of login Entries (`EntryMetadata.host`), so no matching rule
 1. If this tab successfully filled an exact-host Credential, preserve that
    selection through later same-host login and OTP stages. If it is missing,
    automatic fill stops rather than switching accounts.
-2. Otherwise use the exact-host Credential that was used last in this browser,
-   also before the last lock or browser restart; absent one, use Entry name ascending.
+2. Otherwise use the exact-host Credential that the user used last in any of their
+   browsers, also before the last lock or restart; absent one, use Entry name ascending.
 3. Fill the first exact-host candidate into the first detected empty standard
    login form once for the current URL. Tomojdom may complete that same bound
    operation with the one-use password continuation described above.
@@ -136,13 +136,23 @@ muted for save offers. Agent fills do
 not count. The same order applies to related suggestions and to the popup entries for
 the current site; it never adds a candidate or relaxes a gate below.
 
-`palladin.entry-usage.v1` in `chrome.storage.local` keeps only the order of opaque
-Vault and Entry IDs per local account (at most 1,000). Never add a host, label, account
-name or time: that would create a readable sign-in history outside the encrypted Vault.
-Someone who can read the browser profile learns the relative order of opaque IDs. The
-order is loaded on unlock, dropped from memory on lock and deleted by "Remove account
-from this browser". Tab and host bindings remain memory-only. It is not synchronized
-between browsers.
+The order is one encrypted document (`docs/entry-usage.md` in `palladin-crypto`) with
+Vault ID, Entry ID and time of the last use for at most 500 Entries. Its key is derived
+from the Member private key, so it can be read only while unlocked. The same sealed
+document is the only copy in `chrome.storage.local` (`palladin.entry-usage.v1`) and on
+the server (`/api/account/entry-usage`). Never store or send any part of it in plaintext.
+
+The worker downloads the document on unlock and with the 15-minute sync, merges it with
+its own copy (the latest use of each Entry wins) and uploads the result only when it
+differs. A conflicting write is merged and retried. A sign-in itself never causes an
+upload, because the server would learn its time. A browser without a local copy waits up
+to 2 seconds for the first download before it suggests an account. Offline, the local
+copy is used. The server can withhold or return an old document; that can only change
+the order of suggestions. A document from a newer client version is never overwritten.
+
+The order is dropped from memory on lock. "Remove account from this browser" deletes the
+local copy; other browsers keep theirs. Tab and host bindings remain memory-only. The
+document is not shared with Agents.
 
 During an active federated sign-in flow, a provider account that the user
 explicitly chose from a remembered sign-in method ranks before step 1 on the
@@ -320,7 +330,7 @@ requirement for the canonical first exact-host fill is the documented UX choice.
 - `src/background/vault/inline-runtime.ts` owns exact-before-related ordering,
   last-used ordering and the per-tab stage continuation, including authorization
   of a related continuation.
-- `src/background/vault/entry-usage.ts` owns the persisted order of used Entries.
+- `src/background/vault/entry-usage.ts` owns the encrypted order of used Entries and its merging.
 - `src/background/vault/entry-metadata.ts` provides deterministic name ordering.
 - `src/background/vault/commands.ts` repeats HTTPS, host, tab/document, type, and
   pre-decrypt/pre-write gates.
