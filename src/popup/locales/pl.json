@@ -1117,5 +1117,7 @@
   "mcp.scope.unmarkedTools": "Obejmuje nieoznaczone narzędzia: {count}",
   "mcp.scopeChangeFailed": "Nie udało się zmienić zakresu. Spróbuj ponownie.",
   "passkey.agentWarning": "Agent będzie mógł logować się bez kolejnych pytań, dopóki dostęp jest ważny.",
-  "passkey.inject": "Inject - zaloguj w przeglądarce"
+  "passkey.inject": "Inject - zaloguj w przeglądarce",
+  "vault.filterSearch": "Szukaj sejfu",
+  "vault.filterNoMatch": "Brak pasujących sejfów"
 }

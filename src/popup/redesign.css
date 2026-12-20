@@ -963,20 +963,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 
 .entry-totp .field-actions { align-items: center; }
 
-.vault-filter { position: relative; margin: 0; }
-.vault-filter summary { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--cv-border); border-radius: 8px; cursor: pointer; list-style: none; }
-.vault-filter summary::-webkit-details-marker { display: none; }
-.vault-filter summary .popup-icon { transform: rotate(90deg); }
-.vault-filter-options { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; background: var(--cv-surface); border: 1px solid var(--cv-border); border-radius: 8px; box-shadow: var(--cv-card-shadow); padding: 6px; max-height: 230px; overflow: auto; }
-.vault-filter-options label { display: flex; align-items: center; gap: 8px; padding: 8px; cursor: pointer; }
-.vault-filter-options label:hover { background: var(--cv-selection); }
-
-.vault-filter-options .vault-filter-all { border-bottom: 1px solid var(--cv-border); border-radius: 0; margin-bottom: 4px; padding-bottom: 12px; }
-.vault-filter-options label { gap: 10px; border-radius: 5px; }
-.vault-filter-options input { margin: 0; accent-color: var(--cv-primary); }
-.vault-filter-options .popup-icon { color: var(--cv-t3); flex-shrink: 0; width: 16px; height: 16px; }
-.vault-filter-options label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 .audit-list { gap: 0; border: 1px solid var(--cv-border); border-radius: 8px; overflow: hidden; }
 .audit-event { padding: 12px; gap: 10px; border: 0; border-left: 3px solid var(--event-color); border-radius: 0; align-items: center; }
 .audit-event + .audit-event { border-top: 1px solid var(--cv-border); }
@@ -1005,21 +991,9 @@ html[data-extension-surface='side-panel'] .popup-header {
 :root[data-theme='dark'] .auth-form-panel .field-input { background: var(--cv-input-bg); }
 
 .workspace-heading > select, .workspace-heading > .btn { height: 36px; min-height: 36px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
-.vault-filter { border-bottom: 1px solid var(--cv-border); padding-bottom: 0; }
-.vault-filter summary { border: 0; border-radius: 0; padding: 6px 8px; }
-.vault-filter-options label { flex-direction: row-reverse; justify-content: flex-end; }
-.vault-filter-options label span { flex: 1; order: 1; }
-.vault-filter-options label .popup-icon { order: 2; }
-.vault-filter-options input { width: 14px; height: 14px; }
 
 
 .audit-sentinel { min-height: 1px; }
-
-.vault-filter-options label { position: relative; }
-.vault-filter-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.vault-filter-options label .popup-icon:first-of-type { order: 0; color: var(--cv-primary); visibility: hidden; }
-.vault-filter-options input:checked + .popup-icon { visibility: visible; }
-.vault-filter-options label:has(input:focus-visible) { outline: 2px solid var(--cv-primary); outline-offset: -2px; }
 
 .filter-select { position: relative; display: inline-flex; align-items: center; }
 .workspace-panel .filter-select select { max-width: none; appearance: none; height: 36px; padding: 0 34px 0 12px; width: 100%; }
@@ -1045,8 +1019,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 .grant-metadata dt { color: var(--cv-t3); font-size: 11px; margin-bottom: 4px; }
 .grant-metadata dd { margin: 0; color: var(--cv-t1); }
 
-.vault-filter-identity { display: flex; align-items: center; gap: 10px; }
-.vault-filter summary .vault-filter-identity .popup-icon { width: 32px; height: 32px; padding: 7px; box-sizing: border-box; transform: none; }
 .grants-panel.workspace-panel { padding: 0; }
 .grants-layout { grid-template-columns: 260px minmax(0, 1fr); }
 .grant-sidebar { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 12px 8px; border-right: 1px solid var(--cv-border); }
@@ -1287,9 +1259,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 .grants-panel .grant-row { grid-template-columns: 38px minmax(0, 1fr); align-items: center; }
 .grants-panel .grant-row > .grant-avatar { width: 38px; height: 38px; align-self: center; }
 .grants-panel .grant-row > .grant-avatar svg { width: 22px; height: 22px; }
-.vault-filter summary { min-height: 38px; border: 1px solid var(--cv-border); border-radius: 8px; padding: 8px 10px; background: var(--cv-input-bg); }
-.vault-filter[open] summary { border-color: var(--cv-t1); }
-.vault-filter-options { box-shadow: none; }
 
 /* Shared master-list proportions across Vault, Inbox and Sharing. */
 .vault-scroll, .grant-sidebar { padding: 12px; }
@@ -1305,11 +1274,6 @@ html[data-extension-surface='side-panel'] .popup-header {
 .entry-name, .grant-row strong { font-size: 13px; font-weight: 600; line-height: 18px; }
 .entry-sub, .entry-sub small, .grant-row small { font-size: 11px; line-height: 16px; }
 .entry-head[aria-pressed='true'], .grant-row[aria-pressed='true'], .sharing-overview .shared-entry-row[aria-pressed='true'] { border-color: var(--cv-t1); background: var(--cv-selection); }
-.vault-filter { border: 0; padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--cv-border); }
-.vault-filter summary { box-sizing: border-box; height: 36px; min-height: 36px; border-radius: 6px; padding: 0 12px; font-size: 12px; color: var(--cv-t2); background: var(--cv-input-bg); }
-.vault-filter summary .vault-filter-identity > .popup-icon { display: none; }
-.vault-filter summary > .popup-icon { width: 14px; height: 14px; color: var(--cv-t3); }
-.vault-filter-options { top: 40px; border-radius: 6px; font-size: 12px; }
 .grant-identity-column .grant-avatar svg, .grant-identity-column .entry-icon svg { width: 24px; height: 24px; }
 .grant-identity-column .grant-agent-line, .grant-identity-column .grant-detail-heading { align-items: center; }
 .grants-panel .grant-metadata { padding: 16px; gap: 16px; }
@@ -1323,10 +1287,10 @@ html[data-extension-surface='side-panel'] .popup-header {
 .filter-select > button > .popup-icon { width: 14px; height: 14px; flex-shrink: 0; transform: rotate(90deg); color: var(--cv-t3); }
 .filter-select > button[aria-expanded='true'] { border-color: var(--cv-t1); }
 .filter-options { position: absolute; top: 40px; left: 0; min-width: 100%; width: max-content; max-width: 260px; max-height: 240px; overflow-y: auto; z-index: 20; padding: 6px; border: 1px solid var(--cv-border); border-radius: 6px; background: var(--cv-surface); }
-.filter-options > button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 0; border-radius: 5px; padding: 8px; background: transparent; color: var(--cv-t1); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-.filter-options > button:hover, .filter-options > button:focus-visible { background: var(--cv-selection); outline: 1px solid var(--cv-t1); outline-offset: -1px; }
-.filter-options > button > .popup-icon { width: 16px; height: 16px; color: var(--cv-primary); visibility: hidden; flex-shrink: 0; }
-.filter-options > button[aria-selected='true'] > .popup-icon { visibility: visible; }
+.filter-options-list > button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 0; border-radius: 5px; padding: 8px; background: transparent; color: var(--cv-t1); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.filter-options-list > button:hover, .filter-options-list > button:focus-visible { background: var(--cv-selection); outline: 1px solid var(--cv-t1); outline-offset: -1px; }
+.filter-options-list > button > .popup-icon { width: 16px; height: 16px; color: var(--cv-primary); visibility: hidden; flex-shrink: 0; }
+.filter-options-list > button[aria-selected='true'] > .popup-icon { visibility: visible; }
 .filter-select button:disabled { opacity: .5; cursor: default; }
 .grant-detail { scrollbar-gutter: stable; }
 .grant-summary-card .grant-purpose p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -1800,11 +1764,20 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .pinned-actions--single { grid-template-columns: minmax(0, 1fr); }
 .pinned-actions .btn { min-width: 0; }
 
-/* Entry type filter under the Vault filter; both keep the same trigger and one shared divider. */
-.vault-filter { border-bottom: 0; padding-bottom: 0; margin-bottom: 8px; }
-.vault-type-filter { padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--cv-border); }
-.vault-type-filter .filter-select { display: flex; width: 100%; }
-.vault-type-filter .filter-options { left: 0; right: 0; max-width: none; }
+/* Entry list filters: the Inbox controls row; both menus open across the full column. */
+.vault-filters { position: relative; }
+.vault-filters .filter-select { position: static; }
+.vault-filters .filter-options { left: 0; right: 0; width: auto; max-width: none; }
+.vault-filters .filter-select--chip { flex: 0 0 36px; }
+.vault-filters .filter-select--chip > button { width: 36px; height: 36px; border: 1px solid var(--cv-border); background: var(--cv-surface); color: var(--cv-t2); }
+.vault-filters .filter-select--chip > button[aria-expanded='true'] { border-color: var(--cv-t1); }
+.filter-select--chip > button > .vault-type-trigger { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; overflow: visible; }
+.vault-type-trigger[data-active='true'] { color: var(--cv-primary); }
+.vault-type-count { position: absolute; top: -7px; right: -7px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--cv-primary); color: #fff; font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; }
+.filter-options-empty { margin: 0; padding: 8px; color: var(--cv-t3); font-size: 12px; }
+.filter-options:has(> .filter-options-search) { display: flex; flex-direction: column; overflow: hidden; }
+.filter-options-search { flex-shrink: 0; box-sizing: border-box; width: 100%; height: 32px; margin-bottom: 6px; padding: 0 8px; border: 1px solid var(--cv-border); border-radius: 5px; background: var(--cv-input-bg); color: var(--cv-t1); font: inherit; font-size: 12px; }
+.filter-options-search + .filter-options-list { min-height: 0; overflow-y: auto; }
 
 .detail-unsupported { margin: 0; padding: 16px; font-size: 13px; line-height: 1.5; color: var(--cv-t1); }
 

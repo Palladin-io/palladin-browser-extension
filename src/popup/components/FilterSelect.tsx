@@ -7,6 +7,11 @@ interface FilterSelectBase {
   floating?: boolean;
   /** Custom trigger content (e.g. a clickable chip); the option list is unchanged and opens leftwards. */
   trigger?: ReactNode;
+  /** Replaces the selected option's own label in the default trigger. */
+  summary?: string;
+  /** Adds a search field pinned above the options. */
+  searchLabel?: string;
+  searchEmpty?: string;
   children: ReactNode;
 }
 type FilterSelectProps = FilterSelectBase & (
@@ -23,6 +28,9 @@ export function FilterSelect(props: FilterSelectProps) {
   }
   const options = Children.toArray(children).filter(isValidElement<{ value: string; children: ReactNode; disabled?: boolean }>).map(option => option.props);
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const term = search.trim().toLowerCase();
+  const shown = term ? options.filter(option => option.value !== '' && String(option.children).toLowerCase().includes(term)) : options;
   const [position, setPosition] = useState<CSSProperties>({});
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -30,7 +38,7 @@ export function FilterSelect(props: FilterSelectProps) {
   const id = useId();
   const expanded = open && !disabled;
   useEffect(() => {
-    if (!expanded) return;
+    if (!expanded) { setSearch(''); return; }
     const place = () => {
       if (!props.floating) return;
       const rect = trigger.current?.getBoundingClientRect(); if (!rect) return;
@@ -61,10 +69,13 @@ export function FilterSelect(props: FilterSelectProps) {
     if (!expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setOpen(true); }
   }}>
     <button type="button" role="combobox" aria-label={label} aria-expanded={expanded} aria-controls={id} aria-haspopup="listbox" disabled={disabled} ref={trigger} onClick={() => setOpen(current => !current)}>
-      {props.trigger ?? <><span>{props.multiple && props.value.length > 1 ? `${label} (${props.value.length})` : options.find(option => selected(option.value))?.children}</span><PopupIcon name="chevron" /></>}
+      {props.trigger ?? <><span>{props.summary ?? (props.multiple && props.value.length > 1 ? `${label} (${props.value.length})` : options.find(option => selected(option.value))?.children)}</span><PopupIcon name="chevron" /></>}
     </button>
-    {expanded ? <div className="filter-options" style={props.floating ? position : undefined} id={id} role="listbox" aria-label={label} aria-multiselectable={props.multiple || undefined}>
-      {options.map((option, index) => <button type="button" role="option" tabIndex={-1} aria-selected={selected(option.value)} disabled={option.disabled} key={option.value}
+    {expanded ? <div className="filter-options" style={props.floating ? position : undefined}>
+      {props.searchLabel ? <input className="filter-options-search" type="text" autoComplete="off" spellCheck={false} placeholder={props.searchLabel} aria-label={props.searchLabel} value={search} onChange={event => setSearch(event.target.value)}
+        onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); choices.current[0]?.focus(); } }} /> : null}
+      <div className="filter-options-list" id={id} role="listbox" aria-label={label} aria-multiselectable={props.multiple || undefined}>
+      {shown.map((option, index) => <button type="button" role="option" tabIndex={-1} aria-selected={selected(option.value)} disabled={option.disabled} key={option.value}
         ref={node => { choices.current[index] = node; }} onClick={() => choose(option.value)}
         onKeyDown={event => {
           if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -74,6 +85,8 @@ export function FilterSelect(props: FilterSelectProps) {
           const next = event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1 : (current + (event.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length;
           enabled[next]?.focus();
         }}><span>{option.children}</span><PopupIcon name="check" /></button>)}
+      </div>
+      {term && shown.length === 0 ? <p className="filter-options-empty">{props.searchEmpty}</p> : null}
     </div> : null}
   </div>;
 }

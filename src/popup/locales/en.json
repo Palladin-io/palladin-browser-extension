@@ -1117,5 +1117,7 @@
   "mcp.scope.unmarkedTools": "Includes {count} unmarked tools",
   "mcp.scopeChangeFailed": "Could not change the scope. Try again.",
   "passkey.agentWarning": "The agent can sign in without further prompts while access is valid.",
-  "passkey.inject": "Inject - sign in on the website"
+  "passkey.inject": "Inject - sign in on the website",
+  "vault.filterSearch": "Search vaults",
+  "vault.filterNoMatch": "No matching vaults"
 }
