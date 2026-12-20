@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GrantsPanel } from './GrantsPanel';
 import { createWorkspaceClient } from './client';
@@ -39,22 +39,8 @@ it('keeps expiry visible for a pending grant before approval', async () => {
   expect(screen.getByText('Expires')).toBeInTheDocument();
 });
 
-it.each([
-  ['convenience', 'Convenience', "The system the Agent runs on, for example a hosted AI sandbox, has no secure key storage, so other programs there can read the Agent's key. The level depends on what that system supports."],
-  ['hardened', 'Hardened', "The system the Agent runs on offers secure key storage, for example the macOS Keychain or a dedicated Linux account, so other programs cannot read the Agent's key. The level depends on what that system supports."],
-] as const)('shows the Agent key protection level with its explanation (%s)', async (level, label, hint) => {
-  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', agentKeyProtection: level, status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
-  const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
-    ? { grant, methods: 1, fields: [] }
-    : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
-  fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
-  expect(await screen.findByText('Key protection')).toBeInTheDocument();
-  expect(screen.getByText(label)).toHaveAttribute('title', hint);
-});
-
-it('omits key protection when the Agent did not declare it', async () => {
-  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
+it('does not show Agent key protection in grant details', async () => {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', agentKeyProtection: 'hardened', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
     ? { grant, methods: 1, fields: [] }
     : { items: [grant], nextCursor: null } }));
@@ -204,22 +190,87 @@ it('discards old pagination while a replacement filter is loading', async () => 
   expect(send.mock.calls.some(([command]) => command.cursor === 'old-page')).toBe(false);
 });
 
-it('preselects requested operations and keeps unrequested ones disabled in a collapsed section', async () => {
-  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-10-01T10:00:00Z' };
+async function reviewWith(methods: number, { browserChannels = true, type = 'granular' } = {}) {
+  const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type, createdAt: '2026-10-01T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/review-grant'
-    ? { grant, entryId: 'entry', revision: 4, methods: 4, fields: [] }
-    : { items: [grant], nextCursor: null } }));
+    ? { grant, entryId: 'entry', revision: 4, methods, browserChannels, fields: [] }
+    : command.type === 'workspace/approve-grant' ? null
+      : { items: [grant], nextCursor: null } }));
   render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
-  expect(await screen.findByRole('checkbox', { name: /Inject/ })).toBeChecked();
-  const other = screen.getByText('Other operations').closest('details')!;
-  expect(other.open).toBe(false);
-  const hiddenOptions = other.querySelectorAll('input');
-  expect(hiddenOptions).toHaveLength(2);
-  hiddenOptions.forEach(input => { expect(input).toBeDisabled(); expect(input).not.toBeChecked(); });
-  fireEvent.click(screen.getByText('Other operations'));
-  expect(other.open).toBe(true);
-  expect(screen.getByRole('checkbox', { name: /Get -/ })).toBeDisabled();
+  return send;
+}
+const methodOption = (name: RegExp) => screen.getByRole('option', { name });
+
+it('preselects requested delivery methods and lets the approver add unrequested ones', async () => {
+  await reviewWith(4);
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  expect(delivery).toHaveTextContent('Palladin extension');
+  fireEvent.click(delivery);
+  expect(methodOption(/^Palladin extension/)).toHaveAttribute('aria-selected', 'true');
+  for (const name of [/^Script/, /^Hermes/, /^Playwright/, /^Direct/]) {
+    expect(methodOption(name)).toBeEnabled();
+    expect(methodOption(name)).toHaveAttribute('aria-selected', 'false');
+  }
+  fireEvent.click(methodOption(/^Script/));
+  expect(delivery).toHaveTextContent('Palladin extension, Script');
+  expect(screen.queryByText('The agent sees the secret')).toBeNull();
+  expect(screen.queryByText('Accessible fields')).toBeNull();
+});
+
+it('All selects exactly the requested delivery methods and the summary names them', async () => {
+  await reviewWith(4 | 16);
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  fireEvent.click(delivery);
+  const all = methodOption(/^All/);
+  expect(all).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(methodOption(/^Hermes/));
+  expect(all).toHaveAttribute('aria-selected', 'false');
+  fireEvent.click(all);
+  expect(methodOption(/^Hermes/)).toHaveAttribute('aria-selected', 'true');
+  expect(methodOption(/^Script/)).toHaveAttribute('aria-selected', 'false');
+  expect(delivery).toHaveTextContent('Palladin extension, Hermes');
+});
+
+it('approves a widened request with the exact selected mask', async () => {
+  const send = await reviewWith(4);
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  fireEvent.click(delivery);
+  fireEvent.click(methodOption(/^Playwright/));
+  fireEvent.click(screen.getByRole('button', { name: 'Approve access' }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'workspace/approve-grant', methods: 4 | 32 })));
+});
+
+it('keeps Hermes and Playwright disabled and unselected when the Entry cannot take them', async () => {
+  await reviewWith(4 | 16, { browserChannels: false });
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  expect(delivery).toHaveTextContent(/^Palladin extension$/);
+  fireEvent.click(delivery);
+  for (const name of [/^Hermes/, /^Playwright/]) {
+    expect(methodOption(name)).toBeDisabled();
+    expect(methodOption(name)).toHaveAttribute('aria-selected', 'false');
+  }
+  expect(methodOption(/^All/)).toHaveAttribute('aria-selected', 'true');
+});
+
+it('limits a Script request to its requested channel', async () => {
+  await reviewWith(2, { type: 'scriptExecution' });
+  fireEvent.click(await screen.findByRole('combobox', { name: 'Delivery' }));
+  expect(methodOption(/^Script/)).toBeEnabled();
+  for (const name of [/^Palladin extension/, /^Hermes/, /^Playwright/, /^Direct/]) expect(methodOption(name)).toBeDisabled();
+});
+
+it('All clears every channel when the agent requested all of them and Direct shows the Warning Zone', async () => {
+  await reviewWith(55);
+  const delivery = await screen.findByRole('combobox', { name: 'Delivery' });
+  expect(delivery).toHaveTextContent(/^All$/);
+  expect(screen.getByText('The agent sees the secret')).toBeInTheDocument();
+  fireEvent.click(delivery);
+  fireEvent.click(methodOption(/^All/));
+  screen.getAllByRole('option').forEach(option => expect(option).toHaveAttribute('aria-selected', 'false'));
+  expect(delivery).toHaveTextContent('Select delivery');
+  expect(screen.queryByText('The agent sees the secret')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Approve access' })).toBeDisabled();
 });
 
 it('reuses the list when returning to Inbox and refreshes visible rows after invalidation', async () => {

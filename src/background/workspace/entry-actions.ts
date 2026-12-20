@@ -7,6 +7,8 @@ import {
   generateTotp,
   parseOtpauthUri,
   buildCanonicalGrantEnvelope,
+  buildCanonicalGrantEnvelopeV5,
+  projectCanonicalGrantPayloadV5,
   listCanonicalGrantableFieldIds,
   GRANT_DELIVERY_POLICY,
   type currentVaultPlaintext,
@@ -35,6 +37,7 @@ import type { Protocol2VaultClient } from '../vault/protocol2/client';
 import type { VaultKeyEpochFloor } from '../vault/protocol2/key-epoch-floor';
 import type { Protocol2VaultDataService, Protocol2SessionAccessor } from '../vault/protocol2/service';
 import { authenticated } from './authenticated';
+import { BROWSER_CHANNELS, formatGrantMethods, isCredentialDeliveryMask, parseGrantMethods } from '../../shared/workspace/grant-methods';
 import { WorkspaceError, type WorkspaceOperation } from './service';
 import { normalizeSignInAccount, readSignInMethods, type SignInBinding } from '../../shared/signin/binding';
 import { SIGN_IN_FIELD_LABELS } from '../signin/coordinator';
@@ -381,7 +384,7 @@ export class EntryActions {
       command.type === 'workspace/approve-grant' ? 'write' : 'read',
       async ({ vault, detail, secret, vaultKey, assertEpoch }) => {
         if (secret.entryType === 'passkey') throw new WorkspaceError('invalid');
-        const requestedMethods = methodsMask(grant.methods);
+        const requestedMethods = requestedGrantMethods(grant.methods);
         const fieldIds = listCanonicalGrantableFieldIds(secret);
         if (
           command.type === 'workspace/approve-grant' &&
@@ -391,7 +394,8 @@ export class EntryActions {
           throw new WorkspaceError('conflict');
         if (
           command.type === 'workspace/approve-grant' &&
-          ((command.methods & requestedMethods) !== command.methods ||
+          // The approver may add channels the Agent did not request (owner decision 2026-12-19).
+          (!isCredentialDeliveryMask(command.methods) ||
             secret.entryType === 'creditCard')
         )
           throw new WorkspaceError('invalid');
@@ -439,6 +443,7 @@ export class EntryActions {
               entryId,
               revision: detail.currentRevision,
               methods: requestedMethods,
+              browserChannels: await deliversBrowserChannels(secret, fieldIds),
               fields: fieldIds.map((id) => ({
                 id,
                 label:
@@ -511,7 +516,10 @@ export class EntryActions {
           )
             throw new WorkspaceError('invalid');
           material = {
-            grantEntry: await buildCanonicalGrantEnvelope({
+            // Only GrantPayload v5 may carry Hermes or Playwright.
+            grantEntry: await (command.methods & BROWSER_CHANNELS
+              ? buildCanonicalGrantEnvelopeV5
+              : buildCanonicalGrantEnvelope)({
               secret,
               organizationId: vault.organizationId,
               vaultId: command.vaultId,
@@ -549,9 +557,7 @@ export class EntryActions {
           {
             ...material,
             ...policy,
-            methods: (['Get', 'Exec', 'Inject'] as const)
-              .filter((_, index) => command.methods & (1 << index))
-              .join(', '),
+            methods: formatGrantMethods(command.methods),
           },
           assertEpoch,
         );
@@ -643,12 +649,18 @@ export class EntryActions {
   }
 }
 
-function methodsMask(value: string | null | undefined): number {
-  const bits: Record<string, number> = { get: 1, exec: 2, inject: 4 };
-  return (value ?? '')
-    .split(',')
-    .reduce(
-      (mask, method) => mask | (bits[method.trim().toLowerCase()] ?? 0),
-      0,
-    );
+// An unknown name fails closed instead of silently narrowing the request bound into the reason.
+function requestedGrantMethods(value: string | null | undefined): number {
+  let mask: number;
+  try { mask = parseGrantMethods(value); } catch { throw new WorkspaceError('invalid'); }
+  if (!isCredentialDeliveryMask(mask)) throw new WorkspaceError('invalid');
+  return mask;
+}
+
+// Mirrors the crypto producer's GrantPayload v5 rule so the approver is not offered a channel the
+// envelope build would refuse; the producer remains the authority.
+async function deliversBrowserChannels(secret: currentVaultPlaintext.MemberSecretV1, fieldIds: readonly string[]): Promise<boolean> {
+  if (secret.entryType !== 'key' && secret.entryType !== 'credential') return false;
+  const payload = await projectCanonicalGrantPayloadV5(secret, fieldIds);
+  return 'fields' in payload && payload.fields.some((field) => field.id === `${secret.entryType}.url` && typeof field.value === 'string' && field.value !== '');
 }

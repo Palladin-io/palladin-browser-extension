@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isSignInMethodId } from '@palladin/crypto';
+import { isCredentialDeliveryMask } from './grant-methods';
 import { SIGN_IN_PROVIDERS, type SignInProvider } from '../signin/providers';
 import type {
   AgentIdentity,
@@ -94,7 +95,7 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
       grantId: id,
       entryId: id,
       revision: z.string().regex(/^[1-9][0-9]{0,19}$/),
-      methods: z.number().int().min(1).max(7),
+      methods: z.number().int().refine(isCredentialDeliveryMask),
       fields: z.array(z.string().min(1).max(160)).max(256),
       selection: z.enum(['all', 'selected']),
       policy,
@@ -256,6 +257,8 @@ export interface GrantReview {
   revision: string;
   fields: { id: string; label: string }[];
   methods: number;
+  /** Whether this Entry can take Hermes and Playwright (a key or credential with a URL). */
+  browserChannels: boolean;
 }
 export interface SubmissionListItem {
   submissionId: string;

@@ -58,8 +58,8 @@ The full timestamp remains in the detail metadata.
 Sharing uses the same master/detail rail. Link actions and revocation confirmation
 belong in the selected detail, keeping every list row equally compact.
 Approval uses the web/mobile four-column quick-duration grid (5/15/30 minutes,
-1/2/6/12/24 hours), followed by a custom date control. Selected durations and
-method/field controls use neutral outlines and red checkbox accents. Deny (red
+1/2/6/12/24 hours), followed by a custom date control. Selected durations use
+neutral outlines; the delivery list uses the FilterSelect menu treatment. Deny (red
 text) and Approve access (green text) sit side by side, in that order, above the
 optional denial reason. Deny is a non-submit action. The existing policy defaults
 and worker permission boundaries remain unchanged.
@@ -90,11 +90,19 @@ Entry details reuse the identity card and shadow-free data/navigation cards.
 Sharing's status sits at the top-right of its identity card; management buttons
 use neutral bordered surfaces without shadows, retaining red for revocation.
 
-Grant approval keeps every Agent-requested operation visible and initially checked.
-There is no inferred preferred method when several were requested. Unrequested
-methods appear unchecked and disabled under collapsed Other operations, with a
-localized explanation that a separate request is required. Never widen the worker's
-requested-method boundary merely to populate this disclosure.
+Grant approval chooses delivery channels in one `GrantMethodsSelect` list, ordered
+from the least to the most the Agent sees: Palladin extension (Inject, 4), Script
+(Exec, 2), Hermes (16), Playwright (32) and Direct (Get, 1). Requested channels are
+preselected and marked "requested"; "All" selects exactly the requested channels.
+The approver may add unrequested channels (owner decision 2026-12-19), except for a
+Script request, which stays Exec only. Hermes and Playwright are disabled unless the
+Entry is a key or credential with a URL. Direct shows a warning triangle and, when
+selected, a WarningZone. There is no field selection: an approval always grants
+every grantable field (`selection: 'all'`), and a later re-seal includes custom
+fields added after approval. Approval details do not show Agent key protection.
+The worker accepts only credential-delivery masks within `0x37`; Call (8) belongs to
+FULL and MCP access, and an unknown method name from the API fails closed instead
+of being dropped. Hermes and Playwright are sealed only in GrantPayload v5.
 
 Entry-context sharing uses the same shadow-free identity card as Entry details.
 The back arrow stays left and resource identity aligns right, with its icon after the name. Recipient,
