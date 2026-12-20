@@ -190,6 +190,17 @@ describe('captured Credential canonical writer', () => {
     expect(client.updateEntry).not.toHaveBeenCalled()
     expect(client.createEntry).not.toHaveBeenCalled()
   })
+  it('names the exact-host Entry when a related copy of the same login comes first', async () => {
+    data.refresh.mockResolvedValue([
+      { vaultId: VAULT, id: 'related-entry', type: 1, urlDomain: 'example.com' },
+      { vaultId: VAULT, id: ENTRY, type: 1, urlDomain: 'accounts.example.com' },
+    ])
+    client.getEntry.mockImplementation(async (_token, _vault, id) => ({ ...detail, id }))
+    cryptoMocks.openCurrentMemberSecret.mockImplementation(async (_key, _envelope, _vaultKey, scope) =>
+      scope.entryId === ENTRY ? secret : { ...secret, content: { ...secret.content, urlDomain: 'example.com' } })
+    expect(await writer.choices({ kind: 'login', username: 'alice', password: 'old-pass', previousPassword: null }, url))
+      .toMatchObject({ identical: true, identicalEntry: { vaultId: VAULT, entryId: ENTRY } })
+  })
   it.each(['password', 'username', 'case', 'whitespace'])('does not suppress a related-host login with different %s', async difference => {
     const candidate = { kind: 'login' as const, username: 'alice', password: 'old-pass', previousPassword: null }
     if (difference === 'password') candidate.password = 'different-pass'
