@@ -19,6 +19,8 @@ const PUBLIC_SERVER_CONFIG_STORE = join('config', 'server-runtime.ts');
 const SEALED_SESSION_STORE = join('session', 'runtime.ts');
 const CAPTURE_PREFERENCES = join('capture', 'preferences-runtime.ts');
 
+const ENTRY_USAGE = join('vault', 'inline-recency-runtime.ts');
+
 const FORBIDDEN: readonly {
   readonly label: string;
   readonly pattern: RegExp;
@@ -35,6 +37,7 @@ const FORBIDDEN: readonly {
       PUBLIC_SERVER_CONFIG_STORE,
       SEALED_SESSION_STORE,
       CAPTURE_PREFERENCES,
+      ENTRY_USAGE,
       join('generator', 'runtime.ts'),
       join('extension-connect', 'runtime.ts'),
       join('mcp', 'recovery-runtime.ts'),
@@ -137,5 +140,13 @@ describe("key-storage guard", () => {
       .replace(/^import type .*$/gm, "");
     expect(store).not.toMatch(/\b(privateKey|masterKey|vaultKey|password|username|credential|accessToken|refreshToken)\b/);
     expect(store).toContain("cleanBinding(value)");
+  });
+
+  it("limits usage persistence to an order of opaque Entry IDs", () => {
+    const runtime = stripComments(readFileSync(join(BACKGROUND_DIR, ENTRY_USAGE), "utf8"));
+    expect(runtime.match(/storage\.local/g)).toHaveLength(2);
+    expect(runtime).toContain("new EntryUsage({");
+    const store = stripComments(readFileSync(join(BACKGROUND_DIR, "vault/entry-usage.ts"), "utf8"));
+    expect(store).not.toMatch(/\b(url|host|domain|username|password|name|vaultKey|masterKey|privateKey|Date)\b/i);
   });
 });

@@ -218,6 +218,16 @@ describe("UnlockedScreen", () => {
     expect([...container.querySelectorAll('.entry-list .entry-name')].map(row => row.textContent)).toEqual(['Current site', 'Earlier site']);
   });
 
+  it('keeps the last used account first among the entries for the current site', async () => {
+    const alphabetical = entry({ id: 'a', name: 'A account' });
+    const lastUsed = entry({ id: 'z', name: 'Z account' });
+    const data = view({ all: [alphabetical, lastUsed], forSite: [lastUsed, alphabetical] });
+    const { container } = render(<UnlockedScreen onLock={noop} onSignOut={noop}
+      vaultClient={makeClient({ list: vi.fn(async () => data), sync: vi.fn(async () => data) })} />);
+    await screen.findByText('Z account');
+    expect([...container.querySelectorAll('.entry-list .entry-name')].map(row => row.textContent)).toEqual(['Z account', 'A account']);
+  });
+
   it('filters multiple vaults and restores all vaults', async () => {
     const personal = entry({ id: 'personal', name: 'Personal entry' });
     const work = entry({ id: 'work', name: 'Work entry', vaultId: 'v2', vaultName: 'Work' });

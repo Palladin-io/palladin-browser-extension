@@ -37,6 +37,8 @@ export type CredentialWriteTarget =
 
 export interface CredentialCaptureChoices {
   readonly identical: boolean;
+  /** The saved login that already holds exactly the submitted account and password. */
+  readonly identicalEntry?: { readonly vaultId: string; readonly entryId: string };
   readonly targets: readonly CredentialWriteTarget[];
   readonly defaultIndex: number | null;
 }
@@ -75,6 +77,8 @@ export interface CredentialCaptureCoordinatorDeps {
     review?: Extract<ManualEntrySaveInput, { entryType: 'credential' }>,
   ): Promise<{ readonly action: "created" | "updated"; readonly revision: string; readonly vaultId?: string; readonly entryId?: string }>;
   readonly preferences: CredentialCapturePreferences;
+  /** A submitted login that was not rejected belongs to this saved Entry. */
+  used?(tabId: number, url: string, vaultId: string, entryId: string): void;
   now?: () => number;
   createId?: () => string;
 }
@@ -372,6 +376,9 @@ export class CredentialCaptureCoordinator {
     if (refresh || pending.sessionGeneration !== session.generation || pending.choices.size === 0) {
       const choices = await this.deps.choices(pending.credential, pending.source.url);
       if (!(await this.stillAuthorized(pending, session))) return { status: "stale" };
+      if (choices.identicalEntry) {
+        this.deps.used?.(pending.source.tabId, pending.source.url, choices.identicalEntry.vaultId, choices.identicalEntry.entryId);
+      }
       if (choices.identical) { this.clearTab(pending.source.tabId); return { status: "dismissed" }; }
       const entries = choices.targets.map((target) => [this.createId(), target] as const);
       pending.choices = new Map(entries);
@@ -418,6 +425,7 @@ export class CredentialCaptureCoordinator {
       }
     }
     if (this.pending.get(pending.source.tabId) === pending) this.clearTab(pending.source.tabId);
+    if (result.vaultId && result.entryId) this.deps.used?.(pending.source.tabId, pending.source.url, result.vaultId, result.entryId);
     if (target.action === "update") {
       // Preference failure must not offer a second write after an already committed mutation.
       try {

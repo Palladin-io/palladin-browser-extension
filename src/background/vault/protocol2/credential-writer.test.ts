@@ -185,7 +185,7 @@ describe('captured Credential canonical writer', () => {
       scope.entryId === ENTRY ? related : { ...related, content: { ...related.content,
         password: 'stale-pass', urlDomain: 'us-west-2.signin.example.com' } })
     expect(await writer.choices({ kind: 'login', username: 'alice', password: 'same-pass', previousPassword: null }, regional))
-      .toEqual({ identical: true, targets: [], defaultIndex: null })
+      .toEqual({ identical: true, identicalEntry: { vaultId: VAULT, entryId: ENTRY }, targets: [], defaultIndex: null })
     expect(client.updateEntry).not.toHaveBeenCalled()
     expect(client.createEntry).not.toHaveBeenCalled()
   })

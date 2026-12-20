@@ -104,7 +104,7 @@ export class Protocol2CredentialWriter {
           const secret = await this.openCredential(detail, vault, entry.id, opened.vaultKey, url, comparisonScope)
           const exactAccount = credential.username.length > 0 && secret.content.username === credential.username
           if (exactAccount && secret.content.password === credential.password) {
-            return { identical: true, targets: [], defaultIndex: null }
+            return { identical: true, identicalEntry: { vaultId: vault.id, entryId: entry.id }, targets: [], defaultIndex: null }
           }
           if (!matchesTab(url, entry.urlDomain) || !matchesTab(url, secret.content.urlDomain)) continue
           targets.push({ action: 'update', vaultId: vault.id, entryId: entry.id,

@@ -14,6 +14,7 @@ import {
   searchEntries,
   type EntryMetadata,
 } from "./entry-metadata";
+import { EntryUsage } from "./entry-usage";
 
 export interface InlineAutofillDeps {
   resolveLegacySource?(documentId: string, sender: chrome.runtime.MessageSender): Promise<ActiveTab | null>;
@@ -41,8 +42,10 @@ export interface InlineAutofillDeps {
 }
 
 export interface InlineAutofillRecency {
-  preferred(url: string): { readonly vaultId: string; readonly entryId: string } | null;
-  remember(url: string, vaultId: string, entryId: string): void;
+  /** Resolves once the stored usage order of the unlocked account is available. */
+  ready(): Promise<void>;
+  rank(vaultId: string, entryId: string): number;
+  remember(vaultId: string, entryId: string): void;
   clear(): void;
   capture?(tabId: number, url: string): () => boolean;
   beginNative?(tabId: number, url: string): (success: boolean) => void;
@@ -52,10 +55,7 @@ export interface InlineAutofillRecency {
   rememberForTab?(tabId: number, url: string, vaultId: string, entryId: string): void;
 }
 
-/**
- * Session-memory preference only. Persisting this would create a cleartext
- * history of sites and Entry IDs outside the encrypted Vault.
- */
+/** Tab and host bindings stay in memory; only the host-free {@link EntryUsage} order outlives a lock. */
 export class InMemoryInlineAutofillRecency implements InlineAutofillRecency {
   private sessionVersion = 0;
   private readonly nativeByTab = new Map<number, { host: string; vaultId: string; entryId: string }>();
@@ -63,17 +63,12 @@ export class InMemoryInlineAutofillRecency implements InlineAutofillRecency {
   private readonly tabVersions = new Map<number, number>();
   private readonly tabHosts = new Map<number, string | null>();
   private readonly byTab = new Map<number, { host: string; vaultId: string; entryId: string }>();
-  private readonly byHost = new Map<string, { readonly vaultId: string; readonly entryId: string }>();
 
-  preferred(url: string): { readonly vaultId: string; readonly entryId: string } | null {
-    const host = exactHttpsHost(url);
-    return host === null ? null : this.byHost.get(host) ?? null;
-  }
+  constructor(private readonly usage = new EntryUsage()) {}
 
-  remember(url: string, vaultId: string, entryId: string): void {
-    const host = exactHttpsHost(url);
-    if (host !== null) this.byHost.set(host, { vaultId, entryId });
-  }
+  ready(): Promise<void> { return this.usage.ready(); }
+  rank(vaultId: string, entryId: string): number { return this.usage.rank(vaultId, entryId); }
+  remember(vaultId: string, entryId: string): void { this.usage.remember(vaultId, entryId); }
 
   preferredForTab(tabId: number, url: string): { vaultId: string; entryId: string } | null {
     const selected = this.byTab.get(tabId);
@@ -137,7 +132,7 @@ export class InMemoryInlineAutofillRecency implements InlineAutofillRecency {
     for (const pending of this.pendingByTab.values()) pending.finish(false);
     this.sessionVersion++; this.tabVersions.clear(); this.tabHosts.clear();
     this.byTab.clear(); this.nativeByTab.clear();
-    this.byHost.clear();
+    this.usage.close();
   }
 }
 
@@ -170,24 +165,29 @@ export async function handleInlineAutofillContentMessage(
         return { ok: true, kind: "suggestions", status, entries: [] };
       }
       const metadata = await deps.getMetadata();
+      await deps.recency?.ready();
+      const mostRecentFirst = (left: { entry: EntryMetadata }, right: { entry: EntryMetadata }): number =>
+        (deps.recency?.rank(right.entry.vaultId, right.entry.id) ?? -1)
+        - (deps.recency?.rank(left.entry.vaultId, left.entry.id) ?? -1);
       const exact = searchEntries(entriesForTab(metadata, source.url), "")
         .filter((entry) => entry.type === ENTRY_TYPE_CREDENTIAL && entry.urlDomain)
-        .map((entry) => ({ entry, match: "exact" as const }));
+        .map((entry) => ({ entry, match: "exact" as const }))
+        .sort(mostRecentFirst);
       const chosen = deps.signIn?.preferred(source.id, source.url, exact.map(({ entry }) => entry)) ?? null;
       const continuation = deps.recency?.nativeChoice?.(source.id, source.url)
         ?? (chosen !== null ? { vaultId: chosen.vaultId, entryId: chosen.id }
           : deps.recency?.preferredForTab?.(source.id, source.url) ?? null);
-      const preferred = continuation ?? deps.recency?.preferred(source.url) ?? null;
-      if (preferred !== null) {
+      if (continuation !== null) {
         exact.sort((left, right) => Number(
-          right.entry.vaultId === preferred.vaultId && right.entry.id === preferred.entryId,
+          right.entry.vaultId === continuation.vaultId && right.entry.id === continuation.entryId,
         ) - Number(
-          left.entry.vaultId === preferred.vaultId && left.entry.id === preferred.entryId,
+          left.entry.vaultId === continuation.vaultId && left.entry.id === continuation.entryId,
         ));
       }
       const related = searchEntries(relatedEntriesForTab(metadata, source.url), "")
         .filter((entry) => entry.type === ENTRY_TYPE_CREDENTIAL && entry.urlDomain)
-        .map((entry) => ({ entry, match: "related" as const }));
+        .map((entry) => ({ entry, match: "related" as const }))
+        .sort(mostRecentFirst);
       const matches = [...exact, ...related].slice(0, 20);
       const icons = new Map<string, Promise<string | undefined>>();
       for (const { entry } of matches) {
@@ -243,8 +243,8 @@ export async function handleInlineAutofillContentMessage(
       ? await deps.fill(source, raw.vaultId, raw.entryId, scope, raw.loginTargetId, raw.intent, "totp")
       : await deps.fill(source, raw.vaultId, raw.entryId, scope, raw.loginTargetId, raw.intent);
     if (fill.status === "filled" && (stillCurrent?.() ?? true)) {
-      // Related choices stay tab-scoped; only exact fills feed the cross-tab host recency.
-      if (raw.scope === "exact") deps.recency?.remember(source.url, raw.vaultId, raw.entryId);
+      // Usage only orders suggestions; a related host still needs its own explicit choice in every tab.
+      deps.recency?.remember(raw.vaultId, raw.entryId);
       deps.recency?.rememberForTab?.(source.id, source.url, raw.vaultId, raw.entryId);
       if (raw.scope === "exact" && deps.signIn && (raw.purpose !== "totp" || raw.intent === "manual")) {
         const filled = (await deps.getMetadata()).find((entry) => entry.vaultId === raw.vaultId && entry.id === raw.entryId);

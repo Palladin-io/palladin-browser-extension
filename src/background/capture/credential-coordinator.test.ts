@@ -35,6 +35,7 @@ describe("credential capture worker", () => {
   let choices: CredentialCaptureChoices;
   const preferences = { isMuted: vi.fn(), mute: vi.fn(), isAutomatic: vi.fn(), setAutomatic: vi.fn() };
   const save = vi.fn();
+  const used = vi.fn();
   const resolveChoices = vi.fn();
   const isCurrentDocument = vi.fn();
   const isSubmissionDocument = vi.fn();
@@ -52,7 +53,7 @@ describe("credential capture worker", () => {
     save.mockResolvedValue({ action: "updated", revision: "5" });
     coordinator = new CredentialCaptureCoordinator({
       getSession: async () => session, isCurrentDocument, isSubmissionDocument,
-      choices: resolveChoices, save, preferences,
+      choices: resolveChoices, save, preferences, used,
     });
   });
   afterEach(() => { coordinator.clear(); vi.useRealTimers(); });
@@ -300,6 +301,15 @@ describe("credential capture worker", () => {
     await coordinator.dispatch(submitted, source);
     expect(await coordinator.dispatch(confirmed, source)).toEqual({ status: "dismissed" });
     expect(save).not.toHaveBeenCalled();
+  });
+  it("reports the saved login behind a hand-typed sign-in, but not after a rejection", async () => {
+    choices = { identical: true, identicalEntry: { vaultId: "vault", entryId: "typed" }, targets: [], defaultIndex: null };
+    await coordinator.dispatch(submitted, source);
+    await coordinator.dispatch(command({ type: "outcome", submissionId: "submission-123456789", outcome: "rejected" }), source);
+    expect(used).not.toHaveBeenCalled();
+    await coordinator.dispatch(submitted, source);
+    await coordinator.dispatch(confirmed, source);
+    expect(used).toHaveBeenCalledExactlyOnceWith(source.tabId, source.url, "vault", "typed");
   });
   it.each(['locked', 'navigated', 'capability-revoked'])('does not persist mute after %s', async reason => {
     const view = await ready();

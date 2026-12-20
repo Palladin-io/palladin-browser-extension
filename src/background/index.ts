@@ -109,10 +109,10 @@ import { logger } from "./telemetry/logger";
 import { isTrustedExtensionPage } from "./trusted-sender";
 import { fillInlineSelectedEntry, handleVaultRuntimeMessage } from "./vault/commands";
 import {
-  InMemoryInlineAutofillRecency,
   handleInlineAutofillContentMessage,
   inlineAutofillSource,
 } from "./vault/inline-runtime";
+import { forgetUsageAfter, inlineAutofillRecency } from "./vault/inline-recency-runtime";
 import { credentialWriter, clipboardGuard, vaultCommandDeps, vaultData } from "./vault/runtime";
 import { legacyFirefoxDocuments } from "./vault/firefox-legacy-runtime";
 import { FIREFOX_LEGACY_FILL_PORT } from "../shared/messaging/firefox-legacy-fill";
@@ -125,7 +125,6 @@ const SYNC_ALARM = "palladin.sync";
 const SYNC_PERIOD_MINUTES = 15;
 const serverOperations = new ServerOperationBarrier();
 const sessionLiveness = new SessionLivenessPublisher();
-const inlineAutofillRecency = new InMemoryInlineAutofillRecency();
 const SESSION_NOTICE_KEY = "palladin.one-click.session-notice-at.v1";
 const oneClickRuns = new OneClickRuns({
   now: () => Date.now(),
@@ -353,7 +352,6 @@ sessionManager.hooks.onLocked(() => {
   vaultRealtime.stop();
   vaultInvalidations.clear();
 });
-sessionManager.hooks.onLocked(() => inlineAutofillRecency.clear());
 sessionManager.hooks.onLocked(() => oneClickRuns.clear());
 
 // Sync the vault metadata cache on unlock (plan §6 trigger). Metadata + wrapped
@@ -939,7 +937,10 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
           && ['workspace/approve-grant', 'workspace/deny', 'workspace/revoke-grant'].includes(String(raw.type))) publishWorkspaceChanged();
         return;
       }
-      const sessionResult = await handleRuntimeMessage(sessionManager, raw);
+      const removesAccount = typeof raw === 'object' && raw !== null && 'type' in raw && raw.type === 'session/removeAccount';
+      const sessionResult = removesAccount
+        ? await forgetUsageAfter(() => handleRuntimeMessage(sessionManager, raw))
+        : await handleRuntimeMessage(sessionManager, raw);
       if (sessionResult !== null) {
         sendResponse(sessionResult);
         return;
