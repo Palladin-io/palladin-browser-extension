@@ -15,6 +15,7 @@
   "shareSave.type.credential": "Login",
   "shareSave.type.script": "Skrypt",
   "shareSave.type.creditCard": "Karta płatnicza",
+  "shareSave.type.passkey": "Passkey",
   "unlock.sharedUnlockCompleted": "Rozszerzenie odblokowane przez panel Palladin.",
   "sharedUnlockSettings.title": "Wspólne odblokowanie",
   "sharedUnlockSettings.description": "Wspólne odblokowanie, blokada i wylogowanie panelu oraz rozszerzenia na tym samym koncie.",
