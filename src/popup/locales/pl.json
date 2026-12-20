@@ -1098,6 +1098,7 @@
   "passkey.postQuantum": "Postkwantowy ({algorithm})",
   "passkey.standard": "Standardowy ({algorithm})",
   "passkey.privateKey": "Klucz prywatny",
+  "passkey.copy": "Kopiuj passkey",
   "passkey.keyWarning": "Kto ma ten klucz, może zalogować się na to konto.",
   "passkey.saveTitle": "Zapisać passkey w Palladinie?",
   "passkey.signInTitle": "Zaloguj passkeyem",
