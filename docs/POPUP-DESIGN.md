@@ -68,14 +68,15 @@ Master lists (Vault, Inbox, Sharing) share 12px row padding, 8px gaps, 38px
 identity icons, 13px titles and 11px secondary text. Inbox and Sharing put status
 beside the secondary text; dates remain in details. Vault's multi-select trigger
 matches the other filters (36px height, 6px corners, neutral input surface). The
-Entry type filter sits directly under it with the same trigger.
+Entry type filter sits on the same line as a 36px icon button, in the place of the
+Inbox refresh button; a count and the primary color mark an active type filter.
 Inbox detail identities use 40px icons beside names. Card padding, inter-card gaps
 and form-group gaps are 16px; label-to-control gaps are 8px.
 
 Workspace status/event filters and the grant-policy picker use the custom
 FilterSelect menu, matching Vault's neutral surface, spacing and red checkmark.
 Options support arrow/Home/End navigation, Escape, Tab exit and outside dismissal;
-Vault keeps its existing multi-select semantics. Detail scrollers reserve a stable
+the Vault menu adds a search field and an empty selection means all Vaults. Detail scrollers reserve a stable
 scrollbar gutter. Request reasons stay one line with ellipsis and a full native
 hover tooltip; keyboard focus expands the text. Sharing details use the same
 identity, metadata and action cards with 16px gaps as Inbox.

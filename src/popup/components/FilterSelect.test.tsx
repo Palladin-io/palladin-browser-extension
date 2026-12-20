@@ -64,7 +64,7 @@ it('anchors a floating menu above a low control so scroll containers cannot clip
   try {
     render(<FilterSelect floating aria-label="Field type" value="text" onValueChange={() => {}}><option value="text">Text</option><option value="totp">One-time code</option></FilterSelect>);
     fireEvent.click(screen.getByRole('combobox'));
-    expect(screen.getByRole('listbox')).toHaveStyle({ position: 'fixed', bottom: '84px', top: 'auto', width: '220px' });
+    expect(screen.getByRole('listbox').parentElement).toHaveStyle({ position: 'fixed', bottom: '84px', top: 'auto', width: '220px' });
     fireEvent.keyDown(screen.getByRole('option', { name: 'Text' }), { key: 'End' });
     expect(screen.getByRole('option', { name: 'One-time code' })).toHaveFocus();
   } finally { rect.mockRestore(); }

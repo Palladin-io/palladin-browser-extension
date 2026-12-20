@@ -18,7 +18,6 @@ import { Header } from '../components/Header';
 import { PopupIcon } from '../components/PopupIcon';
 import { EntryDetail } from '../components/EntryDetail';
 import { McpServerDetail } from '../mcp/McpServerDetail';
-import { ENTRY_MCP } from '../vault/entry-type';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { AddEntryForm, type EntryType } from '../entries/AddEntryForm';
@@ -34,8 +33,8 @@ import { SearchBar } from '../components/SearchBar';
 import { GeneratorPanel } from '../generator/GeneratorPanel';
 import { createVaultClient, type VaultClient } from '../vault/client';
 import { filterEntries } from '../vault/filter';
-import { ENTRY_CREDENTIAL, ENTRY_CREDIT_CARD, ENTRY_KEY, ENTRY_PASSKEY, ENTRY_SCRIPT } from '../vault/entry-type';
-import { FilterSelect } from '../components/FilterSelect';
+import { ENTRY_MCP } from '../vault/entry-type';
+import { VaultFilters } from '../components/VaultFilters';
 import { useVaultList } from '../vault/useVaultList';
 import { OneClickSiteEntries } from './OneClickSettings';
 import { configuredPanelUrl } from '@shared/config/web-app';
@@ -157,7 +156,7 @@ function UnlockedContent({
 
   const searching = query.trim().length > 0;
   const results = useMemo(
-    () => filterEntries(list.all, query).filter(entry => (vaultFilter === null || vaultFilter.includes(entry.vaultId))
+    () => filterEntries(list.all, query).filter(entry => (!vaultFilter?.length || vaultFilter.includes(entry.vaultId))
       && (typeFilter.length === 0 || typeFilter.includes(String(entry.type)))),
     [list.all, query, vaultFilter, typeFilter],
   );
@@ -320,29 +319,9 @@ function UnlockedContent({
               <div className="vault-split" data-selected={current !== null}>
                 <div className="vault-scroll" ref={restoreScroll} onScroll={(event) => navigation.update({ scrollTop: event.currentTarget.scrollTop })}>
                   {list.refreshing ? <div className="vault-sync-status" role="status"><Spinner />{t('vault.syncing')}</div> : list.errorCode ? <div className="vault-sync-status" role="alert"><span>{t('vault.syncFailed')}</span><Button onClick={list.retry}>{t('vault.retry')}</Button></div> : null}
-                  <details className="vault-filter">
-                    <summary aria-label={t('vault.filterLabel')}><span className="vault-filter-identity"><PopupIcon name="vaults" />{vaultFilter === null ? t('vault.filterAll') : t('vault.filterSelected', { count: vaultFilter.length })}</span><PopupIcon name="chevron" /></summary>
-                    <div className="vault-filter-options">
-                      <label className="vault-filter-all"><input type="checkbox" checked={vaultFilter === null} onChange={() => { setVaultFilter(vaultFilter === null ? [] : null); setSelected(null); }} /><PopupIcon name="check" /><PopupIcon name="vaults" /><span>{t('vault.filterAll')}</span></label>
-                      {vaultOptions.map(([id, name]) => <label key={id}><input type="checkbox" checked={vaultFilter === null || vaultFilter.includes(id)} onChange={() => {
-                        setVaultFilter(previous => {
-                          const ids = previous ?? vaultOptions.map(([vaultId]) => vaultId);
-                          return ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id];
-                        });
-                        setSelected(null);
-                      }} /><PopupIcon name="check" /><PopupIcon name="vault" /><span>{name}</span></label>)}
-                    </div>
-                  </details>
-                  <div className="vault-type-filter">
-                    <FilterSelect multiple aria-label={t('entry.type')} value={typeFilter} onValueChange={value => { setTypeFilter(value); setSelected(null); navigation.update({ scrollTop: 0, visibleCount: 100 }); }}>
-                      <option value="">{t('vault.typeAll')}</option>
-                      <option value={String(ENTRY_CREDENTIAL)}>{t('entry.typeCredential')}</option>
-                      <option value={String(ENTRY_PASSKEY)}>{t('vault.typePasskeys')}</option>
-                      <option value={String(ENTRY_KEY)}>{t('entry.typeKey')}</option>
-                      <option value={String(ENTRY_CREDIT_CARD)}>{t('entry.typeCard')}</option>
-                      <option value={String(ENTRY_SCRIPT)}>{t('entry.typeScript')}</option>
-                    </FilterSelect>
-                  </div>
+                  <VaultFilters vaults={vaultOptions} vaultIds={vaultFilter} types={typeFilter}
+                    onVaultIds={value => { setVaultFilter(value); setSelected(null); }}
+                    onTypes={value => { setTypeFilter(value); setSelected(null); navigation.update({ scrollTop: 0, visibleCount: 100 }); }} />
                   <ListSection title="">
                     {results.length === 0 ? (
                       <p className="vault-empty">
