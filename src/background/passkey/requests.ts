@@ -1,6 +1,6 @@
 import { createPasskey, fromBase64Url, sha256Digest, signPasskeyAssertion, toBase64Url, type currentVaultPlaintext } from '@palladin/crypto';
 import type { InlineAutofillSuggestion } from '@shared/messaging/inline-autofill';
-import type { PasskeyBeginResult, PasskeyChoice, PasskeyPageRequest, PasskeyPageResult, PasskeySignResult } from '@shared/messaging/passkey';
+import { passkeyPageResult, type PasskeyBeginResult, type PasskeyChoice, type PasskeyPageRequest, type PasskeyPageResult, type PasskeySignResult } from '@shared/messaging/passkey';
 import type { PasskeyCaptureResult, PasskeySaveReview } from '@shared/messaging/passkey-capture';
 import type { SessionStatus } from '../session/types';
 import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_PASSKEY, type EntryMetadata } from '../vault/entry-metadata';
@@ -51,6 +51,19 @@ interface Pending {
   ended?: boolean;
 }
 
+/** What the page asked of an armed Agent: the browser-authored origin and the client data built here. */
+export type AgentPasskeyRequest =
+  | { readonly outcome: 'request'; readonly requestId: string; readonly origin: string; readonly rpId: string;
+    readonly clientDataJSON: string; readonly allowCredentials: readonly string[] }
+  | { readonly outcome: 'timeout' | 'navigated' };
+export interface AgentPasskeyAssertion {
+  readonly credentialId: string; readonly authenticatorData: string; readonly signature: string; readonly userHandle: string | null;
+}
+interface AgentArm { readonly documentId: string; readonly rpId: string; done: boolean; resolve(result: AgentPasskeyRequest): void }
+interface AgentRequest { readonly requestId: string; readonly source: PasskeySource; readonly clientDataJSON: string; ended?: boolean }
+/** An Agent waits this long for the page's passkey request after it was armed. */
+export const AGENT_ARM_MS = 120_000;
+
 // Not shorter than the longest page-side deadline of an explicit request (`webauthn.ts`).
 const LIFETIME_MS = 10 * 60_000;
 const FALLBACK: PasskeyPageResult = { status: 'fallback' };
@@ -69,6 +82,9 @@ const AGENT_FIELD_ACCESS = {
  */
 export class PasskeyRequests {
   private readonly pending = new Map<number, Pending>();
+  // An Agent signs with its own Grant, so these outlive a lock of the member's Vault.
+  private readonly agentArms = new Map<number, AgentArm>();
+  private readonly agentRequests = new Map<number, AgentRequest>();
   /** The latest request each tab started; an older initialization must not install itself after it. */
   private readonly latest = new Map<number, { readonly requestId: string }>();
   /** Memory only: the Vault the last passkey was saved to in this unlocked session. */
@@ -84,6 +100,23 @@ export class PasskeyRequests {
     const reservation = { requestId };
     this.latest.set(source.tabId, reservation);
     const superseded = () => this.latest.get(source.tabId) !== reservation;
+    const arm = this.agentArms.get(source.tabId);
+    if (arm && request.kind === 'get' && !request.conditional) {
+      this.agentArms.delete(source.tabId);
+      // Only the armed document and the Grant's site reach the Agent; anything else ends the arm.
+      // `documentId` is the content document the Agent prepared; the browser confirms it is still
+      // the tab's current top document.
+      const bound = arm.documentId === source.documentId && arm.rpId === scope.rpId && await this.deps.current(source);
+      // An operation closed during the probe leaves the request to the member, like an unarmed one.
+      if (!arm.done && (!bound || superseded())) arm.resolve({ outcome: 'navigated' });
+      else if (!arm.done) {
+        const clientDataJSON = toBase64Url(clientDataJson('webauthn.get', request.challenge, scope.origin));
+        this.agentRequests.set(source.tabId, { requestId, source, clientDataJSON });
+        arm.resolve({ outcome: 'request', requestId, origin: scope.origin, rpId: scope.rpId, clientDataJSON,
+          allowCredentials: request.allowCredentials });
+        return { status: 'agent' };
+      }
+    }
     const status = await this.deps.status();
     if (superseded()) return { status: 'fallback' };
     if (status === 'locked') return { status: 'locked' };
@@ -150,6 +183,8 @@ export class PasskeyRequests {
 
   /** The isolated world stops waiting: returns an outcome already produced, else hands the request back. */
   async end(source: PasskeySource, requestId: string): Promise<PasskeyPageResult> {
+    const agent = this.agentRequests.get(source.tabId);
+    if (agent?.requestId === requestId) agent.ended = true;
     if (this.latest.get(source.tabId)?.requestId === requestId) this.latest.delete(source.tabId);
     const pending = this.pending.get(source.tabId);
     if (!pending || pending.requestId !== requestId || !this.matches(pending, source)) return FALLBACK;
@@ -207,7 +242,52 @@ export class PasskeyRequests {
   }
 
   clear(): void { this.pending.clear(); this.latest.clear(); this.lastVaultId = null; }
-  clearTab(tabId: number): void { this.pending.delete(tabId); this.latest.delete(tabId); }
+  clearTab(tabId: number): void {
+    this.pending.delete(tabId); this.latest.delete(tabId); this.agentRequests.delete(tabId);
+    this.navigated(tabId);
+  }
+
+  /** Any navigation in the armed tab ends the Agent's arm. */
+  navigated(tabId: number): void {
+    const arm = this.agentArms.get(tabId);
+    this.agentArms.delete(tabId);
+    arm?.resolve({ outcome: 'navigated' });
+  }
+
+  /**
+   * Arms one Agent sign-in: the first explicit passkey request of this exact document for the
+   * Grant's rpId goes to the Agent, never to the member's surfaces. Later requests are ordinary.
+   */
+  armAgent(tabId: number, documentId: string, rpId: string): { readonly request: Promise<AgentPasskeyRequest>; disarm(): void } {
+    this.navigated(tabId);
+    let resolve!: (result: AgentPasskeyRequest) => void;
+    const request = new Promise<AgentPasskeyRequest>(done => { resolve = done; });
+    const timer = setTimeout(() => finish({ outcome: 'timeout' }), AGENT_ARM_MS);
+    const arm: AgentArm = { documentId, rpId, done: false, resolve: result => finish(result) };
+    const finish = (result: AgentPasskeyRequest) => {
+      arm.done = true;
+      clearTimeout(timer);
+      if (this.agentArms.get(tabId) === arm) this.agentArms.delete(tabId);
+      resolve(result);
+    };
+    this.agentArms.set(tabId, arm);
+    return { request, disarm: () => finish({ outcome: 'timeout' }) };
+  }
+
+  /** The Agent's answer: an assertion signed by its runtime, or `null` to refuse the page. */
+  async answerAgent(tabId: number, requestId: string, assertion: AgentPasskeyAssertion | null): Promise<boolean> {
+    const pending = this.agentRequests.get(tabId);
+    if (!pending || pending.requestId !== requestId) return false;
+    this.agentRequests.delete(tabId);
+    if (pending.ended) return false;
+    const parsed = assertion === null ? null : passkeyPageResult.safeParse({ status: 'credential', credential: { kind: 'get',
+      id: assertion.credentialId, clientDataJSON: pending.clientDataJSON, authenticatorData: assertion.authenticatorData,
+      signature: assertion.signature, userHandle: assertion.userHandle } });
+    // A refused or malformed answer ends the page's call without a credential and without the browser's prompt.
+    const result: PasskeyPageResult = parsed?.success ? parsed.data : { status: 'aborted' };
+    try { await this.deps.settle(pending.source, requestId, result); } catch { return false; }
+    return result.status === 'credential';
+  }
 
   private async store(pending: Pending, vaultId: string, authorized: () => Promise<boolean>): Promise<PasskeyCaptureResult> {
     if (pending.request.kind !== 'create') return { status: 'stale' };

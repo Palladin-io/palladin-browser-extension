@@ -156,6 +156,15 @@ hybrid hint and the `prf` or `largeBlob` extensions hand the call to the browser
 An unanswered request fails after its timeout, and a newer call from the same
 document replaces a pending one; neither opens the browser's own prompt.
 
+An Agent signs in with a passkey only through native Inject: the runtime arms its
+prepared tab and document for its Grant's rpId (two minutes). The first explicit,
+non-conditional `get` of that document for that rpId goes to the runtime with the
+browser-authored origin and the client data built by the worker; nothing is shown
+in the tab and the member's Vault may be locked. Navigation, another document or
+another rpId ends the arm; later requests are the member's. The runtime returns only
+the assertion, or a refusal that ends the page's call without the browser's prompt.
+The key never reaches the extension (`tests/fixtures/protocol/agent-passkey-v1.json`).
+
 ## Non-negotiable gates
 
 - top-frame origin and browser-authored sender identity; only Apple's

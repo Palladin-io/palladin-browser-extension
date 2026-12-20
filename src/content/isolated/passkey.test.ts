@@ -61,6 +61,19 @@ describe('PasskeyController', () => {
     expect(subject.send.mock.calls.filter(([command]) => command.type === 'begin')).toHaveLength(2);
   });
 
+  it('keeps an Agent-owned request out of the member lock and unlock flow', async () => {
+    const subject = setup(command => command.type === 'begin' ? { status: 'agent' } : null);
+    subject.controller.request(requestId, get);
+    await vi.waitFor(() => expect(subject.surface.hide).toHaveBeenCalled());
+    subject.controller.sessionChanged(false);
+    subject.controller.sessionChanged(true);
+    expect(subject.surface.showLocked).not.toHaveBeenCalled();
+    expect(subject.surface.showSignIn).not.toHaveBeenCalled();
+    expect(subject.send.mock.calls.filter(([command]) => command.type === 'begin')).toHaveLength(1);
+    subject.controller.settled({ channel: PASSKEY_CHANNEL, type: 'settled', requestId, result: assertion });
+    expect(subject.reply).toHaveBeenCalledWith(requestId, assertion);
+  });
+
   it('replaces a pending request with an immediate second one from the same document', async () => {
     const subject = setup(command => command.type === 'begin' ? command.request.kind === 'create' ? { status: 'review' }
       : { status: 'choices', rpId: 'example.com', choices: [choice] } : command.type === 'end' ? { status: 'fallback' } : assertion);

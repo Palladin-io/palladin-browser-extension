@@ -1,5 +1,7 @@
 import { AGENT_CAPTURE_CHANNEL, parseAgentCaptureRequest, isAgentCaptureOutcome, wipeCaptureOutcome, type AgentCaptureMessage, type AgentCaptureOutcome, type AgentCaptureResult } from '@shared/messaging/agent-capture';
 import type { TargetProbeOutcome } from './target-probe';
+import { agentPasskeyAnswer, agentPasskeyArm, type AgentPasskeyAnsweredResult, type AgentPasskeyRequestResult } from '@shared/messaging/agent-passkey';
+import type { AgentPasskeyAssertion, AgentPasskeyRequest } from '../passkey/requests';
 import { beginDeferredSubmit, commitDeferredSubmit, cancelPendingDeferred, type PendingDeferredSubmit } from './native-deferred';
 import { parseDeferredSubmit, parseDeferredCancel, type DeferredFillMessage, type DeferredCommitMessage, type DeferredFillOutcome, type SubmitReady } from '@shared/messaging/agent-deferred';
 import { sameLiveForm } from '@shared/messaging/agent-live';
@@ -68,6 +70,8 @@ export interface AgentFillDeps {
     selector: string,
   ): Promise<AgentInjectTransitionOutcome | null>;
   readonly wait?: (milliseconds: number) => Promise<void>;
+  armPasskey?(tabId: number, documentId: string, rpId: string): { readonly request: Promise<AgentPasskeyRequest>; disarm(): void };
+  answerPasskey?(tabId: number, requestId: string, assertion: AgentPasskeyAssertion | null): Promise<boolean>;
 }
 
 export interface PreparedAgentPage {
@@ -86,6 +90,8 @@ export interface AgentProviderSession {
   deferredCancellation?: Promise<void>;
   liveChain?: LiveChain | null;
   prepared: PreparedAgentPage | null;
+  /** One armed Agent passkey sign-in: the page request it received awaits the runtime's answer. */
+  passkey?: { readonly tabId: number; readonly transactionId: string; requestId?: string; disarm(): void } | null;
 }
 
 export interface TransactionReplayGuard {
@@ -130,7 +136,7 @@ export async function handleNativeAgentMessage(
   replay: TransactionReplayGuard,
   session: AgentProviderSession,
   raw: unknown,
-): Promise<AgentInjectionResult | AgentPrepareResult | AgentCaptureResult> {
+): Promise<AgentInjectionResult | AgentPrepareResult | AgentCaptureResult | AgentPasskeyRequestResult | AgentPasskeyAnsweredResult> {
   const rootDeps = deps;
   const prepare = parseAgentPrepareRequest(raw);
   deps = session.boundDeps ?? deps;
@@ -181,6 +187,11 @@ export async function handleNativeAgentMessage(
     return prepareResult(prepare.nonce, tab.page.url, "ready");
   }
 
+  if (typeof raw === 'object' && raw !== null && 'type' in raw && (raw.type === 'passkey.arm' || raw.type === 'passkey.answer')) {
+    const prepared = session.prepared;
+    session.prepared = null;
+    return raw.type === 'passkey.arm' ? armPasskey(deps, replay, session, prepared, raw) : answerPasskey(deps, session, raw);
+  }
   const prepared = session.prepared;
   const priorChain = session.liveChain;
   session.liveChain = null;
@@ -392,4 +403,41 @@ export function wipeAgentMessageValues(value: unknown): void {
     const record = field as Record<string, unknown>;
     if (typeof record.value === "string") record.value = "";
   }
+}
+
+async function armPasskey(deps: AgentFillDeps, replay: TransactionReplayGuard, session: AgentProviderSession,
+  prepared: PreparedAgentPage | null, raw: unknown): Promise<AgentPasskeyRequestResult> {
+  const parsed = agentPasskeyArm.safeParse(raw);
+  const base = { protocol: AGENT_INJECT_PROTOCOL, type: 'passkey.request' as const, transactionId: parsed.success ? parsed.data.transactionId : null };
+  if (!parsed.success || session.passkey || session.boundDeps || prepared?.liveForm) return { ...base, outcome: 'rejected' };
+  if (!prepared || !deps.armPasskey) return { ...base, outcome: 'provider-unavailable' };
+  if (!(await replay.consume(parsed.data.transactionId))) return { ...base, outcome: 'rejected' };
+  const page = await deps.getPageById(prepared.tabId);
+  if (page?.page?.documentId !== prepared.documentId) return { ...base, outcome: 'navigated' };
+  const arm = deps.armPasskey(prepared.tabId, prepared.documentId, parsed.data.rpId);
+  const state: NonNullable<AgentProviderSession['passkey']> = { tabId: prepared.tabId, transactionId: parsed.data.transactionId, disarm: arm.disarm };
+  session.passkey = state;
+  const request = await arm.request;
+  if (request.outcome !== 'request') {
+    if (session.passkey === state) session.passkey = null;
+    return { ...base, outcome: request.outcome };
+  }
+  state.requestId = request.requestId;
+  const { outcome: _outcome, ...fields } = request;
+  return { ...base, outcome: 'request', request: fields };
+}
+
+async function answerPasskey(deps: AgentFillDeps, session: AgentProviderSession, raw: unknown): Promise<AgentPasskeyAnsweredResult> {
+  const parsed = agentPasskeyAnswer.safeParse(raw);
+  const state = session.passkey;
+  session.passkey = null;
+  const base = { protocol: AGENT_INJECT_PROTOCOL, type: 'passkey.answered' as const, transactionId: parsed.success ? parsed.data.transactionId : null };
+  if (!parsed.success || !state?.requestId || state.transactionId !== parsed.data.transactionId
+    || state.requestId !== parsed.data.requestId || !deps.answerPasskey) {
+    // The page call is still waiting; refuse it now rather than leave it to its own deadline.
+    if (state?.requestId) await deps.answerPasskey?.(state.tabId, state.requestId, null);
+    return { ...base, outcome: 'rejected' };
+  }
+  const delivered = await deps.answerPasskey(state.tabId, state.requestId, parsed.data.assertion);
+  return { ...base, outcome: delivered ? 'delivered' : 'rejected' };
 }

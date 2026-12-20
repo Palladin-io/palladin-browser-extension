@@ -83,7 +83,8 @@ export const passkeyContentCommand = z.discriminatedUnion('type', [
 export type PasskeyContentCommand = z.infer<typeof passkeyContentCommand>;
 
 export type PasskeyBeginResult =
-  | { readonly status: 'fallback' | 'locked' | 'review' }
+  /** `agent`: an armed Agent answers this request; the page waits for the worker's push. */
+  | { readonly status: 'fallback' | 'locked' | 'review' | 'agent' }
   | { readonly status: 'choices'; readonly rpId: string; readonly choices: readonly PasskeyChoice[] };
 export type PasskeySignResult = { readonly status: 'credential'; readonly credential: PasskeyCredential } | { readonly status: 'failed' };
 
