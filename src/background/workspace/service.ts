@@ -158,6 +158,7 @@ export class WorkspaceService {
       case 'workspace/detail':
       case 'workspace/sign-in':
       case 'workspace/field':
+      case 'workspace/passkey-cxf':
       case 'workspace/create-share':
       case 'workspace/discard-share':
       case 'workspace/mcp-server':

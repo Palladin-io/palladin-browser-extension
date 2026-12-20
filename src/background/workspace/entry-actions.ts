@@ -1,4 +1,5 @@
 import type { SecretKeyHandle } from '@palladin/crypto'
+import { passkeyCxfJson } from './passkey-cxf';
 import { z } from 'zod';
 import { encryptedReasonEnvelopeSchema } from '../vault/protocol2/entry-envelope-schema';
 import { buildVaultScriptPackage } from '../vault/protocol2/script-package';
@@ -178,9 +179,17 @@ export class EntryActions {
     if (
       command.type !== 'workspace/detail' &&
       command.type !== 'workspace/field' &&
+      command.type !== 'workspace/passkey-cxf' &&
       command.type !== 'workspace/create-share'
     )
       return null;
+    if (command.type === 'workspace/passkey-cxf') {
+      operation.assertCurrent();
+      const secret = await this.deps.data.revealCurrentEntry(command.vaultId, command.entryId);
+      operation.assertCurrent();
+      if (secret.entryType !== 'passkey') throw new WorkspaceError('invalid');
+      return { ok: true, data: { value: passkeyCxfJson(secret) } };
+    }
     if (command.type === 'workspace/create-share') {
       for (const [id, share] of this.pendingShares)
         if (Date.now() - share.createdAt > 15 * 60_000)

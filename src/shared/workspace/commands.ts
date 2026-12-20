@@ -126,6 +126,12 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
     .strict(),
   z
     .object({
+      type: z.literal('workspace/passkey-cxf'),
+      ...scope,
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('workspace/create-share'),
       ...scope,
       operationId: id,
@@ -319,6 +325,7 @@ export interface WorkspaceResults {
   'workspace/detail': { fields: EntryFieldView[]; signIn?: EntrySignInView };
   'workspace/sign-in': null;
   'workspace/field': { value: string; expiresIn?: number };
+  'workspace/passkey-cxf': { value: string };
   'workspace/create-share': { url: string; shareId: string };
   'workspace/discard-share': null;
   'workspace/grants': Page<OrgGrant>;
