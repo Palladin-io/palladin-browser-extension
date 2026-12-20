@@ -37,6 +37,8 @@ export type CredentialWriteTarget =
 
 export interface CredentialCaptureChoices {
   readonly identical: boolean;
+  /** The saved login that already holds exactly the submitted account and password. */
+  readonly identicalEntry?: { readonly vaultId: string; readonly entryId: string };
   readonly targets: readonly CredentialWriteTarget[];
   readonly defaultIndex: number | null;
 }
@@ -75,6 +77,8 @@ export interface CredentialCaptureCoordinatorDeps {
     review?: Extract<ManualEntrySaveInput, { entryType: 'credential' }>,
   ): Promise<{ readonly action: "created" | "updated"; readonly revision: string; readonly vaultId?: string; readonly entryId?: string }>;
   readonly preferences: CredentialCapturePreferences;
+  /** A submitted login that was not rejected belongs to this saved Entry. */
+  used?(tabId: number, url: string, vaultId: string, entryId: string): void;
   now?: () => number;
   createId?: () => string;
 }
@@ -83,6 +87,8 @@ interface PendingCredential {
   readonly id: string;
   readonly submissionId: string;
   profileId: string | null;
+  /** The site never offers to save; the submission may only record which saved Entry was used. */
+  muted: boolean;
   credential: SubmittedCredential | null;
   readonly usernameOptions: Readonly<Record<UsernameChoice, string>> | null;
   usernameChoice: UsernameChoice | null;
@@ -255,7 +261,7 @@ export class CredentialCaptureCoordinator {
         this.clearTab(source.tabId);
         return { status: "stale" };
       }
-      if (muted) { this.clearTab(source.tabId); return { status: "dismissed" }; }
+      submission.muted = muted;
       if (submission.credential === null) submission.sessionGeneration = session.generation;
       return { status: "accepted" };
     }
@@ -348,7 +354,7 @@ export class CredentialCaptureCoordinator {
     if (!site) return null;
     if (this.pending.size >= MAX_PENDING_TABS) this.clearTab(this.pending.keys().next().value!);
     const pending: PendingCredential = {
-      id: this.createId(), submissionId: command.submissionId, profileId: inherit ? previous!.profileId : null,
+      id: this.createId(), submissionId: command.submissionId, profileId: inherit ? previous!.profileId : null, muted: false,
       credential, usernameOptions, usernameChoice: null,
       identifier: command.type === "identifier" ? command.username : null, origin: origin(source.url)!, site,
       submittedAt: inherit ? previous!.submittedAt : this.now(), sourceDocumentId: captureDocumentKey(source), source,
@@ -363,6 +369,15 @@ export class CredentialCaptureCoordinator {
 
   private async present(pending: PendingCredential, session: CaptureSession, refresh = false): Promise<CredentialCaptureResult> {
     if (pending.credential === null) return { status: "prompt", prompt: null };
+    if (pending.muted) {
+      if (session.unlocked && !pending.usernameOptions) {
+        const choices = await this.deps.choices(pending.credential, pending.source.url);
+        if (!(await this.stillAuthorized(pending, session))) return { status: "stale" };
+        this.reportIdentical(pending, choices);
+      }
+      this.clearTab(pending.source.tabId);
+      return { status: "dismissed" };
+    }
     if (!session.unlocked) return { status: "prompt", prompt: this.view(pending, "locked") };
     if (pending.usernameOptions && pending.usernameChoice === null) {
       if (!(await this.stillAuthorized(pending, session))) return { status: 'stale' };
@@ -372,6 +387,7 @@ export class CredentialCaptureCoordinator {
     if (refresh || pending.sessionGeneration !== session.generation || pending.choices.size === 0) {
       const choices = await this.deps.choices(pending.credential, pending.source.url);
       if (!(await this.stillAuthorized(pending, session))) return { status: "stale" };
+      this.reportIdentical(pending, choices);
       if (choices.identical) { this.clearTab(pending.source.tabId); return { status: "dismissed" }; }
       const entries = choices.targets.map((target) => [this.createId(), target] as const);
       pending.choices = new Map(entries);
@@ -387,6 +403,10 @@ export class CredentialCaptureCoordinator {
       }
     }
     return { status: "prompt", prompt: this.view(pending, "ready") };
+  }
+
+  private reportIdentical(pending: PendingCredential, { identicalEntry }: CredentialCaptureChoices): void {
+    if (identicalEntry) this.deps.used?.(pending.source.tabId, pending.source.url, identicalEntry.vaultId, identicalEntry.entryId);
   }
 
   private async save(
@@ -418,6 +438,7 @@ export class CredentialCaptureCoordinator {
       }
     }
     if (this.pending.get(pending.source.tabId) === pending) this.clearTab(pending.source.tabId);
+    if (result.vaultId && result.entryId) this.deps.used?.(pending.source.tabId, pending.source.url, result.vaultId, result.entryId);
     if (target.action === "update") {
       // Preference failure must not offer a second write after an already committed mutation.
       try {

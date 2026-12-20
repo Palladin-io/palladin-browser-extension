@@ -233,7 +233,9 @@ async function buildListView(deps: VaultCommandDeps): Promise<VaultListView> {
   const [all, tab] = await Promise.all([deps.data.getMetadata(), deps.getActiveTab()]);
   const url = tab?.url ?? null;
   const site: SiteInfo = { domain: registrableDomain(url), secure: isSecurePage(url) };
-  const forSite = sortByName(popupEntriesForTab(all, url));
+  await deps.inlineRecency?.ready();
+  const rank = (entry: EntryMetadata): number => deps.inlineRecency?.rank(entry.vaultId, entry.id) ?? -1;
+  const forSite = sortByName(popupEntriesForTab(all, url)).sort((left, right) => rank(right) - rank(left));
   return { site, forSite, all: searchEntries(all, "") };
 }
 
@@ -401,7 +403,7 @@ async function fillNativePreparedEntry(
       // A successful authenticated submit can navigate before its reply arrives.
       if (!live || live.id !== tab.id || (!sameDocument && !(submit && matchesTab(live.url, meta.urlDomain)))
         || !(current?.() ?? true)) return result;
-      deps.inlineRecency.remember(tab.url, meta.vaultId, meta.id);
+      deps.inlineRecency.remember(meta.vaultId, meta.id);
       deps.inlineRecency.rememberForTab?.(tab.id, tab.url, meta.vaultId, meta.id);
       recorded = true;
     }

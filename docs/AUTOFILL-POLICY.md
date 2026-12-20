@@ -81,8 +81,8 @@ apart from the site of login Entries (`EntryMetadata.host`), so no matching rule
 1. If this tab successfully filled an exact-host Credential, preserve that
    selection through later same-host login and OTP stages. If it is missing,
    automatic fill stops rather than switching accounts.
-2. Otherwise promote the most recently filled exact-host Credential in the
-   unlocked session; absent one, use Entry name ascending.
+2. Otherwise use the exact-host Credential that was used last in this browser,
+   also before the last lock or browser restart; absent one, use Entry name ascending.
 3. Fill the first exact-host candidate into the first detected empty standard
    login form once for the current URL. Tomojdom may complete that same bound
    operation with the one-use password continuation described above.
@@ -109,8 +109,9 @@ same host and tab may fill that one Entry automatically, fill-only and without
 overwriting values. The worker accepts an automatic related request only when the
 requested Entry equals the tab selection; the content script cannot choose it.
 Another host, another tab, another Entry, lock, tab close or navigation to a
-different host requires a new explicit choice. Related selections never enter the
-cross-tab per-host recency and never authorize the first automatic fill of a host.
+different host requires a new explicit choice. A related selection counts as a use of
+that Entry, so it is suggested first next time, but it never authorizes the first
+automatic fill of a host.
 The final DOM write remains bound to the exact live host.
 
 TOTP detection accepts one-time-code autocomplete or authenticator/MFA labels,
@@ -125,9 +126,23 @@ remain unchanged. OTP fill never submits or automatically refreshes a filled cod
 Closed shadow roots are inaccessible. These guarantees are covered by synthetic
 fixtures and are not a claim of acceptance on a live service.
 
-The preference is held only in service-worker memory and is cleared on lock. It
-must never be persisted because that would create a plaintext host-to-Entry
-history outside the encrypted Vault.
+## Last used account
+
+Product-owner decision of 2026-12-20: the account used last on a site is filled first
+and listed first, also after a lock or browser restart. A use is a successful fill by
+the user (page menu, popup, automatic or one-click) or a submitted login that was not
+rejected and equals a saved Credential, also when it was typed by hand or the site is
+muted for save offers. Agent fills do
+not count. The same order applies to related suggestions and to the popup entries for
+the current site; it never adds a candidate or relaxes a gate below.
+
+`palladin.entry-usage.v1` in `chrome.storage.local` keeps only the order of opaque
+Vault and Entry IDs per local account (at most 1,000). Never add a host, label, account
+name or time: that would create a readable sign-in history outside the encrypted Vault.
+Someone who can read the browser profile learns the relative order of opaque IDs. The
+order is loaded on unlock, dropped from memory on lock and deleted by "Remove account
+from this browser". Tab and host bindings remain memory-only. It is not synchronized
+between browsers.
 
 During an active federated sign-in flow, a provider account that the user
 explicitly chose from a remembered sign-in method ranks before step 1 on the
@@ -303,14 +318,15 @@ requirement for the canonical first exact-host fill is the documented UX choice.
 - `src/content/isolated/fill.ts` revalidates that exact control pair immediately
   before each inline DOM write.
 - `src/background/vault/inline-runtime.ts` owns exact-before-related ordering,
-  the in-memory per-host recency preference and the per-tab stage continuation,
-  including authorization of a related continuation.
+  last-used ordering and the per-tab stage continuation, including authorization
+  of a related continuation.
+- `src/background/vault/entry-usage.ts` owns the persisted order of used Entries.
 - `src/background/vault/entry-metadata.ts` provides deterministic name ordering.
 - `src/background/vault/commands.ts` repeats HTTPS, host, tab/document, type, and
   pre-decrypt/pre-write gates.
 
 Tests must continue to cover automatic fill without focus/user activation,
-preference promotion and lock reset, existing-value protection, no repeat fill,
+last-used promotion across a lock, existing-value protection, no repeat fill,
 related-host exclusion without an explicit tab choice, related continuation only
 in the same tab and host, and no automatic submit.
 

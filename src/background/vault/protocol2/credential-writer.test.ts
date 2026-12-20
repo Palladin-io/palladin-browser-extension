@@ -165,10 +165,11 @@ describe('captured Credential canonical writer', () => {
     expect((await writer.choices({ ...credential, username: 'bob' }, url)).defaultIndex).toBeNull()
     expect((await writer.choices({ ...credential, password: 'old-pass' }, url)).identical).toBe(true)
   })
-  it('does not offer writable vaults to read-only accounts', async () => {
+  it('offers read-only accounts no target but still recognizes the login they used', async () => {
     canWrite.mockResolvedValue(false)
     expect(await writer.choices(credential, url)).toEqual({ identical: false, targets: [], defaultIndex: null })
-    expect(client.listVaults).not.toHaveBeenCalled()
+    expect(await writer.choices({ ...credential, password: 'old-pass' }, url))
+      .toEqual({ identical: true, identicalEntry: { vaultId: VAULT, entryId: ENTRY }, targets: [], defaultIndex: null })
   })
   // Synthetic matching regression for regional sign-in hosts. This does not
   // claim a replay of AWS authentication or inspect a real stored credential.
@@ -185,9 +186,20 @@ describe('captured Credential canonical writer', () => {
       scope.entryId === ENTRY ? related : { ...related, content: { ...related.content,
         password: 'stale-pass', urlDomain: 'us-west-2.signin.example.com' } })
     expect(await writer.choices({ kind: 'login', username: 'alice', password: 'same-pass', previousPassword: null }, regional))
-      .toEqual({ identical: true, targets: [], defaultIndex: null })
+      .toEqual({ identical: true, identicalEntry: { vaultId: VAULT, entryId: ENTRY }, targets: [], defaultIndex: null })
     expect(client.updateEntry).not.toHaveBeenCalled()
     expect(client.createEntry).not.toHaveBeenCalled()
+  })
+  it('names the exact-host Entry when a related copy of the same login comes first', async () => {
+    data.refresh.mockResolvedValue([
+      { vaultId: VAULT, id: 'related-entry', type: 1, urlDomain: 'example.com' },
+      { vaultId: VAULT, id: ENTRY, type: 1, urlDomain: 'accounts.example.com' },
+    ])
+    client.getEntry.mockImplementation(async (_token, _vault, id) => ({ ...detail, id }))
+    cryptoMocks.openCurrentMemberSecret.mockImplementation(async (_key, _envelope, _vaultKey, scope) =>
+      scope.entryId === ENTRY ? secret : { ...secret, content: { ...secret.content, urlDomain: 'example.com' } })
+    expect(await writer.choices({ kind: 'login', username: 'alice', password: 'old-pass', previousPassword: null }, url))
+      .toMatchObject({ identical: true, identicalEntry: { vaultId: VAULT, entryId: ENTRY } })
   })
   it.each(['password', 'username', 'case', 'whitespace'])('does not suppress a related-host login with different %s', async difference => {
     const candidate = { kind: 'login' as const, username: 'alice', password: 'old-pass', previousPassword: null }

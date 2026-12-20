@@ -984,7 +984,7 @@ class InlineWidget {
 
   /**
    * Fill once when a standard login form appears. The worker orders exact-host
-   * results by session recency first and deterministic first match second.
+   * results by last use first and deterministic first match second.
    * A related host enters this path only as the worker-confirmed continuation
    * of an explicit choice made earlier in this tab on the same host.
    */

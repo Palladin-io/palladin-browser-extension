@@ -151,6 +151,18 @@ describe("vault/list", () => {
     expect(result.list.all.map((e) => e.id).sort()).toEqual(["entry-cred", "entry-key"]);
   });
 
+  it("lists the last used login first for the current site", async () => {
+    const { InMemoryInlineAutofillRecency } = await import("./inline-runtime");
+    const { deps } = await makeHarness(await buildVaultWorld(), { id: 1, url: HTTPS_MATCH });
+    const credential = (await deps.data.getMetadata()).find((entry) => entry.id === "entry-cred")!;
+    const used = { ...credential, id: "entry-used", name: "zzz" };
+    const inlineRecency = new InMemoryInlineAutofillRecency();
+    inlineRecency.remember(used.vaultId, used.id);
+    const data = Object.assign(Object.create(deps.data), { getMetadata: async () => [credential, used] }) as typeof deps.data;
+    const result = await dispatchVaultCommand({ ...deps, inlineRecency, data }, { type: "vault/list" });
+    expect(result).toMatchObject({ list: { forSite: [{ id: "entry-used" }, { id: "entry-cred" }] } });
+  });
+
   it("uses the freshness-aware refresh path for a UI sync", async () => {
     const world = await buildVaultWorld();
     const { deps } = await makeHarness(world, { id: 1, url: HTTPS_MATCH });

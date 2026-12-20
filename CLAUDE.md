@@ -52,9 +52,9 @@ treat any violation below as a Critical (blocking) finding.
 - **Automatic exact-host first-match autofill is intentional user UX.** While
   unlocked, passive detection of an empty standard login form may perform one
   fill-only operation (`submit: false`) without focus or a click. The canonical
-  order is the last successfully filled exact-host Credential for that host in
-  the current in-memory session, then the deterministic name-sorted first exact
-  match. During a federated sign-in flow, a provider account the user explicitly
+  order is the exact-host Credential used last in this browser (persisted only as
+  an order of opaque Entry IDs, never with a host, account name or time), then the
+  deterministic name-sorted first exact match. During a federated sign-in flow, a provider account the user explicitly
   chose from a remembered sign-in method ranks first on that provider's own page
   (`docs/FEDERATED-SIGNIN.md`). One explicit one-click
   sign-in may submit its own bounded stages (`docs/AUTOFILL-POLICY.md`). The page never chooses the Entry or widens the

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { INLINE_AUTOFILL_CHANNEL } from "@shared/messaging";
 import type { FillResult } from "./commands";
 import type { EntryMetadata } from "./entry-metadata";
+import { ENTRY_USAGE_KEY, EntryUsage } from "./entry-usage";
 import {
   appleInlineFrameStillAuthorized,
   handleInlineAutofillContentMessage,
@@ -132,7 +133,29 @@ describe("inline autofill content runtime", () => {
     });
   });
 
-  it("prefers the last successfully filled exact-host login until the session locks", async () => {
+  it("keeps the last used login first after a lock and a worker restart", async () => {
+    const stored: Record<string, unknown> = {};
+    const storage = { get: async () => stored, set: async (values: Record<string, unknown>) => { Object.assign(stored, values); } };
+    const second: EntryMetadata = { ...entries[0]!, id: "entry-2", name: "Second login", username: "grace@example.com" };
+    const beforeLock = new EntryUsage(storage);
+    beforeLock.open("api:user");
+    const first = new InMemoryInlineAutofillRecency(beforeLock);
+    const getMetadata = async () => [entries[0]!, second];
+    await handleInlineAutofillContentMessage(deps({ recency: first, getMetadata }), {
+      channel: INLINE_AUTOFILL_CHANNEL, type: "inline/fill", intent: "manual", documentId,
+      vaultId: "vault-1", entryId: "entry-2", scope: "exact", loginTargetId: "login-2",
+    }, sender, "extension-id");
+    first.clear();
+    await vi.waitFor(() => expect(stored).toHaveProperty([ENTRY_USAGE_KEY]));
+
+    const afterRestart = new EntryUsage(storage);
+    afterRestart.open("api:user");
+    expect(await handleInlineAutofillContentMessage(deps({ recency: new InMemoryInlineAutofillRecency(afterRestart), getMetadata }),
+      { channel: INLINE_AUTOFILL_CHANNEL, type: "inline/list", documentId }, sender, "extension-id"))
+      .toMatchObject({ entries: [{ entryId: "entry-2" }, { entryId: "entry-1" }] });
+  });
+
+  it("drops an unpersisted preference when the session locks", async () => {
     const recency = new InMemoryInlineAutofillRecency();
     const second: EntryMetadata = {
       ...entries[0]!,
@@ -178,7 +201,7 @@ describe("inline autofill content runtime", () => {
 
   it("ranks an explicitly chosen provider account above recency and reports Palladin fills", async () => {
     const recency = new InMemoryInlineAutofillRecency();
-    recency.remember(sender.url!, "vault-1", "entry-1");
+    recency.remember("vault-1", "entry-1");
     const second: EntryMetadata = { ...entries[0]!, id: "entry-2", name: "Work", username: "grace@example.com" };
     const filled = vi.fn();
     const preferred = vi.fn((_tab: number, _url: string, candidates: readonly EntryMetadata[]) =>
@@ -364,7 +387,7 @@ it('does not restore account continuity when an earlier fill completes after loc
     else recency.clearTab(7);
     release(); await request;
     expect(recency.preferredForTab(7, sender.url!)).toBeNull();
-    expect(recency.preferred(sender.url!)).toBeNull();
+    expect(recency.rank("vault-1", "entry-1")).toBe(-1);
   }
 });
 
@@ -488,9 +511,17 @@ describe('related-host account continuation across login stages', () => {
     expect(fill).not.toHaveBeenCalled();
   });
 
-  it('keeps related choices out of the cross-tab host recency', async () => {
+  it('lists the last used related login first without allowing it to fill another tab', async () => {
     const { deps: d, recency } = subject();
     await handleInlineAutofillContentMessage(d, command('manual'), at('https://accounts.example.com/identifier'), 'extension-id');
-    expect(recency.preferred('https://accounts.example.com/identifier')).toBeNull();
+    const otherTab = { ...at('https://accounts.example.com/identifier'), tab: { id: 99, url: 'https://accounts.example.com/identifier' } } as chrome.runtime.MessageSender;
+    const metadata = await d.getMetadata();
+    const used = metadata.find((entry) => recency.rank(entry.vaultId, entry.id) >= 0)!;
+    const unused = { ...used, id: 'entry-unused', name: 'AAA' };
+    const listing = { ...d, getMetadata: async () => [unused, used] };
+    const listed = await handleInlineAutofillContentMessage(listing, { channel: INLINE_AUTOFILL_CHANNEL, type: 'inline/list', documentId }, otherTab, 'extension-id');
+    expect(listed).toMatchObject({ entries: [{ entryId: used.id, match: 'related' }, { entryId: 'entry-unused', match: 'related' }] });
+    expect(listed).not.toHaveProperty('continuation');
+    expect(await handleInlineAutofillContentMessage(listing, command('automatic'), otherTab, 'extension-id')).toEqual({ ok: true, kind: 'fill', status: 'blocked' });
   });
 });
