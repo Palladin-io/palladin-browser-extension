@@ -192,10 +192,11 @@ describe("credential capture worker", () => {
       credential: { kind: "registration", username: "", password: "new", previousPassword: null } }), source)).toEqual({ status: "stale" });
   });
 
-  it("does not stage a muted or unauthenticated identity", async () => {
+  it("shows nothing for a muted or unauthenticated identity", async () => {
     preferences.isMuted.mockResolvedValue(true);
     expect(await coordinator.dispatch(command({ type: "identifier", submissionId: "identifier-123456789", username: "alice@example.test" }), source))
-      .toEqual({ status: "dismissed" });
+      .toEqual({ status: "accepted" });
+    expect(await coordinator.dispatch(command({ type: "get" }), source)).toEqual({ status: "prompt", prompt: null });
     isSubmissionDocument.mockReturnValue(false);
     expect(await coordinator.dispatch(command({ type: "identifier", submissionId: "identifier-123456789", username: "alice@example.test" }), source))
       .toEqual({ status: "stale" });
@@ -332,8 +333,25 @@ describe("credential capture worker", () => {
     await coordinator.dispatch(command({ type: "outcome", submissionId: "submission-123456789", outcome: "rejected" }), source);
     expect(await coordinator.dispatch(confirmed, source)).toEqual({ status: "prompt", prompt: null });
     preferences.isMuted.mockResolvedValue(true);
-    expect(await coordinator.dispatch(submitted, source)).toEqual({ status: "dismissed" });
+    await coordinator.dispatch(submitted, source);
+    expect(await coordinator.dispatch(confirmed, source)).toEqual({ status: "dismissed" });
+    expect(await coordinator.dispatch(command({ type: "get" }), source)).toEqual({ status: "prompt", prompt: null });
     expect(save).not.toHaveBeenCalled();
+    expect(used).not.toHaveBeenCalled();
+  });
+  it("records the used login on a muted site without offering anything", async () => {
+    preferences.isMuted.mockResolvedValue(true);
+    choices = { identical: true, identicalEntry: { vaultId: "vault", entryId: "typed" }, targets: [], defaultIndex: null };
+    await coordinator.dispatch(submitted, source);
+    expect(await coordinator.dispatch(confirmed, source)).toEqual({ status: "dismissed" });
+    expect(used).toHaveBeenCalledExactlyOnceWith(source.tabId, source.url, "vault", "typed");
+  });
+  it("drops a muted submission while locked instead of offering to unlock", async () => {
+    preferences.isMuted.mockResolvedValue(true);
+    session = { ...session!, unlocked: false };
+    await coordinator.dispatch(submitted, source);
+    expect(await coordinator.dispatch(confirmed, source)).toEqual({ status: "dismissed" });
+    expect(resolveChoices).not.toHaveBeenCalled();
   });
   it("keeps a locked pending capture in memory and presents targets after unlock", async () => {
     session = { ...session!, unlocked: false };

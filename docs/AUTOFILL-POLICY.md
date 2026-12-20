@@ -131,7 +131,8 @@ fixtures and are not a claim of acceptance on a live service.
 Product-owner decision of 2026-12-20: the account used last on a site is filled first
 and listed first, also after a lock or browser restart. A use is a successful fill by
 the user (page menu, popup, automatic or one-click) or a submitted login that was not
-rejected and equals a saved Credential, also when it was typed by hand. Agent fills do
+rejected and equals a saved Credential, also when it was typed by hand or the site is
+muted for save offers. Agent fills do
 not count. The same order applies to related suggestions and to the popup entries for
 the current site; it never adds a candidate or relaxes a gate below.
 

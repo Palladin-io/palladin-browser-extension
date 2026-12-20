@@ -1,6 +1,6 @@
 import { serverConfig } from "../config/server-runtime";
 import { sessionManager } from "../session/runtime";
-import { EntryUsage } from "./entry-usage";
+import { EntryUsage, type EntryRef } from "./entry-usage";
 import { InMemoryInlineAutofillRecency } from "./inline-runtime";
 import { vaultData } from "./runtime";
 
@@ -26,11 +26,19 @@ export async function forgetUsageAfter<T>(remove: () => Promise<T>): Promise<T> 
 export async function rememberSubmittedLogin(tabId: number, url: string, vaultId: string, entryId: string): Promise<void> {
   const keys = sessionManager.getKeys();
   const filled = inlineAutofillRecency.preferredForTab(tabId, url);
-  const metadata = await vaultData.getMetadata();
-  if (keys === null || sessionManager.getKeys() !== keys) return;
-  const username = (ref: { vaultId: string; entryId: string } | null) =>
-    metadata.find((entry) => entry.vaultId === ref?.vaultId && entry.id === ref.entryId)?.username;
-  // The same account saved twice: keep the copy the user filled, not the first identical one found.
-  if (filled !== null && username(filled) !== undefined && username(filled) === username({ vaultId, entryId })) return;
+  // The same login saved twice: keep the copy the user filled, not the first identical one found.
+  const keepFilled = filled !== null && await sameLogin(filled, { vaultId, entryId }).catch(() => false);
+  if (keys === null || sessionManager.getKeys() !== keys || keepFilled) return;
   inlineAutofillRecency.remember(vaultId, entryId);
+}
+
+async function sameLogin(left: EntryRef, right: EntryRef): Promise<boolean> {
+  if (left.vaultId === right.vaultId && left.entryId === right.entryId) return true;
+  const metadata = await vaultData.getMetadata();
+  const username = (ref: EntryRef) => metadata.find((entry) => entry.vaultId === ref.vaultId && entry.id === ref.entryId)?.username;
+  // Equal usernames are not enough: the filled copy may hold an outdated password.
+  if (username(left) === undefined || username(left) !== username(right)) return false;
+  const [first, second] = await Promise.all([left, right].map((ref) => vaultData.revealEntry(ref.vaultId, ref.entryId)));
+  return first?.entryType === "credential" && second?.entryType === "credential"
+    && first.content.username === second.content.username && first.content.password === second.content.password;
 }
