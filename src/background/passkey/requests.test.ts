@@ -320,6 +320,20 @@ describe('PasskeyRequests agent sign-in', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('leaves the request to the member when the operation closes during the document probe', async () => {
+    const subject = setup({ status: 'locked' });
+    let probe!: (current: boolean) => void;
+    vi.mocked(subject.deps.current).mockImplementationOnce(() => new Promise<boolean>(resolve => { probe = resolve; }));
+    const arm = subject.requests.armAgent(source.tabId, documentId, 'example.com');
+    const begun = subject.requests.begin(source, requestId, get());
+    await vi.waitFor(() => expect(probe).toBeDefined());
+    arm.disarm();
+    probe(true);
+    expect(await begun).toEqual({ status: 'locked' });
+    expect(await arm.request).toEqual({ outcome: 'timeout' });
+    expect(await subject.requests.answerAgent(source.tabId, requestId, null)).toBe(false);
+  });
+
   it('refuses the page without the browser prompt when the Agent cannot sign', async () => {
     const subject = setup();
     void subject.requests.armAgent(source.tabId, documentId, 'example.com');
