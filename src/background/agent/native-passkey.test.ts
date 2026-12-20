@@ -35,13 +35,21 @@ describe('agent passkey wire contract', () => {
 });
 
 describe('native passkey sign-in', () => {
-  it('arms the prepared document and delivers only the matching answer', async () => {
+  it('arms the prepared document and refuses the page call on a mismatched answer', async () => {
     const subject = setup({ outcome: 'request' } as AgentPasskeyRequest);
     await subject.send(prepare);
     expect(await subject.send(wire.arm)).toEqual(wire.request);
     expect(subject.deps.armPasskey).toHaveBeenCalledWith(7, DOC, 'example.com');
     expect(await subject.send({ ...wire.answer, requestId: 'c'.repeat(32) })).toEqual({ ...wire.answered, outcome: 'rejected' });
-    expect(subject.deps.answerPasskey).not.toHaveBeenCalled();
+    expect(subject.deps.answerPasskey).toHaveBeenCalledExactlyOnceWith(7, wire.request.request.requestId, null);
+  });
+
+  it('refuses the page call on a malformed answer', async () => {
+    const subject = setup({ outcome: 'request' } as AgentPasskeyRequest);
+    await subject.send(prepare);
+    await subject.send(wire.arm);
+    expect(await subject.send({ ...wire.answer, assertion: { privateKey: 'AAAA' } })).toMatchObject({ outcome: 'rejected' });
+    expect(subject.deps.answerPasskey).toHaveBeenCalledExactlyOnceWith(7, wire.request.request.requestId, null);
   });
 
   it('passes the assertion of the armed request to the page', async () => {

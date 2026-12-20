@@ -32,7 +32,7 @@ export interface PasskeyControllerDeps {
   closeSaveReview(): void;
 }
 
-interface Current { readonly requestId: string; readonly request: PasskeyPageRequest; locked: boolean; reviewing: boolean }
+interface Current { readonly requestId: string; readonly request: PasskeyPageRequest; locked: boolean; reviewing: boolean; agent: boolean }
 const FALLBACK: PasskeyPageResult = { status: 'fallback' };
 
 /**
@@ -55,7 +55,7 @@ export class PasskeyController {
     const previous = this.current;
     // A newer call from the same document replaces the pending one instead of being rejected.
     if (previous) void this.finish(previous, true, true);
-    const current = { requestId, request, locked: false, reviewing: false };
+    const current = { requestId, request, locked: false, reviewing: false, agent: false };
     this.current = current;
     void this.begin(current);
   }
@@ -80,8 +80,9 @@ export class PasskeyController {
       if (current.locked) { current.locked = false; void this.begin(current); }
       return;
     }
-    // The save frame closes on lock and ends its request itself.
-    if (current.reviewing || current.locked) return;
+    // The save frame closes on lock and ends its request itself. An armed Agent's request does
+    // not depend on the member's Vault and must not restart into the member's own flow.
+    if (current.reviewing || current.locked || current.agent) return;
     current.locked = true;
     if (current.request.kind === 'get' && current.request.conditional) this.deps.refreshSuggestions();
     else this.surface.showLocked(current.request.kind === 'create' ? 'save' : 'sign-in');
@@ -96,7 +97,12 @@ export class PasskeyController {
     const result = beginResult(raw);
     const conditional = current.request.kind === 'get' && current.request.conditional;
     // The armed Agent answers through the worker; Palladin shows nothing in its tab.
-    if (result?.status === 'agent') return;
+    if (result?.status === 'agent') {
+      current.agent = true;
+      current.locked = false;
+      this.surface.hide();
+      return;
+    }
     if (result?.status === 'locked') {
       current.locked = true;
       // Field suggestions already offer the unlock; a window appears only for an explicit request.

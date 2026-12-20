@@ -433,7 +433,11 @@ async function answerPasskey(deps: AgentFillDeps, session: AgentProviderSession,
   session.passkey = null;
   const base = { protocol: AGENT_INJECT_PROTOCOL, type: 'passkey.answered' as const, transactionId: parsed.success ? parsed.data.transactionId : null };
   if (!parsed.success || !state?.requestId || state.transactionId !== parsed.data.transactionId
-    || state.requestId !== parsed.data.requestId || !deps.answerPasskey) return { ...base, outcome: 'rejected' };
+    || state.requestId !== parsed.data.requestId || !deps.answerPasskey) {
+    // The page call is still waiting; refuse it now rather than leave it to its own deadline.
+    if (state?.requestId) await deps.answerPasskey?.(state.tabId, state.requestId, null);
+    return { ...base, outcome: 'rejected' };
+  }
   const delivered = await deps.answerPasskey(state.tabId, state.requestId, parsed.data.assertion);
   return { ...base, outcome: delivered ? 'delivered' : 'rejected' };
 }
