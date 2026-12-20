@@ -59,7 +59,7 @@ export type AgentPasskeyRequest =
 export interface AgentPasskeyAssertion {
   readonly credentialId: string; readonly authenticatorData: string; readonly signature: string; readonly userHandle: string | null;
 }
-interface AgentArm { readonly browserDocumentId: string; readonly rpId: string; resolve(result: AgentPasskeyRequest): void }
+interface AgentArm { readonly documentId: string; readonly rpId: string; resolve(result: AgentPasskeyRequest): void }
 interface AgentRequest { readonly requestId: string; readonly source: PasskeySource; readonly clientDataJSON: string; ended?: boolean }
 /** An Agent waits this long for the page's passkey request after it was armed. */
 export const AGENT_ARM_MS = 120_000;
@@ -104,7 +104,9 @@ export class PasskeyRequests {
     if (arm && request.kind === 'get' && !request.conditional) {
       this.agentArms.delete(source.tabId);
       // Only the armed document and the Grant's site reach the Agent; anything else ends the arm.
-      if (arm.browserDocumentId !== source.browserDocumentId || arm.rpId !== scope.rpId) {
+      // `documentId` is the content document the Agent prepared; the browser confirms it is still
+      // the tab's current top document.
+      if (arm.documentId !== source.documentId || arm.rpId !== scope.rpId || !await this.deps.current(source) || superseded()) {
         arm.resolve({ outcome: 'navigated' });
       } else {
         const clientDataJSON = toBase64Url(clientDataJson('webauthn.get', request.challenge, scope.origin));
@@ -255,12 +257,12 @@ export class PasskeyRequests {
    * Arms one Agent sign-in: the first explicit passkey request of this exact document for the
    * Grant's rpId goes to the Agent, never to the member's surfaces. Later requests are ordinary.
    */
-  armAgent(tabId: number, browserDocumentId: string, rpId: string): { readonly request: Promise<AgentPasskeyRequest>; disarm(): void } {
+  armAgent(tabId: number, documentId: string, rpId: string): { readonly request: Promise<AgentPasskeyRequest>; disarm(): void } {
     this.navigated(tabId);
     let resolve!: (result: AgentPasskeyRequest) => void;
     const request = new Promise<AgentPasskeyRequest>(done => { resolve = done; });
     const timer = setTimeout(() => finish({ outcome: 'timeout' }), AGENT_ARM_MS);
-    const arm: AgentArm = { browserDocumentId, rpId, resolve: result => finish(result) };
+    const arm: AgentArm = { documentId, rpId, resolve: result => finish(result) };
     const finish = (result: AgentPasskeyRequest) => {
       clearTimeout(timer);
       if (this.agentArms.get(tabId) === arm) this.agentArms.delete(tabId);

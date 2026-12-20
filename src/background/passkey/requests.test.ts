@@ -274,12 +274,12 @@ function derToRaw(der: Uint8Array): Uint8Array {
 }
 
 describe('PasskeyRequests agent sign-in', () => {
-  const browserDocumentId = source.browserDocumentId!;
+  const documentId = source.documentId;
   const assertion = { credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', authenticatorData: 'AAAA', signature: 'AAAA', userHandle: null };
 
   it('hands the first explicit request of the armed document to the Agent, even while locked', async () => {
     const subject = setup({ status: 'locked' });
-    const arm = subject.requests.armAgent(source.tabId, browserDocumentId, 'example.com');
+    const arm = subject.requests.armAgent(source.tabId, documentId, 'example.com');
     expect(await subject.requests.begin(source, requestId, get())).toEqual({ status: 'agent' });
     const request = await arm.request;
     if (request.outcome !== 'request') throw new Error('request expected');
@@ -295,11 +295,13 @@ describe('PasskeyRequests agent sign-in', () => {
   });
 
   it.each([
-    ['another document', { ...source, browserDocumentId: 'other-doc' }, get(), 'navigated'],
+    ['another document', { ...source, documentId: 'e'.repeat(32) }, get(), 'navigated'],
     ['another rpId', source, get({ rpId: 'login.example.com' }), 'navigated'],
-  ] as const)('ends the arm for %s without reaching the Agent', async (_name, from, request, outcome) => {
+    ['a document the browser no longer shows', source, get(), 'navigated'],
+  ] as const)('ends the arm for %s without reaching the Agent', async (name, from, request, outcome) => {
     const subject = setup();
-    const arm = subject.requests.armAgent(source.tabId, browserDocumentId, 'example.com');
+    if (name === 'a document the browser no longer shows') vi.mocked(subject.deps.current).mockResolvedValue(false);
+    const arm = subject.requests.armAgent(source.tabId, documentId, 'example.com');
     expect(await subject.requests.begin(from, requestId, request)).not.toEqual({ status: 'agent' });
     expect(await arm.request).toEqual({ outcome });
   });
@@ -308,11 +310,11 @@ describe('PasskeyRequests agent sign-in', () => {
     vi.useFakeTimers();
     try {
       const subject = setup();
-      const arm = subject.requests.armAgent(source.tabId, browserDocumentId, 'example.com');
+      const arm = subject.requests.armAgent(source.tabId, documentId, 'example.com');
       expect(await subject.requests.begin(source, requestId, get({ conditional: true }))).not.toEqual({ status: 'agent' });
       subject.requests.navigated(source.tabId);
       expect(await arm.request).toEqual({ outcome: 'navigated' });
-      const late = subject.requests.armAgent(source.tabId, browserDocumentId, 'example.com');
+      const late = subject.requests.armAgent(source.tabId, documentId, 'example.com');
       await vi.advanceTimersByTimeAsync(120_000);
       expect(await late.request).toEqual({ outcome: 'timeout' });
     } finally { vi.useRealTimers(); }
@@ -320,7 +322,7 @@ describe('PasskeyRequests agent sign-in', () => {
 
   it('refuses the page without the browser prompt when the Agent cannot sign', async () => {
     const subject = setup();
-    void subject.requests.armAgent(source.tabId, browserDocumentId, 'example.com');
+    void subject.requests.armAgent(source.tabId, documentId, 'example.com');
     await subject.requests.begin(source, requestId, get());
     expect(await subject.requests.answerAgent(source.tabId, 'f'.repeat(32), assertion)).toBe(false);
     expect(await subject.requests.answerAgent(source.tabId, requestId, null)).toBe(false);
