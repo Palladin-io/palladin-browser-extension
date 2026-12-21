@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createCaptureApi, allowCaptureApi } from './capture-api.mjs'
 import { openNativePopup } from './native-popup.mjs'
-import { multistepPage } from './capture-multistep.mjs'
+import { multistepPage, passwordRetryPage } from './capture-multistep.mjs'
 import { cacheBustContentLoaders } from '../../scripts/cache-bust-content-loaders.mjs'
 import { validateBuiltManifest } from '../../scripts/validate-built-manifest.mjs'
 
@@ -58,6 +58,8 @@ try {
   await context.route('https://**/*', async (route) => {
     const url = new URL(route.request().url())
     if (!url.hostname.endsWith('.example.test')) return route.abort()
+    // Slower than the content script's settle time, so the previous error is inspected before navigation.
+    if (url.pathname === '/retry/complete') await new Promise(resolve => setTimeout(resolve, 2000))
     return route.fulfill({ contentType: 'text/html', body: fixturePage(url) })
   })
   await context.route(/^http:\/\/[^/]+\.example\.test\//, (route) =>
@@ -509,6 +511,48 @@ try {
     }
   }
 
+  {
+    const origin = 'https://multistep-classic-login.example.test'
+    const username = 'multi-step-classic-login@example.test'
+    const signIn = async password => {
+      capturedPasswords.push(password)
+      await page.getByLabel('Password', { exact: true }).fill(password)
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    }
+    const updateTo = async (password, label) => {
+      const count = api.writes.length
+      await page.getByRole('heading', { name: 'Welcome' }).waitFor()
+      await openReview()
+      assert.equal(await popup.hasButton('Update password'), true, `${label} must offer an update, not a new Entry`)
+      assert.equal(api.writes.length, count)
+      await saveNativeReview()
+      await waitSaved()
+      await wait(() => api.writes.length === count + 1, label)
+      const secret = await api.decrypt(api.writes.at(-1))
+      assert.equal(secret.content.username, username)
+      assert.equal(secret.content.password, password)
+      console.log(`PASS: ${label}`)
+    }
+    await page.bringToFront()
+    await page.goto(`${origin}/retry/email`)
+    await page.getByLabel('Email', { exact: true }).fill(username)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await signIn('Synthetic-refused-password!')
+    await page.getByRole('alert').waitFor()
+    await absent()
+    await signIn('Synthetic-corrected-password!')
+    await updateTo('Synthetic-corrected-password!', 'corrected password after a refused one updates the saved login')
+
+    await page.bringToFront()
+    await page.goto(`${origin}/retry/password?remembered=1`)
+    await signIn('Synthetic-corrected-password!')
+    await page.getByRole('heading', { name: 'Welcome' }).waitFor()
+    await absent()
+    await page.goto(`${origin}/retry/password?remembered=1`)
+    await signIn('Synthetic-remembered-password!')
+    await updateTo('Synthetic-remembered-password!', 'password-only page of a remembered account updates the saved login')
+  }
+
   const persisted = JSON.stringify(await worker.evaluate(async () => {
     const databases = []
     for (const database of await indexedDB.databases()) {
@@ -561,6 +605,7 @@ try {
 
 function fixturePage(url) {
   if (url.pathname.startsWith('/multistep/')) return multistepPage(url)
+  if (url.pathname.startsWith('/retry/')) return passwordRetryPage(url)
   if (url.pathname === '/embedded') return '<!doctype html><html><body><iframe title="External login" style="width:100%;height:700px" src="https://child.example.test/login?mode=spa"></iframe></body></html>'
   const kind = url.pathname.split('/')[1]
   const failure = url.searchParams.has('failure')

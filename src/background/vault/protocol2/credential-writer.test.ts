@@ -165,6 +165,12 @@ describe('captured Credential canonical writer', () => {
     expect((await writer.choices({ ...credential, username: 'bob' }, url)).defaultIndex).toBeNull()
     expect((await writer.choices({ ...credential, password: 'old-pass' }, url)).identical).toBe(true)
   })
+  it('compares only the password when a login page does not name the account', async () => {
+    const passwordOnly = { kind: 'login' as const, username: '', previousPassword: null }
+    expect((await writer.choices({ ...passwordOnly, password: 'old-pass' }, url)).identical).toBe(true)
+    expect(await writer.choices({ ...passwordOnly, password: 'different-pass' }, url)).toMatchObject({
+      identical: false, targets: [{ action: 'update', entryId: ENTRY, exactAccount: false }], defaultIndex: 0 })
+  })
   it('does not offer writable vaults to read-only accounts', async () => {
     canWrite.mockResolvedValue(false)
     expect(await writer.choices(credential, url)).toEqual({ identical: false, targets: [], defaultIndex: null })
