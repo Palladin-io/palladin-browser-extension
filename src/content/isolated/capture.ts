@@ -1,12 +1,14 @@
 /**
  * Fail-closed new-password form detection in the isolated world.
  *
- * Detection relies only on the standardized `autocomplete` purposes. Generic
- * password inputs are deliberately ignored: a lone password field is normally
- * a login, and guessing from localized labels or page text would create unsafe
- * false positives. The detector never reads an input value.
+ * Without autocomplete, require a native registration action and a labelled
+ * password/confirmation pair. A lone generic password stays ambiguous.
  */
 
+import { isFillable } from './credential-form-analysis';
+import { normalizedControlLabels } from './control-labels';
+import { controlPurpose } from './form-semantics';
+import { hasRegistrationSubmit } from './login-controls';
 import {
   CAPTURE_DETECTED_CHANNEL,
   GENERATED_PASSWORD_LENGTH,
@@ -58,6 +60,17 @@ function detectForm(form: HTMLFormElement): DetectedForm | null {
   const passwordFields = [...form.querySelectorAll<HTMLInputElement>('input[type="password"]')];
   if (passwordFields.length === 0 || passwordFields.length > 3) return null;
   if (passwordFields.some((input) => !isCandidateField(input))) return null;
+
+  const [first, repeat] = passwordFields;
+  if (passwordFields.length === 2 && passwordFields.every(field =>
+    field.form === form && /^(?:on|off)?$/i.test((field.getAttribute("autocomplete") ?? "").trim()))
+    && normalizedControlLabels(first).some(label => ['password', 'hasło', 'new password', 'nowe hasło'].includes(label))
+    && controlPurpose(repeat) === 'confirm-password'
+    && !passwordFields.some(field => normalizedControlLabels(field).some(label =>
+      /^(?:old|current|stare|obecne|dotychczasowe) /.test(label)))
+    && hasRegistrationSubmit(form) && passwordFields.every(isFillable)) {
+    return { form, kind: 'registration', newPasswordFields: passwordFields };
+  }
 
   const currentPasswordFields: HTMLInputElement[] = [];
   const newPasswordFields: HTMLInputElement[] = [];
@@ -173,7 +186,7 @@ export class PasswordCaptureController {
     return messages;
   }
 
-  /** Fill only the previously classified `new-password` fields. */
+  /** Fill only the previously classified new password fields. */
   fill(request: CaptureFillRequestMessage): CaptureFillOutcome {
     if (request.operationId !== undefined) {
       const pending = this.pendingGeneration;
@@ -191,7 +204,7 @@ export class PasswordCaptureController {
     }
     const candidate = this.candidates.get(request.candidateId);
     if (candidate === undefined) return { ok: false, reason: "stale-candidate" };
-    if (!candidate.form.isConnected) {
+    if (!candidate.form.isConnected || candidate.form.ownerDocument !== this.doc) {
       this.candidates.delete(candidate.id);
       return { ok: false, reason: "stale-candidate" };
     }

@@ -214,6 +214,26 @@ try {
   assert(!JSON.stringify(afterPhrase).includes(phrase), 'Passphrase must not persist as plaintext');
   assert.equal(api.writes.length, 0, 'Options and fill must not create a Vault entry');
   console.log('PASS: approved generator shell/options, exact preview fill, reduced motion and no persistence');
+  let previousPreview;
+  for (const locale of ['pl', 'en']) {
+    const url = `https://ted.example.test/${locale}`;
+    const form = await readFile(new URL(`../fixtures/forms/ted-synthetic/${locale}.html`, import.meta.url), 'utf8');
+    await page.route(url, route => route.fulfill({ contentType: 'text/html', body: `<!doctype html>
+      <meta charset="utf-8"><style>input{display:block;width:320px;padding:10px}</style>${form}
+      <script>document.onsubmit = event => { event.preventDefault(); document.body.dataset.submitted = 'yes' }</script>` }));
+    await page.goto(url);
+    await page.locator('[name=password]').click();
+    const preview = (await waitPreview()).value;
+    assert(preview !== previousPreview);
+    previousPreview = preview;
+    const empty = () => page.evaluate(() => [...document.querySelectorAll('input:not([type=radio])')].every(input => !input.value));
+    assert(await empty());
+    await clickSurfaceButton('Use password');
+    await page.waitForFunction(() => document.querySelector('[name=repeat]').value.length > 0);
+    assert(await page.evaluate(value => [...document.querySelectorAll('input:not([type=radio])')]
+      .every(input => input.value === (input.type === 'password' ? value : ''))
+      && !document.body.dataset.submitted && !document.querySelector(':checked'), preview));
+  }
   await page.goto('https://register.example.test/signup?dismiss');
   await page.getByLabel('New password', { exact: true }).click(); await waitPreview();
   await clickSurfaceButton('Dismiss'); assert.equal((await inspect()).hidden, true);
