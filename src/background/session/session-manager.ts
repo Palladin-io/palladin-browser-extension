@@ -12,6 +12,7 @@
  * so the whole lifecycle is unit-testable against fakes.
  */
 
+import { sha256Digest } from "@palladin/crypto";
 import { assertSameSharedUnlockKeys } from "../../shared/crypto/shared-unlock-receiver";
 import { releaseKey } from "../../shared/crypto/core";
 import type { SharedUnlockSourceSession } from "./shared-unlock-source";
@@ -313,7 +314,20 @@ export class SessionManager {
     read();
     this.sharedUnlockSourceAborts.add(controller);
     controller.signal.addEventListener("abort", dispose, { once: true });
-    return { signal: controller.signal, read, dispose };
+    const loadProvenSecret = async () => {
+      const current = read();
+      const digest = current.keys.provenSecretDigest;
+      if (!digest) return null;
+      const secret = await loadDeviceAccountSecret(this.accountSecrets, current.tokens.userId);
+      if (!secret) return null;
+      try {
+        read();
+        if (sha256Digest(secret).every((byte, i) => byte === digest[i])) return secret;
+      } catch { /* Lifecycle change invalidates this optional transfer. */ }
+      wipe(secret);
+      return null;
+    };
+    return { signal: controller.signal, read, dispose, loadProvenSecret };
   }
 
   captureSharedUnlockSettingsSession(): SharedUnlockSettingsSession {
@@ -1141,7 +1155,7 @@ export class SessionManager {
       this.assertLifecycleGeneration(generation);
       this.assertApiUrl(apiUrl);
 
-      const keys = { masterKey, privateKey, memberKeyVersion };
+      const keys = { masterKey, privateKey, memberKeyVersion, provenSecretDigest: sha256Digest(accountSecret) };
       privateKey = null;
       handedToSession = true;
       this.tokens = tokens;
@@ -1505,6 +1519,7 @@ export class SessionManager {
   }
 
   private wipeSessionKeys(keys: DerivedSessionKeys): void {
+    keys.provenSecretDigest?.fill(0);
     releaseKey(keys.masterKey);
     releaseKey(keys.privateKey);
   }

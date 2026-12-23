@@ -44,6 +44,8 @@ export interface AccountMaterial {
 
 /** In-memory key material: crypto core handles that never expose key bytes to JavaScript. */
 export interface SessionKeys {
+  /** Memory-only witness from password derivation, never from a shared MK installation. */
+  readonly provenSecretDigest?: Uint8Array;
   /** Argon2id-derived master key. */
   readonly masterKey: SecretKeyHandle;
   /** Member private key recovered by unwrapping {@link AccountMaterial.encryptedPrivateKey}. */

@@ -1,4 +1,4 @@
-import type { SharedUnlockEnvelope } from "@palladin/crypto";
+import { wipe, type SharedUnlockEnvelope } from "@palladin/crypto";
 import { createSharedUnlockSourceCrypto } from "../../shared/crypto/shared-unlock-source";
 import type { SessionManager } from "../session/session-manager";
 import type { SharedUnlockSourceSession } from "../session/shared-unlock-source";
@@ -73,6 +73,7 @@ export async function beginSharedUnlockSource(route: SharedUnlockSourceRoute, ma
     cancel,
     async send(input: { readonly recipientPublicKey: string; readonly recipientProofPublicKey: string;
       verifyRecipient(): Promise<void>;
+      device?: undefined | { receipt(): Promise<string | null>; deliver(packet: string): void };
       send(packet: { operation: SharedUnlockOperation; envelope: SharedUnlockEnvelope }): void;
     }) {
       if (started) throw new SharedUnlockApiError("conflict");
@@ -107,6 +108,37 @@ export async function beginSharedUnlockSource(route: SharedUnlockSourceRoute, ma
         await wait(verifyRecipient());
         assertCurrent();
         send({ operation, envelope });
+        if (input.device && session.keys.provenSecretDigest
+          && context.apiOrigin.startsWith("https://") && context.webOrigin.startsWith("https://")
+          && operation.keyContext.credentialRevision === root.credentialRevision
+          && operation.keyContext.privateKeyWrapRevision === root.privateKeyWrapRevision) {
+          try {
+            const receipt = await wait(input.device.receipt());
+            if (receipt) {
+              assertCurrent();
+              const [preference, state] = await wait(Promise.all([
+                api.readPreference(session.tokens, abort.signal),
+                api.readSessionState(session.tokens, binding.linkId, abort.signal),
+              ]));
+              const link = state.link;
+              assertCurrent();
+              if (!preference.sharedUnlockEnabled || preference.revision !== binding.preferenceRevision
+                || state.action !== "none" || !link || link.state !== "active" || link.linkId !== binding.linkId
+                || link.epoch !== binding.linkEpoch || link.lastInvalidationSequence >= root.sequence) reject();
+              await wait(verifyRecipient());
+              assertCurrent();
+              const secret = await own.loadProvenSecret();
+              if (secret) {
+                try {
+                  assertCurrent();
+                  const packet = source.sealDevice(receipt, secret);
+                  assertCurrent();
+                  input.device.deliver(packet);
+                } finally { wipe(secret); }
+              }
+            }
+          } catch { /* A missing or retired continuation cannot undo the MK handoff. */ }
+        }
         return { operationId: context.operationId, webGeneration: binding.webGeneration,
           extensionGeneration: binding.extensionGeneration };
       } finally { cancel(); }

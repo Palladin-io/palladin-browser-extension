@@ -43,6 +43,8 @@ const payloadSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("source-offer") }).strict(),
   z.object({ kind: z.literal("receiver-offer"), publicKey: xwingPublicKey, proofPublicKey }).strict(),
   z.object({ kind: z.literal("handoff"), operation, envelope }).strict(),
+  z.object({ kind: z.literal("device-ack-v1"), operationId: uuid, webGeneration: key, extensionGeneration: key, receipt: key }).strict(),
+  z.object({ kind: z.literal("device-v1"), packet: z.string().regex(/^[A-Za-z0-9_-]{96}$/) }).strict(),
   z.object({ kind: z.literal("ack"), operationId: uuid, webGeneration: key, extensionGeneration: key }).strict(),
   z.object({ kind: z.literal("cancel") }).strict(),
 ]);

@@ -123,7 +123,9 @@ export function startSharedUnlockBrowserCoordinator(route: SharedUnlockCoordinat
     const fingerprint = JSON.stringify(candidate);
     if (attempted === fingerprint) return;
     attempted = fingerprint;
-    const id = await client.nonce(); assertCurrent();
+    const nonce = await client.nonce();
+    const id = client.role === "extension" && route.webOrigin.startsWith("https://") && route.apiUrl.startsWith("https://")
+      ? "PSKDeviceV1_" + nonce.slice(12) : nonce; assertCurrent();
     if (version !== revision || selected !== candidate || active) return;
     const { attempt, check } = begin(id, "source");
     try {
