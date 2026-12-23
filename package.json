@@ -67,13 +67,16 @@
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.3.4",
     "fake-indexeddb": "6.2.5",
-    "jsdom": "^25.0.1",
+    "jsdom": "^27.4.0",
     "playwright": "1.63.0",
     "typescript": "^5.7.0",
     "vite": "^6.4.6",
     "vitest": "^4.1.11"
   },
   "overrides": {
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@crxjs/vite-plugin": {
+      "node-html-parser": "9.0.23"
+    }
   }
 }
