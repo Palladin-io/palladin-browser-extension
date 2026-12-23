@@ -46,6 +46,6 @@ export async function createSharedUnlockSourceCrypto(verifiedRecipient: { public
       if (!continuation) throw new Error('Missing device continuation')
       return continuation.sealDevice(receipt, secret)
     },
-    dispose() { closed = true; offer.dispose() },
+    dispose() { closed = true; continuation?.dispose(); offer.dispose() },
   }
 }
