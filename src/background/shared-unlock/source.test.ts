@@ -2,14 +2,14 @@ import { copyMasterKey, masterKeyHandle, memberKeyFixture } from '../../test/key
 import { sendSharedUnlockBrowserTransfer, type SharedUnlockOperationTransport } from "./browser-transfer";
 import { sharedUnlockOperationSchema, type SharedUnlockOperationMessage } from "../../shared/messaging/shared-unlock-operation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSharedUnlockRecipientOffer, createSharedUnlockIdentityProofSigner, randomBytes,
+import { sha256Digest, createSharedUnlockRecipientOffer, createSharedUnlockIdentityProofSigner, randomBytes,
   hashSharedUnlockKeyContext, IDENTITY_ACCOUNT_SECRET_PROFILE, hashSharedUnlockTranscript, toBase64Url,
   type SharedUnlockEnvelope } from "@palladin/crypto";
 import { AuthClient } from "../session/auth-client";
 import { AutoLock } from "../session/auto-lock";
 import { SessionManager } from "../session/session-manager";
 import { SessionStore } from "../session/session-store";
-import { FakeAlarms, FakeStorageArea } from "../session/test-support";
+import { FakeAccountSecretDevice, FakeAlarms, FakeStorageArea } from "../session/test-support";
 import { SharedUnlockApi } from "./api";
 import { SharedUnlockSourceAuthority, type SharedUnlockSourceState } from "./source-authority";
 import { beginSharedUnlockSource, type SharedUnlockSourceRoute } from "./source";
@@ -25,7 +25,7 @@ beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(now); });
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; };
 
-async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise<void>;
+async function setup(options: { device?: Uint8Array; pause?: boolean; verifyRecipient?: () => Promise<void>;
   transform?: (operation: SharedUnlockOperation) => SharedUnlockOperation | Promise<SharedUnlockOperation> } = {}) {
   const original = baseline.context;
   const masterKey = masterKeyHandle(await randomBytes(32));
@@ -45,7 +45,7 @@ async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise
     webGeneration: original.webGeneration, extensionGeneration: original.extensionGeneration,
     linkId: original.linkId, linkEpoch: original.linkEpoch, preferenceRevision: original.preferenceRevision,
   }, assertCurrent: () => { if (routeAbort.signal.aborted) throw new Error("retired"); } };
-  const recipient = await createSharedUnlockRecipientOffer({ assertCurrent: () => {} });
+  const recipient = await createSharedUnlockRecipientOffer({ deviceTransfer: !!options.device, assertCurrent: () => {} });
   const signer = await createSharedUnlockIdentityProofSigner({ assertCurrent: () => {} });
   const keyContext = { ...baseline.keyContext, securityVersion: 2, minimumSecurityVersion: 2, kdfProfileId: IDENTITY_ACCOUNT_SECRET_PROFILE.id, publicKey: toBase64Url(member.publicKey), encryptedPrivateKey: toBase64Url(member.sealed) };
   const pending = deferred<Response>();
@@ -69,13 +69,15 @@ async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise
     return options.pause ? pending.promise : new Response(JSON.stringify(operation));
   });
   const storage = new FakeStorageArea(); const store = new SessionStore(storage);
+  const accountSecrets = new FakeAccountSecretDevice();
+  if (options.device) await accountSecrets.store(original.accountId, options.device);
   let manager: SessionManager;
-  manager = new SessionManager({ store, authClient: new AuthClient(fetcher, () => environment.value),
+  manager = new SessionManager({ accountSecrets, store, authClient: new AuthClient(fetcher, () => environment.value),
     autoLock: new AutoLock(new FakeAlarms(), () => { void manager.lock(); }) });
   // Establish a real own session independently of the source operation. The
   // authority snapshot stands in for already-tested Identity manual preparation.
   await (await manager.beginSharedUnlockInstall(original.accountId, apiUrl, () => {})).install({
-    keys: { masterKey: copyMasterKey(masterKey), privateKey: member.handles[0]!, memberKeyVersion: 1 },
+    keys: { ...(options.device ? { provenSecretDigest: sha256Digest(options.device) } : {}), masterKey: copyMasterKey(masterKey), privateKey: member.handles[0]!, memberKeyVersion: 1 },
     tokens: { apiUrl, userId: original.accountId, accessToken: "own-source-access", refreshToken: "own-source-refresh" },
     material: { accountId: keyContext.accountId, encryptedPrivateKey: keyContext.encryptedPrivateKey,
       kdf: { securityVersion: keyContext.securityVersion, minimumSecurityVersion: keyContext.minimumSecurityVersion,
@@ -97,7 +99,7 @@ async function setup(options: { pause?: boolean; verifyRecipient?: () => Promise
     await source.send({ ...input, verifyRecipient, send: delivered });
     return delivered.mock.lastCall![0];
   };
-  return { source, route, recipient, signer, masterKey, member, fetcher, pending, operation: () => operation,
+  return { accountSecrets, source, route, recipient, signer, masterKey, member, fetcher, pending, operation: () => operation,
     input, routeAbort, run, delivered, verifyRecipient, manager, store, storage, holder, environment, authority, api };
 }
 
@@ -257,4 +259,29 @@ describe("Extension source transaction with real SDK and own SessionManager", ()
     await expect(f.run()).rejects.toThrow(); expect(f.fetcher).not.toHaveBeenCalled();
     expect(f.manager.getKeys()).not.toBeNull();
   });
+});
+
+it.each(["ok", "changed", "off", "retired", "forged"])("device receipt: %s", async mode => {
+  const secret = await randomBytes(32);
+  const f = await setup({ device: secret });
+  const { accountId, linkId, linkEpoch, preferenceRevision } = f.route.binding;
+  vi.spyOn(f.api, "readPreference").mockResolvedValue({ sharedUnlockEnabled: mode !== "off", revision: preferenceRevision });
+  vi.spyOn(f.api, "readSessionState").mockResolvedValue({ action: "none", link: {
+    linkId, epoch: linkEpoch, revision: 1, state: "active", lastLogoutSequence: 0,
+    lastInvalidationSequence: mode === "retired" ? 5 : 0,
+  } });
+  if (mode === "changed") await f.accountSecrets.store(accountId, await randomBytes(32));
+  const delivered = vi.fn<(packet: string) => void>();
+  let peer: ReturnType<typeof f.recipient.bind> | undefined;
+  await f.source.send({ ...f.input, verifyRecipient: f.verifyRecipient, send: f.delivered,
+    device: { deliver: delivered, receipt: async () => {
+      const { operation, envelope } = f.delivered.mock.lastCall![0];
+      peer = f.recipient.bind(operation.context, operation.transcriptHash);
+      (await peer.openHandle(envelope)).free();
+      return mode === "forged" ? "A".repeat(43) : peer.deviceReceipt();
+    } },
+  });
+  expect(f.delivered).toHaveBeenCalledOnce();
+  expect(delivered).toHaveBeenCalledTimes(mode === "ok" ? 1 : 0);
+  if (mode === "ok") expect(peer!.openDevice(delivered.mock.lastCall![0])).toEqual(secret);
 });

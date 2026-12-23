@@ -8,4 +8,5 @@ export interface SharedUnlockSourceSession {
   read(): { tokens: SessionTokens; keys: SessionKeys; limits: SessionUnlockLimits };
   /** Releases retained references; does not lock or modify the own session. */
   dispose(): void;
+  loadProvenSecret(): Promise<Uint8Array | null>;
 }

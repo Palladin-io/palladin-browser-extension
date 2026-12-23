@@ -13,6 +13,7 @@ export interface SharedUnlockOperationTransport {
 interface Source {
   cancel(): void;
   send(input: { recipientPublicKey: string; recipientProofPublicKey: string; verifyRecipient(): Promise<void>;
+    device?: undefined | { receipt(): Promise<string | null>; deliver(packet: string): void };
     send(packet: { operation: Operation; envelope: SharedUnlockEnvelope }): void }): Promise<Acknowledgement>;
 }
 interface Receiver<T> {
@@ -58,8 +59,9 @@ export async function sendSharedUnlockBrowserTransfer(transport: SharedUnlockOpe
   let sent: Acknowledgement | null = null;
   const offered = deferred<{ publicKey: string; proofPublicKey: string }>();
   const acknowledged = deferred<boolean>();
+  const receipt = deferred<string | null>();
   const life = lifetime(transport, () => {
-    source?.cancel(); offered.reject(new Error("Shared unlock transfer cancelled")); acknowledged.resolve(false);
+    source?.cancel(); offered.reject(new Error("Shared unlock transfer cancelled")); acknowledged.resolve(false); receipt.resolve(null);
   });
   let unsubscribe = () => {};
   try {
@@ -73,8 +75,9 @@ export async function sendSharedUnlockBrowserTransfer(transport: SharedUnlockOpe
         if (phase === "offer" && payload.kind === "receiver-offer") {
           phase = "sending"; offered.resolve(payload); return;
         }
-        if (phase === "ack" && payload.kind === "ack" && sent && payload.operationId === sent.operationId
+        if (phase === "ack" && (payload.kind === "ack" || payload.kind === "device-ack-v1") && sent && payload.operationId === sent.operationId
           && payload.webGeneration === sent.webGeneration && payload.extensionGeneration === sent.extensionGeneration) {
+          receipt.resolve(payload.kind === "device-ack-v1" ? payload.receipt : null);
           acknowledged.resolve(true); return;
         }
         life.cancel();
@@ -89,6 +92,10 @@ export async function sendSharedUnlockBrowserTransfer(transport: SharedUnlockOpe
     transport.sendOperation({ attemptId, payload: { kind: "source-offer" } });
     const recipient = await life.wait(offered.promise); life.check();
     await activeSource.send({ recipientPublicKey: recipient.publicKey, recipientProofPublicKey: recipient.proofPublicKey,
+      device: attemptId.startsWith("PSKDeviceV1_") ? {
+        receipt: () => receipt.promise,
+        deliver: packet => { life.check(); transport.sendOperation({ attemptId, payload: { kind: "device-v1", packet } }); },
+      } : undefined,
       verifyRecipient: async () => { await life.wait(transport.verifyCurrent()); life.check(); },
       send: packet => {
         life.check();

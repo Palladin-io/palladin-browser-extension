@@ -148,3 +148,13 @@ does not replace an already-unlocked Web session or alter browser cookie handlin
 Both updated components are required for authority convergence; legacy mixed
 versions keep ordinary shared unlock. Reload the panel after updating the extension
 to negotiate the newer transport in a document that previously selected v1.
+
+### Optional HTTPS device continuation
+
+After an extension-to-panel handoff the installed panel can answer with a
+`device-ack-v1` receipt instead of ACK on a `PSKDeviceV1_` attempt. The worker
+rechecks the current link, preference, revisions and route, matches the device
+Secret Key against the in-memory password derivation witness, then sends one
+`device-v1` ciphertext bound to that KEM and MK. No witness is created from
+an inherited session. A normal ACK, missing key or denial keeps the session
+handoff independent. No new permission, host, relay or SAS exception.

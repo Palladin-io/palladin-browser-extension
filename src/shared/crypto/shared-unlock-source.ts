@@ -1,5 +1,5 @@
 import type { SharedUnlockTransportPolicy } from '@palladin/crypto'
-import { createSharedUnlockSourceOffer, type SecretKeyHandle } from '@palladin/crypto'
+import { createSharedUnlockSourceOffer, type SharedUnlockSourceParticipant, type SecretKeyHandle } from '@palladin/crypto'
 import { releaseKey } from './core'
 import type { SharedUnlockOperationMaterial } from './shared-unlock-receiver'
 import { recoverSharedUnlockPrivateKey } from './shared-unlock-keys'
@@ -10,9 +10,10 @@ export async function createSharedUnlockSourceCrypto(verifiedRecipient: { public
   assertCurrent: () => void, transportPolicy: SharedUnlockTransportPolicy = {}) {
   const recipient = { ...verifiedRecipient }
   const policy = { allowHttpOrigins: transportPolicy.allowHttpOrigins?.slice() ?? [] }
-  const offer = await createSharedUnlockSourceOffer({ recipientPublicKey: recipient.publicKey, assertCurrent, transportPolicy: policy })
+  const offer = await createSharedUnlockSourceOffer({ deviceTransfer: true, recipientPublicKey: recipient.publicKey, assertCurrent, transportPolicy: policy })
   let closed = false
   let sealed = false
+  let continuation: SharedUnlockSourceParticipant | undefined
   const check = () => { if (closed) throw new Error('Shared unlock source disposed'); assertCurrent() }
   try { check() } catch (error) { offer.dispose(); throw error }
   return {
@@ -35,10 +36,16 @@ export async function createSharedUnlockSourceCrypto(verifiedRecipient: { public
           if (!privateKey.matches(ownPrivateKey)) throw new Error('Shared unlock own member key differs')
           const envelope = await participant.seal(masterKey)
           check()
+          continuation = participant
           return envelope
         } finally { releaseKey(privateKey) }
-      } finally { participant.dispose() }
+      } finally { if (!continuation) participant.dispose() }
     },
-    dispose() { closed = true; offer.dispose() },
+    sealDevice(receipt: string, secret: Uint8Array) {
+      check()
+      if (!continuation) throw new Error('Missing device continuation')
+      return continuation.sealDevice(receipt, secret)
+    },
+    dispose() { closed = true; continuation?.dispose(); offer.dispose() },
   }
 }

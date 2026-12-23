@@ -14,7 +14,7 @@
  */
 
 import {
-  deriveIdentityV2Keys,
+  deriveIdentityV2Keys, sha256Digest,
   fromBase64Url,
   openAccountPrivateKeyHandle,
   wipe,
@@ -66,6 +66,7 @@ export class MasterPasswordUnlock implements UnlockSource {
     if (!accountSecret) throw new SessionError("secret-key-required", "This browser has no Secret Key");
 
     const salt = fromBase64Url(material.kdf.kdfSalt, 16);
+    const provenSecretDigest = sha256Digest(accountSecret);
     let identity: Awaited<ReturnType<typeof deriveIdentityV2Keys>>;
     try {
       identity = await deriveIdentityV2Keys(this.password, accountSecret, material.accountId, salt);
@@ -91,7 +92,7 @@ export class MasterPasswordUnlock implements UnlockSource {
         releaseKey(privateKey);
         throw error;
       }
-      return { masterKey: identity.masterKey, privateKey };
+      return { masterKey: identity.masterKey, privateKey, provenSecretDigest };
     } catch (error) {
       releaseKey(identity.masterKey);
       throw error;
