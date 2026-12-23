@@ -24,7 +24,8 @@ it('loads and saves only the scoped capture, then removes all secret editor fiel
     expect(runtimeSend).not.toHaveBeenCalled();
     expect(screen.getByRole('status')).toHaveTextContent('Saved');
     expect(connection.close).not.toHaveBeenCalled();
-    fireEvent.animationEnd(document.querySelector('.capture-countdown')!);
+    // jsdom 28 exposes WebKit animation styles but no AnimationEvent, so React subscribes to the prefixed event.
+    fireEvent(document.querySelector('.capture-countdown')!, new Event('webkitAnimationEnd', { bubbles: true }));
     expect(connection.close).toHaveBeenCalledTimes(1);
   } finally { vi.unstubAllGlobals(); }
 });

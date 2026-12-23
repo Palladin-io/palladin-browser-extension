@@ -3,9 +3,13 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error jsdom is provided by the test environment without TypeScript declarations.
-import { JSDOM, ResourceLoader } from 'jsdom';
+import { JSDOM, requestInterceptor } from 'jsdom';
 import { loginTargetFor, performLoginTargetFill, submitFilledLoginTarget } from './fill';
 import { inlineAutofillFrameAllowed, startInlineAutofill, startInlineAutofillIfAllowed } from './inline-autofill';
+
+function frameResources(html: string) {
+  return { interceptors: [requestInterceptor(() => new Response(html, { headers: { 'Content-Type': 'text/html' } }))] };
+}
 
 function appleForm(doc: Document = document) {
   doc.body.innerHTML = `
@@ -29,18 +33,12 @@ describe('Apple IDMSA inline login', () => {
     Object.assign(globalThis, {
       chrome: { storage: { local: { get: vi.fn(async () => ({})) } }, i18n: { getUILanguage: () => 'en' } },
     });
-    const loader = new class extends ResourceLoader {
-      fetch(): Promise<Buffer> {
-        // The iframe keeps Apple's sign-in scope, field IDs, visibility class, and staged action.
-        // Styling and Apple scripts are omitted because discovery and fill use only these DOM contracts.
-        return Promise.resolve(Buffer.from(`<!doctype html><body>
+    const loader = frameResources(`<!doctype html><body>
           <div id="sign_in_form" class="hide-password">
             <input id="account_name_text_field" type="text" autocomplete="username webauthn">
             <input id="password_text_field" type="password" autocomplete="off">
             <button id="sign-in" type="button">Continue</button>
-          </div></body>`));
-      }
-    }();
+          </div></body>`);
     const top = new JSDOM('<iframe src="https://idmsa.apple.com/appleauth/auth/signin"></iframe>', {
       url: 'https://idmsa.apple.com/IDMSWebAuth/signin', resources: loader,
     });
@@ -87,9 +85,7 @@ describe('Apple IDMSA inline login', () => {
     Object.assign(globalThis, {
       chrome: { storage: { local: { get: vi.fn(async () => ({})) } }, i18n: { getUILanguage: () => 'en' } },
     });
-    const loader = new class extends ResourceLoader {
-      fetch(): Promise<Buffer> { return Promise.resolve(Buffer.from('<!doctype html><body></body>')); }
-    }();
+    const loader = frameResources('<!doctype html><body></body>');
     const top = new JSDOM('<iframe src="https://idmsa.apple.com/appleauth/auth/authorize/signin"></iframe>', {
       url: 'https://account.apple.com/sign-in', resources: loader,
     });

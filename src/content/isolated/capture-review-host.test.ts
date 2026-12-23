@@ -28,7 +28,11 @@ function setup(reduced = false, modalFallback = false) {
   const opened = new WeakSet<Element>();
   const queryAll = document.querySelectorAll.bind(document);
   vi.spyOn(document, 'querySelectorAll').mockImplementation((selector: string) => (selector === ':popover-open, :modal' || selector === ':modal') ? [] as unknown as NodeListOf<Element> : queryAll(selector));
-  Object.defineProperty(HTMLElement.prototype, 'showPopover', { configurable: true, value: function(this: HTMLElement) { opened.add(this); } });
+  Object.defineProperty(HTMLElement.prototype, 'showPopover', { configurable: true, value: function(this: HTMLElement) {
+    // jsdom hides [popover] but has no native showPopover to reveal it.
+    this.style.display = 'block';
+    opened.add(this);
+  } });
   if (modalFallback) delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function(this: HTMLDialogElement) { this.open = true; opened.add(this); } });
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function(this: HTMLDialogElement) { this.open = false; opened.delete(this); } });
