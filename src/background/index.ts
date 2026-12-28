@@ -479,6 +479,12 @@ chrome.runtime.onConnect.addListener((port) => {
       });
       return;
     }
+    if (raw.type === 'share-save/abandon') {
+      // A save window that never opened leaves nothing to confirm in; only the preparing document can cancel.
+      const source = shareSource(port.sender!, chrome.runtime.id, browserDocumentIdForTab, serverConfig.activeConnection);
+      if (source) shareSave.cancel(raw.requestId, { tabId: source.tabId, documentId: source.documentId, url: source.url });
+      return;
+    }
     if (raw.type === 'share-save/response' || raw.type === 'mcp-handover/response') return;
     if (raw.type === 'mcp-handover/request') {
       void (async () => {

@@ -46,6 +46,7 @@ export type ShareSnapshot = z.infer<typeof shareSnapshot>;
 
 export const SHARE_SAVE_CHANNEL = 'palladin.entry-share.extension-save.v1';
 const requestId = z.string().uuid();
+export const isSharePageRequestId = (value: unknown): value is string => requestId.safeParse(value).success;
 export const sharePageRequest = z.discriminatedUnion('type', [
   // A page asks with `entryType: 'passkey'` before offering a passkey: an extension without
   // passkey support rejects the unknown member, so the page falls back to saving on the web.

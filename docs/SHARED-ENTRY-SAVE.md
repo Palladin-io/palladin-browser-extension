@@ -23,7 +23,9 @@ worker answers only the handoff prepared by that same tab, browser document
 and URL. The frame shows only the Entry title, its type, the account of a login
 or passkey and destination Vault names; it never receives other field values.
 The page is told `pending` only once that window is showing; a window that
-cannot open makes the answer `unavailable`. Closing the window without an
+cannot open makes the answer `unavailable` and the content script asks the
+worker to cancel that handoff (`share-save/abandon`, accepted only from the
+preparing browser document). Closing the window without an
 answer (close button, Escape, owner/frame disconnect) cancels the handoff. A
 failed write keeps the handoff for a retry until its two-minute deadline;
 expiry closes the window. The worker checks all bindings and the frame

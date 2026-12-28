@@ -33,6 +33,8 @@ describe('share-save Port vocabulary', () => {
     expect(isBridgeMessage({ type: 'share-save/response', response: {
       channel: 'palladin.entry-share.extension-save.v1', type: 'response', requestId, status: 'saved',
     } })).toBe(true);
+    expect(isBridgeMessage({ type: 'share-save/abandon', requestId })).toBe(true);
+    expect(isBridgeMessage({ type: 'share-save/abandon', requestId: 'not-a-uuid' })).toBe(false);
   });
 });
 
