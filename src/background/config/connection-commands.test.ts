@@ -14,6 +14,17 @@ describe('connection mutation boundary', () => {
     expect(await handleConnectionCommand(f.store, { type: 'config/connections/save', connection: { ...connection, apiUrl: 'https://other.example.test' } }, f.access, f.retire, f.preference)).toEqual({ ok: false, code: 'unavailable' });
     expect(f.store.activeConnection).toEqual(connection); expect(f.retire).not.toHaveBeenCalled();
   });
+  it('turns the packaged connection OFF without retiring the session', async () => {
+    const f = fixture();
+    const store = new ServerConfigStore({ get: async () => ({}), set: async () => {}, remove: async () => {} }, connection.apiUrl, connection.webUrl);
+    const current = await handleConnectionCommand(store, { type: 'config/connections/get' }, f.access, f.retire, f.preference);
+    const packaged = current.ok ? current.state.connections[0]! : null;
+    expect(packaged).toMatchObject({ apiUrl: connection.apiUrl, webUrl: connection.webUrl, sharedUnlockEnabled: true });
+    await handleConnectionCommand(store, { type: 'config/connections/save', connection: { ...packaged!, sharedUnlockEnabled: false } }, f.access, f.retire, f.preference);
+    expect(store.sharedUnlockEnvironments).toEqual([]);
+    expect(f.retire).not.toHaveBeenCalled();
+    expect(f.preference).toHaveBeenCalledExactlyOnceWith(false);
+  });
   it('retains own sessions when switching sharing OFF and ON', async () => {
     const f = fixture(); await f.store.saveConnection(connection);
     for (const enabled of [false, true]) {
