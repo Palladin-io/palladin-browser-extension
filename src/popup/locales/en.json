@@ -1106,6 +1106,7 @@
   "passkey.postQuantum": "Post-quantum ({algorithm})",
   "passkey.standard": "Standard ({algorithm})",
   "passkey.privateKey": "Private key",
+  "passkey.copy": "Copy passkey",
   "passkey.keyWarning": "Anyone with this key can sign in to this account.",
   "passkey.saveTitle": "Save passkey in Palladin?",
   "passkey.signInTitle": "Sign in with passkey",
@@ -1123,5 +1124,7 @@
   "mcp.scope.readWriteUnmarked": "Read & write",
   "mcp.scope.unmarkedTool": "Includes {count} unmarked tool",
   "mcp.scope.unmarkedTools": "Includes {count} unmarked tools",
-  "mcp.scopeChangeFailed": "Could not change the scope. Try again."
+  "mcp.scopeChangeFailed": "Could not change the scope. Try again.",
+  "vault.filterSearch": "Search vaults",
+  "vault.filterNoMatch": "No matching vaults"
 }

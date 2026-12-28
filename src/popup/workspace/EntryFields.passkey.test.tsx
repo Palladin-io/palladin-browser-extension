@@ -6,16 +6,18 @@ import type { VaultClient } from '../vault/client';
 import { EntryFields } from './EntryFields';
 import type { WorkspaceClient } from './client';
 
-it('reveals and copies a passkey private key in one click and warns only while it is visible', async () => {
+it('copies the whole passkey as CXF, reveals only its key and warns only while it is visible', async () => {
   const warning = 'Anyone with this key can sign in to this account.';
   const send = vi.fn(async (command: { type: string }) => command.type === 'workspace/detail'
-    ? { fields: [{ id: 'passkey.privateKey', label: '', type: 'concealed', value: null }] } : { value: 'synthetic-key' });
+    ? { fields: [{ id: 'passkey.privateKey', label: '', type: 'concealed', value: null }] }
+    : { value: command.type === 'workspace/passkey-cxf' ? '{"synthetic":"cxf"}' : 'synthetic-key' });
   const armClipboardClear = vi.fn(async () => {});
   const user = userEvent.setup();
   const write = vi.spyOn(navigator.clipboard, 'writeText');
   render(<EntryFields client={{ send } as unknown as WorkspaceClient} vaultClient={{ armClipboardClear } as unknown as VaultClient} vaultId="vault" entryId="entry" />);
-  await user.click(await screen.findByRole('button', { name: 'Copy' }));
-  expect(write).toHaveBeenCalledWith('synthetic-key');
+  await user.click(await screen.findByRole('button', { name: 'Copy passkey' }));
+  expect(send).toHaveBeenCalledWith({ type: 'workspace/passkey-cxf', vaultId: 'vault', entryId: 'entry' });
+  expect(write).toHaveBeenCalledWith('{"synthetic":"cxf"}');
   expect(armClipboardClear).toHaveBeenCalledOnce();
   expect(screen.queryByText(warning)).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Show' }));

@@ -227,15 +227,32 @@ describe("UnlockedScreen", () => {
     const user = userEvent.setup();
     await screen.findByText('Personal entry');
     await user.click(screen.getByLabelText('Filter vaults'));
-    await user.click(screen.getByRole('checkbox', { name: 'Work' }));
-    expect(screen.queryByText('Work entry')).not.toBeInTheDocument();
-    expect(screen.getByText('Personal entry')).toBeInTheDocument();
-    expect(screen.getByText('Other entry')).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'Personal' }));
-    expect(screen.queryByText('Personal entry')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'All vaults' }));
-    expect(screen.getByText('Personal entry')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search vaults'), 'none');
+    expect(screen.getByText('No matching vaults')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Search vaults'));
+    await user.type(screen.getByLabelText('Search vaults'), 'wor');
+    expect(screen.queryByRole('option', { name: 'Personal' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'Work' }));
     expect(screen.getByText('Work entry')).toBeInTheDocument();
+    expect(screen.queryByText('Personal entry')).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Search vaults'));
+    await user.click(screen.getByRole('option', { name: 'Personal' }));
+    expect(screen.getByText('Personal entry')).toBeInTheDocument();
+    expect(screen.queryByText('Other entry')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'All vaults' }));
+    expect(screen.getByText('Other entry')).toBeInTheDocument();
+  });
+
+  it('filters MCP servers by type', async () => {
+    const server = entry({ id: 'mcp', name: 'Analytics', type: ENTRY_MCP });
+    const data = view({ all: [CRED, server], forSite: [] });
+    render(<UnlockedScreen onLock={noop} onSignOut={noop} vaultClient={makeClient({ list: vi.fn(async () => data), sync: vi.fn(async () => data) })} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('combobox', { name: 'Entry type' }));
+    await user.click(screen.getByRole('option', { name: 'MCP server' }));
+    expect(screen.getByText('Analytics')).toBeInTheDocument();
+    expect(screen.queryByText('Example login')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Entry type: MCP server' })).toBeInTheDocument();
   });
 
   it('filters passkeys by type and finds one by name, service or account', async () => {
