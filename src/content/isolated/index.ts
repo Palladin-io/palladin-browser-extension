@@ -137,7 +137,7 @@ if (window === window.top) {
     shareSaveResponses.set(parsed.data.requestId, response => { clearTimeout(timer); shareSaveResponses.delete(parsed.data.requestId); resolve(response); });
     try { port.postMessage({ type: 'share-save/request', request: parsed.data }); }
     catch (error) { clearTimeout(timer); shareSaveResponses.delete(parsed.data.requestId); reject(error); }
-  }));
+  }), requestId => openInlineCaptureReview(document, documentId, 'share', requestId));
 }
 const mcpHandover = window === window.top ? startMcpHandoverBridge(window, request => port.postMessage({ type: 'mcp-handover/request', request })) : null;
 const passwordCapture = startPasswordCaptureDetection(

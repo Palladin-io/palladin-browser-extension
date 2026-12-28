@@ -2,7 +2,8 @@ import { SHARE_SAVE_CHANNEL, sharePageRequest, sharePageResponse } from '../../s
 
 /** Page messages are untrusted; the worker verifies the sender against the current active pair.
  * Do not cache a build-time origin list here: connection changes are runtime-only. */
-export function startShareSaveBridge(page: Window, send: (message: unknown) => Promise<unknown>): () => void {
+export function startShareSaveBridge(page: Window, send: (message: unknown) => Promise<unknown>,
+  openReview: (requestId: string) => Promise<boolean>): () => void {
   const receive = (event: MessageEvent): void => {
     if (page !== page.top || event.source !== page || event.origin !== page.location.origin
       || !/^\/share\/[0-9a-f-]{36}$/.test(page.location.pathname)) return;
@@ -13,11 +14,14 @@ export function startShareSaveBridge(page: Window, send: (message: unknown) => P
         requestId: parsed.data.requestId, status: 'unavailable' }, page.location.origin);
       return;
     }
-    void send(parsed.data).then(response => {
+    void send(parsed.data).then(async response => {
       const valid = sharePageResponse.safeParse(response);
-      if (valid.success && valid.data.requestId === parsed.data.requestId) {
-        page.postMessage(valid.data, page.location.origin);
-      }
+      if (!valid.success || valid.data.requestId !== parsed.data.requestId) return;
+      // The page learns "pending" only once the extension's own save window is showing. A window that
+      // cannot open leaves nothing to confirm in; the worker cancels a handoff whose window closed.
+      const answer = valid.data.status === 'pending' && !await openReview(parsed.data.requestId)
+        ? { ...valid.data, status: 'unavailable' as const } : valid.data;
+      page.postMessage(answer, page.location.origin);
     }).catch(() => {
       // A prepare may have reached the worker before the reply was lost. Let
       // the page deadline classify it as uncertain rather than rejected.

@@ -27,19 +27,47 @@ function setup(vaults: readonly { id: string; name: string }[] = [{ id: vaultId,
   return { coordinator: new ShareSaveCoordinator(deps), state, save, onExpired };
 }
 
+const requestId = '33333333-3333-4333-8333-333333333333';
+const target = { tabId: source.tabId, documentId: source.documentId, url: source.url };
+
 describe('extension-owned share confirmation', () => {
-  it('saves only after popup confirmation to an existing destination Vault', async () => {
+  it('saves only after an extension-owned confirmation to an existing destination Vault', async () => {
     const { coordinator, save } = setup();
-    expect(await coordinator.prepare(source, snapshot)).toBe('pending');
-    const pending = await coordinator.view();
-    expect(pending).toMatchObject({ title: 'Synthetic login', vaults: [{ id: vaultId, name: 'Personal' }] });
+    expect(await coordinator.prepare(source, snapshot, requestId)).toBe('pending');
+    expect(await coordinator.view(requestId, target)).toEqual({ title: 'Synthetic login', entryType: 'credential',
+      vaults: [{ id: vaultId, name: 'Personal' }] });
     expect(save).not.toHaveBeenCalled();
-    expect(await coordinator.confirm(pending!.id, vaultId)).toBe('saved');
+    expect(await coordinator.confirm(requestId, target, vaultId)).toBe('saved');
     expect(save).toHaveBeenCalledOnce();
-    expect(await coordinator.view()).toBeNull();
+    expect(await coordinator.view(requestId, target)).toBeNull();
   });
 
-  it('rejects a changed browser document, session, API or expired handoff', async () => {
+  it('shows the account of a login or passkey and nothing of a key', async () => {
+    const { coordinator } = setup();
+    const login = { ...snapshot, fields: snapshot.fields.map(field => field.id === 'credential.username' ? { ...field, value: ' alice ' } : field) };
+    await coordinator.prepare(source, login, requestId);
+    expect(await coordinator.view(requestId, target)).toMatchObject({ account: 'alice' });
+    const keyRequest = '44444444-4444-4444-8444-444444444444';
+    await coordinator.prepare(source, { ...snapshot, entryType: 'key', fields: [{ id: 'key.value', label: '', type: 'concealed', value: 'synthetic' }] }, keyRequest);
+    expect(await coordinator.view(keyRequest, target)).not.toHaveProperty('account');
+  });
+
+  it('answers only the browser document and page request that prepared the handoff', async () => {
+    const { coordinator, save } = setup();
+    await coordinator.prepare(source, snapshot, requestId);
+    const others = [{ ...target, tabId: 8 }, { ...target, documentId: 'other-document' }, { ...target, url: `${source.url}?x` }];
+    for (const other of others) {
+      expect(coordinator.matches(requestId, other)).toBe(false);
+      expect(await coordinator.view(requestId, other)).toBeNull();
+      expect(await coordinator.confirm(requestId, other, vaultId)).toBe('failed');
+      coordinator.cancel(requestId, other);
+    }
+    expect(coordinator.matches('44444444-4444-4444-8444-444444444444', target)).toBe(false);
+    expect(coordinator.matches(requestId, target)).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('rejects a changed browser document, session, API, review authorization or expired handoff', async () => {
     const scenarios = [
       (state: ReturnType<typeof setup>['state']) => { state.current = false; },
       (state: ReturnType<typeof setup>['state']) => { state.keys = {}; },
@@ -48,81 +76,99 @@ describe('extension-owned share confirmation', () => {
     ];
     for (const change of scenarios) {
       const { coordinator, state, save } = setup();
-      expect(await coordinator.prepare(source, snapshot)).toBe('pending');
-      const pending = await coordinator.view();
+      expect(await coordinator.prepare(source, snapshot, requestId)).toBe('pending');
       change(state);
-      expect(await coordinator.confirm(pending!.id, vaultId)).toBe('failed');
+      expect(await coordinator.confirm(requestId, target, vaultId)).toBe('failed');
       expect(save).not.toHaveBeenCalled();
     }
+    const { coordinator, save } = setup();
+    await coordinator.prepare(source, snapshot, requestId);
+    expect(await coordinator.confirm(requestId, target, vaultId, async () => false)).toBe('failed');
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it('refuses to replace the Entry of an open review under the same page request', async () => {
+    const { coordinator } = setup();
+    await coordinator.prepare(source, snapshot, requestId);
+    const swapped = { ...snapshot, title: 'Swapped' };
+    expect(await coordinator.prepare(source, swapped, requestId)).toBe('unavailable');
+    expect(await coordinator.view(requestId, target)).toMatchObject({ title: 'Synthetic login' });
+  });
+
+  it('keeps the handoff for a retry after a failed write', async () => {
+    const { coordinator, save } = setup();
+    await coordinator.prepare(source, snapshot, requestId);
+    save.mockRejectedValueOnce(new Error('network'));
+    expect(await coordinator.confirm(requestId, target, vaultId)).toBe('failed');
+    expect(await coordinator.reconcile(source, requestId)).toBe('pending');
+    expect(await coordinator.confirm(requestId, target, vaultId)).toBe('saved');
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it('clears pending plaintext on cancel and tab navigation', async () => {
     const { coordinator } = setup();
-    await coordinator.prepare(source, snapshot);
-    const pending = await coordinator.view();
-    coordinator.cancel(pending!.id);
-    expect(await coordinator.view()).toBeNull();
-    await coordinator.prepare(source, snapshot);
+    await coordinator.prepare(source, snapshot, requestId);
+    coordinator.cancel(requestId, target);
+    expect(await coordinator.view(requestId, target)).toBeNull();
+    await coordinator.prepare(source, snapshot, requestId);
     expect(coordinator.clearTab(source.tabId)).toBe(true);
-    expect(await coordinator.view()).toBeNull();
+    expect(await coordinator.view(requestId, target)).toBeNull();
   });
   it('reconciles only the same browser document and handoff after cancellation or save', async () => {
     const { coordinator } = setup();
     const cancelledId = '11111111-1111-4111-8111-111111111112';
     await coordinator.prepare(source, snapshot, cancelledId);
     expect(await coordinator.reconcile(source, cancelledId)).toBe('pending');
-    const pending = await coordinator.view();
-    coordinator.cancel(pending!.id);
+    coordinator.cancel(cancelledId, target);
     expect(await coordinator.reconcile(source, cancelledId)).toBe('cancelled');
     expect(await coordinator.reconcile(source, 'other-request')).toBe('unknown');
     expect(await coordinator.reconcile({ ...source, documentId: 'other-document' }, cancelledId)).toBe('unknown');
     const savedId = '11111111-1111-4111-8111-111111111113';
     await coordinator.prepare(source, snapshot, savedId);
-    const next = await coordinator.view();
-    expect(await coordinator.confirm(next!.id, vaultId)).toBe('saved');
+    expect(await coordinator.confirm(savedId, target, vaultId)).toBe('saved');
     expect(await coordinator.reconcile(source, savedId)).toBe('saved');
     expect(await coordinator.reconcile(source, cancelledId)).toBe('unknown');
   });
 
-  it('clears only the replaced document and notifies when a pending handoff expires', async () => {
+  it('clears only the replaced document and reports the source of an expired handoff', async () => {
     vi.useFakeTimers();
     try {
       const { coordinator, onExpired } = setup();
-      await coordinator.prepare(source, snapshot);
+      await coordinator.prepare(source, snapshot, requestId);
       expect(coordinator.clearDocument(source.tabId, 'different-document')).toBe(false);
       expect(coordinator.clearReplacedDocument(source.tabId, 'new-document')).toBe(true);
-      expect(await coordinator.view()).toBeNull();
-      await coordinator.prepare(source, snapshot);
+      expect(await coordinator.view(requestId, target)).toBeNull();
+      await coordinator.prepare(source, snapshot, requestId);
       await vi.advanceTimersByTimeAsync(120_000);
-      expect(await coordinator.view()).toBeNull();
-      expect(onExpired).toHaveBeenCalledOnce();
+      expect(await coordinator.view(requestId, target)).toBeNull();
+      expect(onExpired).toHaveBeenCalledExactlyOnceWith(source);
     } finally { vi.useRealTimers(); }
   });
 
   it('keeps the old confirmation when a replacement is rejected', async () => {
     const { coordinator } = setup();
-    await coordinator.prepare(source, snapshot);
-    const original = await coordinator.view();
+    await coordinator.prepare(source, snapshot, requestId);
+    const original = await coordinator.view(requestId, target);
     const rejected = { ...snapshot, entryType: 'key' as const, fields: [
       { id: 'key.value', label: '', type: 'concealed' as const, value: 'synthetic' },
       { id: 'key.url', label: '', type: 'concealed' as const, value: 'https://example.test' },
     ] };
-    expect(await coordinator.prepare(source, rejected)).toBe('unavailable');
-    expect(await coordinator.view()).toEqual(original);
+    expect(await coordinator.prepare(source, rejected, '44444444-4444-4444-8444-444444444444')).toBe('unavailable');
+    expect(await coordinator.view(requestId, target)).toEqual(original);
   });
 
-  it('notifies open surfaces if view observes expiry before its timer fires', async () => {
+  it('reports expiry if view observes it before its timer fires', async () => {
     const { coordinator, state, onExpired } = setup();
-    await coordinator.prepare(source, snapshot);
+    await coordinator.prepare(source, snapshot, requestId);
     state.now += 120_001;
-    expect(await coordinator.view()).toBeNull();
-    expect(onExpired).toHaveBeenCalledOnce();
+    expect(await coordinator.view(requestId, target)).toBeNull();
+    expect(onExpired).toHaveBeenCalledExactlyOnceWith(source);
   });
 
   it('does not retain a snapshot when no destination Vault is available', async () => {
     const { coordinator, save } = setup([]);
-    expect(await coordinator.prepare(source, snapshot)).toBe('unavailable');
-    expect(await coordinator.view()).toBeNull();
+    expect(await coordinator.prepare(source, snapshot, requestId)).toBe('unavailable');
+    expect(await coordinator.view(requestId, target)).toBeNull();
     expect(save).not.toHaveBeenCalled();
   });
 });

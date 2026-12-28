@@ -1,4 +1,4 @@
-import type { ShareSnapshot } from '../../shared/messaging/share-save';
+import type { ShareSaveReview, ShareSnapshot } from '../../shared/messaging/share-save';
 import { sharedCopySecret } from '../vault/shared-copy';
 
 export interface ShareSource {
@@ -15,14 +15,16 @@ export interface ShareSaveDeps {
   userId(): Promise<string | null>;
   apiUrl(): string;
   currentSource(source: ShareSource): Promise<boolean>;
-  onExpired(): void;
+  onExpired(source: ShareSource): void;
   vaults(): Promise<readonly { id: string; name: string }[]>;
   canManage(): Promise<boolean>;
   save(snapshot: ShareSnapshot, vaultId: string, assertCurrent: () => Promise<void>): Promise<boolean>;
 }
 
+/** Bound to the browser document that prepared the handoff; the page request ID alone is page-observable. */
+export interface ShareTarget { readonly tabId: number; readonly documentId: string; readonly url: string }
+
 interface PendingShare {
-  readonly id: string;
   readonly pageRequestId: string;
   readonly source: ShareSource;
   readonly snapshot: ShareSnapshot;
@@ -81,7 +83,8 @@ export class ShareSaveCoordinator {
   }
 
   async prepare(source: ShareSource, snapshot: ShareSnapshot, pageRequestId: string = crypto.randomUUID()): Promise<'unavailable' | 'locked' | 'pending'> {
-    if (this.committing) return 'unavailable';
+    // An open save window is bound to the request ID; a reused ID must not swap the Entry under it.
+    if (this.committing || this.pending?.pageRequestId === pageRequestId) return 'unavailable';
     const status = await this.status(source);
     if (status !== 'ready') return status;
     if (new TextEncoder().encode(JSON.stringify(snapshot)).byteLength > 262_144) return 'unavailable';
@@ -94,13 +97,13 @@ export class ShareSaveCoordinator {
     if (!keys || !userId || !await this.deps.currentSource(source)) return 'unavailable';
     // Do not discard an existing confirmation when a replacement is rejected.
     this.clear();
-    this.pending = { id: crypto.randomUUID(), pageRequestId, source, snapshot, keys, userId, preparedAt: this.deps.now() };
+    this.pending = { pageRequestId, source, snapshot, keys, userId, preparedAt: this.deps.now() };
     const prepared = this.pending;
     this.expiry = setTimeout(() => {
       if (this.pending !== prepared) return;
       if (!this.committing) this.remember('cancelled', prepared);
       this.clear();
-      this.deps.onExpired();
+      this.deps.onExpired(prepared.source);
     }, 120_000);
     return 'pending';
   }
@@ -113,7 +116,7 @@ export class ShareSaveCoordinator {
       || this.deps.apiUrl() !== value.source.apiUrl) {
       this.clear();
       if (expired && wasCurrent && !this.committing) this.remember('cancelled', value);
-      if (expired && wasCurrent) this.deps.onExpired();
+      if (expired && wasCurrent) this.deps.onExpired(value.source);
       throw new Error('Share handoff is no longer current');
     }
   }
@@ -128,9 +131,20 @@ export class ShareSaveCoordinator {
     this.assertCurrent(value);
   }
 
-  async view(): Promise<{ id: string; title: string; entryType: ShareSnapshot['entryType'];
-    vaults: readonly { id: string; name: string }[] } | null> {
+  private find(requestId: string, target: ShareTarget): PendingShare | null {
     const value = this.pending;
+    return value && value.pageRequestId === requestId && value.source.tabId === target.tabId
+      && value.source.documentId === target.documentId && value.source.url === target.url ? value : null;
+  }
+
+  matches(requestId: string, target: ShareTarget): boolean {
+    const value = this.find(requestId, target);
+    if (!value) return false;
+    try { this.assertCurrent(value); return true; } catch { return false; }
+  }
+
+  async view(requestId: string, target: ShareTarget): Promise<ShareSaveReview | null> {
+    const value = this.find(requestId, target);
     if (!value) return null;
     try {
       this.assertCurrent(value);
@@ -139,30 +153,46 @@ export class ShareSaveCoordinator {
       }
       const vaults = await this.deps.vaults();
       this.assertCurrent(value);
-      return { id: value.id, title: value.snapshot.title, entryType: value.snapshot.entryType, vaults };
+      const account = shareAccount(value.snapshot);
+      return { title: value.snapshot.title, entryType: value.snapshot.entryType, ...(account ? { account } : {}), vaults };
     } catch { this.clear(); return null; }
   }
 
-  cancel(id: string): void {
-    if (this.pending?.id === id && !this.committing) {
-      this.remember('cancelled', this.pending);
+  cancel(requestId: string, target: ShareTarget): void {
+    const value = this.find(requestId, target);
+    if (value && !this.committing) {
+      this.remember('cancelled', value);
       this.clear();
     }
   }
 
-  async confirm(id: string, vaultId: string): Promise<'saved' | 'failed'> {
-    const value = this.pending;
-    if (!value || value.id !== id || this.committing) return 'failed';
+  /** A failed write keeps the handoff until its deadline so the user can retry; a stale one is discarded. */
+  async confirm(requestId: string, target: ShareTarget, vaultId: string,
+    authorized: () => Promise<boolean> = async () => true): Promise<'saved' | 'failed'> {
+    const value = this.find(requestId, target);
+    if (!value || this.committing) return 'failed';
     this.committing = true;
     try {
       await this.assertLive(value);
       const vaults = await this.deps.vaults();
       if (!vaults.some(vault => vault.id === vaultId)) return 'failed';
       this.assertCurrent(value);
-      const saved = await this.deps.save(value.snapshot, vaultId, () => this.assertLive(value));
-      if (saved) this.remember('saved', value);
-      return saved ? 'saved' : 'failed';
+      const assertCurrent = async () => {
+        await this.assertLive(value);
+        if (!await authorized()) throw new Error('Share review is no longer authorized');
+      };
+      if (!await this.deps.save(value.snapshot, vaultId, assertCurrent)) return 'failed';
+      this.remember('saved', value);
+      if (this.pending === value) this.clear();
+      return 'saved';
     } catch { return 'failed'; }
-    finally { this.clear(); this.committing = false; }
+    finally { this.committing = false; }
   }
+}
+
+/** The account name is the only field shown besides the title; it is never a secret value. */
+function shareAccount(snapshot: ShareSnapshot): string | undefined {
+  const id = snapshot.entryType === 'passkey' ? 'passkey.username' : snapshot.entryType === 'credential' ? 'credential.username' : null;
+  const value = id ? snapshot.fields.find(field => field.id === id)?.value.trim() : undefined;
+  return value || undefined;
 }

@@ -62,9 +62,27 @@ export const sharePageResponse = z.strictObject({
 });
 export type SharePageResponse = z.infer<typeof sharePageResponse>;
 
-export const sharePopupCommand = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('share-save/get') }),
-  z.strictObject({ type: z.literal('share-save/confirm'), pendingId: z.string().uuid(), vaultId: z.string().uuid() }),
-  z.strictObject({ type: z.literal('share-save/cancel'), pendingId: z.string().uuid() }),
+/** Commands of the share-save review in the capture-only extension frame; the capability binds the handoff. */
+export const SHARE_SAVE_FRAME_CHANNEL = 'palladin.share-save.frame.v1' as const;
+export interface ShareSaveReview {
+  readonly title: string;
+  readonly entryType: ShareSnapshot['entryType'];
+  readonly account?: string;
+  readonly vaults: readonly { readonly id: string; readonly name: string }[];
+}
+export type ShareSaveFrameCommand = { readonly channel: typeof SHARE_SAVE_FRAME_CHANNEL } & (
+  | { readonly type: 'get' }
+  | { readonly type: 'save'; readonly vaultId: string }
+  | { readonly type: 'cancel' }
+);
+export type ShareSaveFrameResult =
+  | { readonly status: 'share'; readonly review: ShareSaveReview }
+  | { readonly status: 'saved' | 'failed' | 'dismissed' | 'stale' };
+const shareSaveFrameCommand = z.discriminatedUnion('type', [
+  z.strictObject({ channel: z.literal(SHARE_SAVE_FRAME_CHANNEL), type: z.literal('get') }),
+  z.strictObject({ channel: z.literal(SHARE_SAVE_FRAME_CHANNEL), type: z.literal('save'), vaultId: z.string().uuid() }),
+  z.strictObject({ channel: z.literal(SHARE_SAVE_FRAME_CHANNEL), type: z.literal('cancel') }),
 ]);
-export type SharePopupCommand = z.infer<typeof sharePopupCommand>;
+export function isShareSaveFrameCommand(raw: unknown): raw is ShareSaveFrameCommand {
+  return shareSaveFrameCommand.safeParse(raw).success;
+}

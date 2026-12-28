@@ -14,9 +14,20 @@ remains authoritative. A pending snapshot stays in worker RAM for at most two
 minutes; lock, session replacement, tab navigation, cancel, timeout and worker
 restart discard it. No key or pending plaintext enters extension storage.
 
-The popup/side panel shows only Entry identity and destination Vault names.
-Saving requires an explicit extension-owned confirmation. The worker checks all
-bindings again immediately before the encrypted create request. The canonical
+After a pending prepare, the isolated content script opens the capture-only
+extension frame on the recipient page (`kind: 'share'`, the page request ID as
+capture ID). Minting, frame connection and every command go through the inline
+capture capability: browser-authenticated owner and frame Ports, top-document
+binding, visibility attestation and a trusted gesture for Save and Cancel. The
+worker answers only the handoff prepared by that same tab, browser document
+and URL. The frame shows only the Entry title, its type, the account of a login
+or passkey and destination Vault names; it never receives other field values.
+The page is told `pending` only once that window is showing; a window that
+cannot open makes the answer `unavailable`. Closing the window without an
+answer (close button, Escape, owner/frame disconnect) cancels the handoff. A
+failed write keeps the handoff for a retry until its two-minute deadline;
+expiry closes the window. The worker checks all bindings and the frame
+authorization again immediately before the encrypted create request. The canonical
 writer creates a new independent Entry and the normal Member sync distributes
 its ciphertext. The extension-owned UI shows the authoritative confirmation.
 The page can ask the worker to reconcile the original handoff ID from the same

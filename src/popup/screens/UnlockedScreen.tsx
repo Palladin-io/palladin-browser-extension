@@ -39,7 +39,6 @@ import { useVaultList } from '../vault/useVaultList';
 import { OneClickSiteEntries } from './OneClickSettings';
 import { configuredPanelUrl } from '@shared/config/web-app';
 import { useI18n } from '../i18n';
-import { ShareSavePrompt, usePendingShareSave } from '../share-save/ShareSavePrompt';
 
 /**
  * The unlocked home: search, the entries for the current site, and the full
@@ -57,7 +56,6 @@ export interface UnlockedScreenProps {
    * the screen itself stays mounted so search, expansion and scroll survive.
    */
   viewRevision?: number;
-  shareRevision?: number;
   /** Injected in tests; defaults to the real `chrome.runtime` vault channel. */
   vaultClient?: VaultClient;
   /** Injected in tests; defaults to the worker-owned capture prompt channel. */
@@ -73,7 +71,6 @@ function UnlockedContent({
   onLock,
   onSignOut,
   viewRevision = 0,
-  shareRevision = 0,
   vaultClient,
   captureClient,
 }: UnlockedScreenProps): React.JSX.Element {
@@ -138,13 +135,6 @@ function UnlockedContent({
   }, [navigation.state.scrollTop, selected]);
   const vaultOptions = useMemo(() => [...new Map(list.all.map(entry => [entry.vaultId, entry.vaultName])).entries()], [list.all]);
   const [typeFilter, setTypeFilter] = useState<string[]>([]);
-  const pendingShare = usePendingShareSave(shareRevision);
-  const [heldShare, setHeldShare] = useState<typeof pendingShare>(null);
-  const [shareDismissed, setShareDismissed] = useState<string | null>(null);
-  useEffect(() => {
-    if (pendingShare && heldShare && pendingShare.id !== heldShare.id) setHeldShare(null);
-  }, [pendingShare, heldShare]);
-  const visibleShare = pendingShare ?? heldShare;
 
   const current = selected
     ? (list.all.find(
@@ -160,15 +150,6 @@ function UnlockedContent({
       && (typeFilter.length === 0 || typeFilter.includes(String(entry.type)))),
     [list.all, query, vaultFilter, typeFilter],
   );
-
-  if (visibleShare && visibleShare.id !== shareDismissed) {
-    return <section className="vault" onPointerDown={() => navigation.update({})} onKeyDown={() => navigation.update({})}>
-      <ShareSavePrompt key={visibleShare.id} pending={visibleShare}
-        onSaveStart={() => setHeldShare(visibleShare)}
-        onDone={() => { setHeldShare(null); setShareDismissed(visibleShare.id); }} />
-      <UnlockedFooter onLock={onLock} onSignOut={onSignOut} />
-    </section>;
-  }
 
   return (
     <section className="vault" onPointerDown={() => navigation.update({})} onKeyDown={() => navigation.update({})}>
