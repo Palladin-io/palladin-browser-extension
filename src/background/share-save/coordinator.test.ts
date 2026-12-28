@@ -103,6 +103,16 @@ describe('extension-owned share confirmation', () => {
     expect(await coordinator.view(requestId, target)).toMatchObject({ title: 'Synthetic login' });
   });
 
+  it('leaves an interrupted create unresolved so neither a retry nor the page creates a second copy', async () => {
+    const { coordinator, save } = setup();
+    await coordinator.prepare(source, snapshot, requestId);
+    save.mockImplementationOnce(async (_snapshot, _vaultId, assertCurrent) => { await assertCurrent(); throw new Error('response lost'); });
+    expect(await coordinator.confirm(requestId, target, vaultId)).toBe('failed');
+    expect(await coordinator.reconcile(source, requestId)).toBe('unknown');
+    expect(await coordinator.confirm(requestId, target, vaultId)).toBe('failed');
+    expect(save).toHaveBeenCalledOnce();
+  });
+
   it('ends a handoff as cancelled when its window closed during a save that then failed', async () => {
     const { coordinator, save } = setup();
     await coordinator.prepare(source, snapshot, requestId);
@@ -131,10 +141,10 @@ describe('extension-owned share confirmation', () => {
     expect(await coordinator.reconcile(source, requestId)).toBe('saved');
   });
 
-  it('keeps the handoff for a retry after a failed write', async () => {
+  it('keeps the handoff for a retry after a save refused before its create request', async () => {
     const { coordinator, save } = setup();
     await coordinator.prepare(source, snapshot, requestId);
-    save.mockRejectedValueOnce(new Error('network'));
+    save.mockResolvedValueOnce(false);
     expect(await coordinator.confirm(requestId, target, vaultId)).toBe('failed');
     expect(await coordinator.reconcile(source, requestId)).toBe('pending');
     expect(await coordinator.confirm(requestId, target, vaultId)).toBe('saved');

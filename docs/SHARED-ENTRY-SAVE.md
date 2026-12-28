@@ -27,7 +27,10 @@ cannot open makes the answer `unavailable` and the content script asks the
 worker to cancel that handoff (`share-save/abandon`, accepted only from the
 preparing browser document). Closing the window without an
 answer (close button, Escape, owner/frame disconnect) cancels the handoff. A
-failed write keeps the handoff for a retry until its two-minute deadline;
+save refused before its create request keeps the handoff for a retry until its
+two-minute deadline; one interrupted after the request may already be stored,
+so the handoff is discarded unresolved (`unknown`) and no retry or web fallback
+can create a second copy;
 expiry closes the window. The worker checks all bindings and the frame
 authorization again immediately before the encrypted create request. The canonical
 writer creates a new independent Entry and the normal Member sync distributes

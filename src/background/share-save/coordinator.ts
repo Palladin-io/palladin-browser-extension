@@ -177,13 +177,18 @@ export class ShareSaveCoordinator {
     this.clear();
   }
 
-  /** A failed write keeps the handoff until its deadline so the user can retry; a stale one is discarded. */
+  /**
+   * A save refused before its create request keeps the handoff until its deadline so the user can retry.
+   * One that failed after the request may already be stored: it is discarded unresolved (`unknown`), so
+   * neither a retry nor the page's web fallback can create a second copy.
+   */
   async confirm(requestId: string, target: ShareTarget, vaultId: string,
     authorized: () => Promise<boolean> = async () => true): Promise<'saved' | 'failed'> {
     const value = this.find(requestId, target);
     if (!value || this.committing) return 'failed';
     this.committing = true;
     let saved = false;
+    let requested = false;
     try {
       await this.assertLive(value);
       const vaults = await this.deps.vaults();
@@ -192,14 +197,17 @@ export class ShareSaveCoordinator {
       const assertCurrent = async () => {
         await this.assertLive(value);
         if (!await authorized()) throw new Error('Share review is no longer authorized');
+        requested = true;
       };
       saved = await this.deps.save(value.snapshot, vaultId, assertCurrent);
       if (!saved) return 'failed';
       this.remember('saved', value);
       if (this.pending === value) this.clear();
       return 'saved';
-    } catch { return 'failed'; }
-    finally {
+    } catch {
+      if (requested && this.pending === value) this.clear();
+      return 'failed';
+    } finally {
       this.committing = false;
       if (!saved && this.cancelAfterCommit === value && this.pending === value) {
         this.remember('cancelled', value);

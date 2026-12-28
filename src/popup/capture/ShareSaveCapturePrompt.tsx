@@ -8,7 +8,7 @@ import { CaptureReview, type CaptureReviewStage } from './CaptureReview';
 const ENTRY_TYPES = { key: ENTRY_TYPE_KEY, credential: ENTRY_TYPE_CREDENTIAL, script: ENTRY_TYPE_SCRIPT,
   creditCard: ENTRY_TYPE_CREDIT_CARD, passkey: ENTRY_TYPE_PASSKEY } as const;
 
-/** The page gets no answer from this window; a failed save keeps the handoff open for a retry until it expires. */
+/** The page gets no answer from this window; a save refused before its request can be retried until the handoff expires. */
 export function ShareSaveCapturePrompt({ review, send, onDone }: {
   review: ShareSaveReview; send(command: ShareSaveFrameCommand): Promise<ShareSaveFrameResult>; onDone(): void;
 }): React.JSX.Element {
