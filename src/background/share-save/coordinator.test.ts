@@ -16,7 +16,7 @@ function setup(vaults: readonly { id: string; name: string }[] = [{ id: vaultId,
   const keys = {};
   const state = { now: 1_000, keys: keys as object | null, current: true, userId: 'member',
     apiUrl: source.apiUrl };
-  const save = vi.fn(async (_snapshot: ShareSnapshot, _vaultId: string, assertCurrent: () => Promise<void>) => {
+  const save = vi.fn(async (_snapshot: ShareSnapshot, _vaultId: string, assertCurrent: () => Promise<void>, _onRequest: () => void) => {
     await assertCurrent(); return true;
   });
   const onExpired = vi.fn();
@@ -103,10 +103,19 @@ describe('extension-owned share confirmation', () => {
     expect(await coordinator.view(requestId, target)).toMatchObject({ title: 'Synthetic login' });
   });
 
+  it('keeps the handoff for a retry when a local check refuses the save after authorization', async () => {
+    const { coordinator, save } = setup();
+    await coordinator.prepare(source, snapshot, requestId);
+    save.mockImplementationOnce(async (_snapshot, _vaultId, assertCurrent) => { await assertCurrent(); throw new Error('key epoch changed'); });
+    expect(await coordinator.confirm(requestId, target, vaultId)).toBe('failed');
+    expect(await coordinator.reconcile(source, requestId)).toBe('pending');
+    expect(await coordinator.confirm(requestId, target, vaultId)).toBe('saved');
+  });
+
   it('leaves an interrupted create unresolved so neither a retry nor the page creates a second copy', async () => {
     const { coordinator, save } = setup();
     await coordinator.prepare(source, snapshot, requestId);
-    save.mockImplementationOnce(async (_snapshot, _vaultId, assertCurrent) => { await assertCurrent(); throw new Error('response lost'); });
+    save.mockImplementationOnce(async (_snapshot, _vaultId, assertCurrent, onRequest) => { await assertCurrent(); onRequest(); throw new Error('response lost'); });
     expect(await coordinator.confirm(requestId, target, vaultId)).toBe('failed');
     expect(await coordinator.reconcile(source, requestId)).toBe('unknown');
     expect(await coordinator.confirm(requestId, target, vaultId)).toBe('failed');

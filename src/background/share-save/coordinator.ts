@@ -18,7 +18,7 @@ export interface ShareSaveDeps {
   onExpired(source: ShareSource): void;
   vaults(): Promise<readonly { id: string; name: string }[]>;
   canManage(): Promise<boolean>;
-  save(snapshot: ShareSnapshot, vaultId: string, assertCurrent: () => Promise<void>): Promise<boolean>;
+  save(snapshot: ShareSnapshot, vaultId: string, assertCurrent: () => Promise<void>, onRequest: () => void): Promise<boolean>;
 }
 
 /** Bound to the browser document that prepared the handoff; the page request ID alone is page-observable. */
@@ -197,9 +197,8 @@ export class ShareSaveCoordinator {
       const assertCurrent = async () => {
         await this.assertLive(value);
         if (!await authorized()) throw new Error('Share review is no longer authorized');
-        requested = true;
       };
-      saved = await this.deps.save(value.snapshot, vaultId, assertCurrent);
+      saved = await this.deps.save(value.snapshot, vaultId, assertCurrent, () => { requested = true; });
       if (!saved) return 'failed';
       this.remember('saved', value);
       if (this.pending === value) this.clear();

@@ -151,9 +151,9 @@ const shareSave = new ShareSaveCoordinator({
       { channel: TAB_URL_REQUEST_CHANNEL }, { documentId: source.documentId }), isTabUrlResponse),
   onExpired: source => inlineCaptureReview.revokeTab(source.tabId),
   vaults: () => vaultData.sharedCopyVaults(),
-  save: async (snapshot, vaultId, assertCurrent) => {
+  save: async (snapshot, vaultId, assertCurrent, onRequest) => {
     const secret = sharedCopySecret(snapshot);
-    const result = await vaultData.saveSharedCopy(secret, vaultId, assertCurrent);
+    const result = await vaultData.saveSharedCopy(secret, vaultId, assertCurrent, onRequest);
     if (result.status !== 'saved') return false;
     publishSurfaceState(vaultChanged());
     return true;
