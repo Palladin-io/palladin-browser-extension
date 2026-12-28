@@ -101,7 +101,7 @@ export function createInlineCaptureReviewRuntime(deps: Dependencies) {
             return;
           }
           if (raw.type !== 'mint' || !only(raw, ['type','kind','captureId','documentId']) || minting || !ports.has(port)
-            || !['login','secret','totp'].includes(String(raw.kind)) || !id(raw.captureId) || !id(raw.documentId)) return;
+            || !['login','secret','totp','passkey'].includes(String(raw.kind)) || !id(raw.captureId) || !id(raw.documentId)) return;
           minting = true;
           void deps.withOperation(async () => {
             const documentId = raw.documentId as string;

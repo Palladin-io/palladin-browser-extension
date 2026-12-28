@@ -18,7 +18,7 @@ import { Button } from "../components/Button";
 import { useI18n, type Translate } from "../i18n";
 import type { VaultClient } from "../vault/client";
 
-type EntryType = ManualEntrySaveInput["entryType"];
+export type EntryType = ManualEntrySaveInput["entryType"];
 type Interpreter = Extract<ManualEntrySaveInput, { entryType: "script" }>["interpreter"];
 interface CustomFieldDraft { id: string; label: string; type: ManualCustomFieldType; value: string }
 type SaveStatus = "idle" | "saving" | "saved" | "blocked" | "error";
@@ -40,10 +40,12 @@ const INITIAL = {
   notes: "",
 };
 
-export function AddEntryForm({ client, initialEntry, onSave, onSaved, onBack, captureFormId, onBusyChange, afterCredentialUrl, capturePasswordUpdate, initialCaptureDraft, captureDraftRef, compact, usernameOptions, onUsernameChange }: {
+export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, onSave, onSaved, onBack, captureFormId, onBusyChange, afterCredentialUrl, capturePasswordUpdate, initialCaptureDraft, captureDraftRef, compact, usernameOptions, onUsernameChange }: {
   readonly initialCaptureDraft?: CaptureFormDraft | undefined;
   readonly captureDraftRef?: RefObject<CaptureFormDraft | null>;
   readonly client: VaultClient;
+  readonly initialType?: EntryType;
+  readonly onSelectMcp?: () => void;
   readonly captureFormId?: string;
   readonly capturePasswordUpdate?: boolean;
   readonly afterCredentialUrl?: React.ReactNode;
@@ -60,7 +62,7 @@ export function AddEntryForm({ client, initialEntry, onSave, onSaved, onBack, ca
   const { t } = useI18n();
   const compactCapture = !!captureFormId && !!compact && (initialEntry?.entryType === 'credential' && !capturePasswordUpdate
     || initialEntry?.entryType === 'creditCard' || initialEntry?.entryType === 'key');
-  const [entryType, setEntryType] = useState<EntryType>(initialEntry?.entryType ?? "credential");
+  const [entryType, setEntryType] = useState<EntryType>(initialEntry?.entryType ?? initialType ?? "credential");
   const [draft, setDraft] = useState(() => ({ ...INITIAL, ...initialEntry, ...initialCaptureDraft?.fields }));
   const [methods, setMethods] = useState<MethodDraft[]>(() => initialCaptureDraft?.methods ?? (initialEntry?.entryType === 'credential' ? [...(initialEntry.signInMethods ?? [])] : []));
   const [customFields, setCustomFields] = useState<CustomFieldDraft[]>(() => initialCaptureDraft?.customFields ?? (initialEntry?.customFields ?? []).map(field => ({ ...field, value: field.type === 'totp' ? formatOtpauthUri(field.value) : field.value })));
@@ -133,11 +135,12 @@ export function AddEntryForm({ client, initialEntry, onSave, onSaved, onBack, ca
     <form id={captureFormId} className={`entry-form${captureFormId ? " entry-form--capture" : ""}`} onSubmit={(event) => void submit(event)}>
       {!captureFormId ? <div className="entry-create-header">
         {onBack ? <button type="button" className="link-btn" disabled={status === 'saving'} onClick={onBack}><PopupIcon name="back" />{t('common.back')}</button> : null}
-        <FilterSelect aria-label={t('entry.type')} value={entryType} disabled={status === 'saving' || initialEntry !== undefined} onValueChange={value => changeType(value as EntryType)}>
+        <FilterSelect aria-label={t('entry.type')} value={entryType} disabled={status === 'saving' || initialEntry !== undefined} onValueChange={value => value === 'mcp' ? onSelectMcp?.() : changeType(value as EntryType)}>
           <option value="credential">{t('entry.typeCredential')}</option>
           <option value="key">{t('entry.typeKey')}</option>
           <option value="script">{t('entry.typeScript')}</option>
           <option value="creditCard">{t('entry.typeCard')}</option>
+          {onSelectMcp ? <option value="mcp">{t('mcp.server')}</option> : null}
         </FilterSelect>
       </div> : null}
       <div className="entry-create-scroll"><div className="entry-create-fields">
@@ -414,7 +417,7 @@ interface EntryFieldProps {
   readonly maxLength?: number;
 }
 
-function EntryField(props: EntryFieldProps): React.JSX.Element {
+export function EntryField(props: EntryFieldProps): React.JSX.Element {
   const id = useId();
   const { t } = useI18n();
   const [revealed, setRevealed] = useState(false);
@@ -432,7 +435,7 @@ function EntryField(props: EntryFieldProps): React.JSX.Element {
   </label>;
 }
 
-function EntryTextArea(props: {
+export function EntryTextArea(props: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;

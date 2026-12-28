@@ -13,6 +13,12 @@ interface Props {
   onIdentity?(): void;
   busy?: boolean; disabled?: boolean; error?: string;
   onMute?(): void;
+  /** Replaces "Detected on {origin}" under the title. */
+  source?: string;
+  /** Keeps the title visible while the fields are open. */
+  titled?: boolean;
+  /** Replaces Dismiss; it stays available in the failed stage too. */
+  dismissLabel?: string;
   menuActions?: readonly { label: string; onSelect(): void }[];
   onReview(): void; onSave(): void; onDismiss(): void; onDone(): void;
 }
@@ -48,21 +54,21 @@ export function CaptureReview(props: Props): React.JSX.Element {
     onClick={() => setMenuOpen(value => !value)} onKeyDown={event => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setMenuOpen(true); }
     }}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></button>;
-  return <CaptureTransition><section className="capture-review" data-stage={props.stage} aria-label={props.title}>
-    {!footerSaved ? <div className="capture-review-heading-wrap" aria-hidden={props.stage === 'review'}><div><div className="capture-review-heading"><h3>{props.title}</h3><p>{t('captureReview.source', { origin: props.origin })}</p></div></div></div> : null}
+  return <CaptureTransition><section className="capture-review" data-stage={props.stage} data-titled={props.titled} aria-label={props.title}>
+    {!footerSaved ? <div className="capture-review-heading-wrap" aria-hidden={props.stage === 'review' && !props.titled}><div><div className="capture-review-heading"><h3>{props.title}</h3><p>{props.source ?? t('captureReview.source', { origin: props.origin })}</p></div></div></div> : null}
     <div className="entry-identity-card capture-review-identity">{props.onIdentity ? <button type="button" className="capture-review-identity-link" aria-label={props.name} onClick={props.onIdentity}><EntryIcon {...props.identity} /></button> : <EntryIcon {...props.identity} />}{identityText}{props.identityTrailing}</div>
     {props.stage === 'failed' && props.failure ? <p className="capture-review-failure" role="alert">{props.failure}</p> : null}
     <div className="capture-review-expansion" inert={props.stage !== 'review'} aria-hidden={props.stage !== 'review'}><div><div className="capture-review-fields">{!footerSaved ? props.children : null}</div></div></div>
     {props.error ? <p className="capture-review-error" role="alert">{props.error}</p> : null}
     <div className="capture-review-footer-space"><div className="capture-review-footer" data-saved={footerSaved}>
-      {footerSaved ? <div className="capture-dismiss-split" ref={split}>
+      {footerSaved && !(props.stage === 'failed' && props.dismissLabel) ? <div className="capture-dismiss-split" ref={split}>
         <div className="capture-saved-status" role="status">{t(props.stage === 'failed' ? 'captureReview.statusNotSaved' : props.updated ? 'captureReview.statusUpdated' : 'captureReview.statusSaved')}</div>
         {savedMenu ? optionsToggle : null}
         {menuVisible ? <div className="capture-site-preference" role="menu">
           <button type="button" role="menuitem" autoFocus onClick={() => { setMenuOpen(false); props.onIdentity?.(); }}>{t('captureReview.goToEntry')}</button>
         </div> : null}
       </div> : <div className="capture-dismiss-split" ref={split}>
-        <Button variant="subtle" disabled={props.busy} onClick={() => { setMenuOpen(false); props.onDismiss(); }}>{t('secretCapture.dismiss')}</Button>
+        <Button variant="subtle" disabled={props.busy} onClick={() => { setMenuOpen(false); props.onDismiss(); }}>{props.dismissLabel ?? t('secretCapture.dismiss')}</Button>
         {props.onMute ? optionsToggle : null}
         {menuVisible && props.onMute ? <div className="capture-site-preference" role="menu">
           {(props.menuActions ?? []).map((action, index) => <button key={action.label} type="button" role="menuitem" autoFocus={index === 0}

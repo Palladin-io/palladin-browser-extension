@@ -1,6 +1,6 @@
 import type { SecretKeyHandle } from '@palladin/crypto'
+import { passkeyCxfJson } from './passkey-cxf';
 import { z } from 'zod';
-import { VaultClientError } from '../vault/transport';
 import { encryptedReasonEnvelopeSchema } from '../vault/protocol2/entry-envelope-schema';
 import { buildVaultScriptPackage } from '../vault/protocol2/script-package';
 import {
@@ -11,6 +11,7 @@ import {
   listCanonicalGrantableFieldIds,
   GRANT_DELIVERY_POLICY,
   type currentVaultPlaintext,
+  type EntryShareField,
   createEntryShareSnapshot,
   entryShareFields,
   entryShareFragment,
@@ -34,6 +35,7 @@ import type {
 import type { Protocol2VaultClient } from '../vault/protocol2/client';
 import type { VaultKeyEpochFloor } from '../vault/protocol2/key-epoch-floor';
 import type { Protocol2VaultDataService, Protocol2SessionAccessor } from '../vault/protocol2/service';
+import { authenticated } from './authenticated';
 import { WorkspaceError, type WorkspaceOperation } from './service';
 import { normalizeSignInAccount, readSignInMethods, type SignInBinding } from '../../shared/signin/binding';
 import { SIGN_IN_FIELD_LABELS } from '../signin/coordinator';
@@ -43,6 +45,22 @@ import type { EntrySignInView } from '../../shared/workspace/commands';
 function signInView(secret: currentVaultPlaintext.MemberSecretV1): EntrySignInView {
   if (secret.entryType !== 'credential') return { status: 'unsupported' };
   return { status: 'methods', methods: readSignInMethods(secret).map(method => ({ id: method.id, provider: method.binding.provider, account: method.binding.account, agentVisible: method.agentVisible })) };
+}
+
+type PasskeySecret = Extract<currentVaultPlaintext.MemberSecretV1, { entryType: 'passkey' }>;
+
+/** The core's field list is a share projection and carries no passkey, so its own fields are listed here. */
+function passkeyFields(secret: PasskeySecret): EntryShareField[] {
+  const { rpId, username, algorithm, createdAt, privateKey, notes, customFields } = secret.content;
+  const common = entryShareFields({ ...secret, entryType: 'key', content: { value: '', notes, customFields } }).fields;
+  return [
+    { id: 'passkey.rpId', label: '', type: 'text', value: rpId },
+    ...(username ? [{ id: 'passkey.username', label: '', type: 'text', value: username } as const] : []),
+    { id: 'passkey.algorithm', label: '', type: 'text', value: algorithm === -49 ? 'ML-DSA-65' : 'ES256' },
+    ...(createdAt ? [{ id: 'passkey.createdAt', label: '', type: 'text', value: createdAt } as const] : []),
+    { id: 'passkey.privateKey', label: '', type: 'concealed', value: privateKey },
+    ...common.filter(field => field.id !== 'key.value'),
+  ];
 }
 
 interface OpenedGrantReason {
@@ -160,9 +178,17 @@ export class EntryActions {
     if (
       command.type !== 'workspace/detail' &&
       command.type !== 'workspace/field' &&
+      command.type !== 'workspace/passkey-cxf' &&
       command.type !== 'workspace/create-share'
     )
       return null;
+    if (command.type === 'workspace/passkey-cxf') {
+      operation.assertCurrent();
+      const secret = await this.deps.data.revealCurrentEntry(command.vaultId, command.entryId);
+      operation.assertCurrent();
+      if (secret.entryType !== 'passkey') throw new WorkspaceError('invalid');
+      return { ok: true, data: { value: passkeyCxfJson(secret) } };
+    }
     if (command.type === 'workspace/create-share') {
       for (const [id, share] of this.pendingShares)
         if (Date.now() - share.createdAt > 15 * 60_000)
@@ -179,7 +205,7 @@ export class EntryActions {
       operation.assertCurrent();
       const secret = await this.deps.data.revealCurrentEntry(command.vaultId, command.entryId);
       operation.assertCurrent();
-      const fields = entryShareFields(secret).fields;
+      const fields = secret.entryType === 'passkey' ? passkeyFields(secret) : entryShareFields(secret).fields;
       if (command.type === 'workspace/detail') return {
         ok: true,
         data: {
@@ -201,6 +227,7 @@ export class EntryActions {
       operation,
       'read',
       async ({ vault, detail, secret }) => {
+        if (secret.entryType === 'passkey') throw new WorkspaceError('invalid');
         const challenge = (await operation.request(
           `${this.path(command)}/creation-challenge`,
           'POST',
@@ -362,6 +389,7 @@ export class EntryActions {
       operation,
       command.type === 'workspace/approve-grant' ? 'write' : 'read',
       async ({ vault, detail, secret, vaultKey, assertEpoch }) => {
+        if (secret.entryType === 'passkey') throw new WorkspaceError('invalid');
         const requestedMethods = methodsMask(grant.methods);
         const fieldIds = listCanonicalGrantableFieldIds(secret);
         if (
@@ -484,6 +512,7 @@ export class EntryActions {
         } else {
           const selected = new Set(command.fields);
           if (
+            detail.deliveryPolicy === 'callOnly' ||
             !selected.size ||
             selected.size !== command.fields.length ||
             command.fields.some((id) => !fieldIds.includes(id)) ||
@@ -556,24 +585,8 @@ export class EntryActions {
     return `/api/vaults/${scope.vaultId}/entries/${scope.entryId}/sharing`;
   }
 
-  private async withAuth<T>(operation: WorkspaceOperation, read: (token: string) => Promise<T>): Promise<T> {
-    let token = await this.deps.session.getAccessToken();
-    operation.assertCurrent();
-    if (!token) throw new WorkspaceError('locked');
-    try {
-      const result = await read(token);
-      operation.assertCurrent();
-      return result;
-    } catch (error) {
-      operation.assertCurrent();
-      if (!(error instanceof VaultClientError) || error.code !== 'unauthorized') throw error;
-      token = await this.deps.session.refreshAccessToken();
-      operation.assertCurrent();
-      if (!token) throw new WorkspaceError('session');
-      const result = await read(token);
-      operation.assertCurrent();
-      return result;
-    }
+  private withAuth<T>(operation: WorkspaceOperation, read: (token: string) => Promise<T>): Promise<T> {
+    return authenticated(this.deps.session, operation, read);
   }
 
   private async withEntry<T>(
@@ -629,6 +642,8 @@ export class EntryActions {
         },
       );
       operation.assertCurrent();
+      // An MCP server holds its own keys and is never shared, granted per field or referenced by a Script.
+      if (secret.entryType === 'mcp') throw new WorkspaceError('invalid');
       return await use({ vault, detail, secret, vaultKey: opened.vaultKey,
         assertEpoch: () => this.deps.keyEpochFloor.assertCurrent(userId, vault) });
     } finally {

@@ -1,0 +1,121 @@
+{
+  "contract": "palladin-mcp-access-config-inputs",
+  "contractVersion": 1,
+  "notes": {
+    "input": "The exact pasted text. Parsing is local; nothing from it is sent anywhere or logged.",
+    "reason": "Descriptive outcome for the UI, not an API error code.",
+    "auth": "null means that the client detects the authentication. A secret becomes a new Key Entry. A null secret means that the member must enter it.",
+    "keyHeaderNames": ["X-Api-Key", "Api-Key", "X-Auth-Token", "X-Access-Token", "Private-Token", "X-Goog-Api-Key"],
+    "keyHeaders": "Authorization comes first. Without it, exactly one header from keyHeaderNames (full name, any case) is the key, with an empty prefix. Both take precedence over OAuth detection.",
+    "keyHeaderCandidates": "Several headers from keyHeaderNames: the member chooses the key and nothing is saved before that. The chosen header moves from extraHeaders to auth. When the list is empty, auth is null and the server offers no OAuth, the member names the key header among extraHeaders."
+  },
+  "cases": [
+    {
+      "name": "plain-url",
+      "input": "https://mcp.example.com/mcp",
+      "servers": [{ "name": null, "url": "https://mcp.example.com/mcp", "host": "mcp.example.com", "auth": null, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "mcp-servers-with-bearer",
+      "input": "{\"mcpServers\":{\"posthog\":{\"type\":\"http\",\"url\":\"https://mcp.example.com/mcp\",\"headers\":{\"Authorization\":\"Bearer synthetic-fixture-token\",\"X-Region\":\"eu\"}}}}",
+      "servers": [{ "name": "posthog", "url": "https://mcp.example.com/mcp", "host": "mcp.example.com", "auth": { "kind": "header", "headerName": "Authorization", "prefix": "Bearer ", "secret": "synthetic-fixture-token" }, "extraHeaders": [{ "name": "X-Region", "value": "eu" }], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "vscode-servers",
+      "input": "{\"servers\":{\"docs\":{\"type\":\"http\",\"url\":\"https://docs.example.com/mcp\"}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": null, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "server-url-field",
+      "input": "{\"mcpServers\":{\"docs\":{\"serverUrl\":\"https://docs.example.com/mcp\",\"headers\":{\"authorization\":\"synthetic-fixture-token\"}}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": { "kind": "header", "headerName": "authorization", "prefix": "", "secret": "synthetic-fixture-token" }, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "stdio-next-to-remote",
+      "input": "{\"mcpServers\":{\"local\":{\"command\":\"npx\",\"args\":[\"-y\",\"synthetic-server\"]},\"remote\":{\"url\":\"https://mcp.example.com/mcp\"}}}",
+      "servers": [{ "name": "remote", "url": "https://mcp.example.com/mcp", "host": "mcp.example.com", "auth": null, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": [{ "name": "local", "reason": "stdio" }]
+    },
+    {
+      "name": "placeholder-values",
+      "input": "{\"mcpServers\":{\"posthog\":{\"url\":\"https://mcp.example.com/mcp\",\"headers\":{\"Authorization\":\"Bearer ${input:api-key}\",\"X-Region\":\"${REGION}\"}}}}",
+      "servers": [{ "name": "posthog", "url": "https://mcp.example.com/mcp", "host": "mcp.example.com", "auth": { "kind": "header", "headerName": "Authorization", "prefix": "Bearer ", "secret": null }, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [{ "name": "X-Region", "reason": "placeholder" }] }],
+      "rejected": []
+    },
+    {
+      "name": "basic-authorization",
+      "input": "{\"mcpServers\":{\"docs\":{\"url\":\"https://docs.example.com/mcp\",\"headers\":{\"Authorization\":\"Basic synthetic-fixture-token\"}}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": { "kind": "header", "headerName": "Authorization", "prefix": "Basic ", "secret": "synthetic-fixture-token" }, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "known-key-header",
+      "input": "{\"mcpServers\":{\"docs\":{\"url\":\"https://docs.example.com/mcp\",\"headers\":{\"x-api-key\":\"synthetic-fixture-token\",\"X-Region\":\"eu\"}}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": { "kind": "header", "headerName": "x-api-key", "prefix": "", "secret": "synthetic-fixture-token" }, "extraHeaders": [{ "name": "X-Region", "value": "eu" }], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "known-key-header-keeps-a-scheme-like-value",
+      "input": "{\"mcpServers\":{\"docs\":{\"url\":\"https://docs.example.com/mcp\",\"headers\":{\"Private-Token\":\"Bearer synthetic-fixture-token\"}}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": { "kind": "header", "headerName": "Private-Token", "prefix": "", "secret": "Bearer synthetic-fixture-token" }, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "known-key-header-with-placeholder",
+      "input": "{\"mcpServers\":{\"docs\":{\"url\":\"https://docs.example.com/mcp\",\"headers\":{\"X-Goog-Api-Key\":\"${input:key}\"}}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": { "kind": "header", "headerName": "X-Goog-Api-Key", "prefix": "", "secret": null }, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "authorization-wins-over-known-key-header",
+      "input": "{\"mcpServers\":{\"docs\":{\"url\":\"https://docs.example.com/mcp\",\"headers\":{\"X-Api-Key\":\"synthetic-fixture-token\",\"Authorization\":\"Bearer synthetic-fixture-token\"}}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": { "kind": "header", "headerName": "Authorization", "prefix": "Bearer ", "secret": "synthetic-fixture-token" }, "extraHeaders": [{ "name": "X-Api-Key", "value": "synthetic-fixture-token" }], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "several-known-key-headers",
+      "input": "{\"mcpServers\":{\"docs\":{\"url\":\"https://docs.example.com/mcp\",\"headers\":{\"Api-Key\":\"synthetic-fixture-token\",\"X-Auth-Token\":\"synthetic-fixture-token-2\",\"X-Region\":\"eu\"}}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": null, "extraHeaders": [{ "name": "Api-Key", "value": "synthetic-fixture-token" }, { "name": "X-Auth-Token", "value": "synthetic-fixture-token-2" }, { "name": "X-Region", "value": "eu" }], "keyHeaderCandidates": ["Api-Key", "X-Auth-Token"], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "similar-name-is-not-a-key-header",
+      "input": "{\"mcpServers\":{\"docs\":{\"url\":\"https://docs.example.com/mcp\",\"headers\":{\"X-Api-Key-Id\":\"synthetic\"}}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": null, "extraHeaders": [{ "name": "X-Api-Key-Id", "value": "synthetic" }], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    {
+      "name": "placeholder-in-url",
+      "input": "{\"mcpServers\":{\"posthog\":{\"url\":\"https://${HOST}/mcp\"}}}",
+      "servers": [],
+      "rejected": [{ "name": "posthog", "reason": "placeholder" }]
+    },
+    {
+      "name": "forbidden-header-is-dropped",
+      "input": "{\"mcpServers\":{\"docs\":{\"url\":\"https://docs.example.com/mcp\",\"headers\":{\"Content-Type\":\"application/json\",\"MCP-Protocol-Version\":\"2026-07-28\"}}}}",
+      "servers": [{ "name": "docs", "url": "https://docs.example.com/mcp", "host": "docs.example.com", "auth": null, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [{ "name": "Content-Type", "reason": "forbidden" }, { "name": "MCP-Protocol-Version", "reason": "forbidden" }] }],
+      "rejected": []
+    },
+    {
+      "name": "host-is-ascii-and-lowercase",
+      "input": "https://MCP.Bücher.example/mcp",
+      "servers": [{ "name": null, "url": "https://MCP.Bücher.example/mcp", "host": "mcp.xn--bcher-kva.example", "auth": null, "extraHeaders": [], "keyHeaderCandidates": [], "droppedHeaders": [] }],
+      "rejected": []
+    },
+    { "name": "plain-http", "input": "http://mcp.example.com/mcp", "servers": [], "rejected": [{ "name": null, "reason": "invalid-url" }] },
+    { "name": "userinfo", "input": "https://user@mcp.example.com/mcp", "servers": [], "rejected": [{ "name": null, "reason": "invalid-url" }] },
+    { "name": "fragment", "input": "https://mcp.example.com/mcp#part", "servers": [], "rejected": [{ "name": null, "reason": "invalid-url" }] },
+    { "name": "ipv4-literal", "input": "https://192.0.2.10/mcp", "servers": [], "rejected": [{ "name": null, "reason": "invalid-url" }] },
+    { "name": "ipv4-literal-in-hex", "input": "https://0x7f000001/mcp", "servers": [], "rejected": [{ "name": null, "reason": "invalid-url" }] },
+    { "name": "ipv6-literal", "input": "https://[2001:db8::1]/mcp", "servers": [], "rejected": [{ "name": null, "reason": "invalid-url" }] },
+    { "name": "localhost", "input": "https://localhost:8443/mcp", "servers": [], "rejected": [{ "name": null, "reason": "invalid-url" }] },
+    { "name": "local-domain", "input": "https://printer.local/mcp", "servers": [], "rejected": [{ "name": null, "reason": "invalid-url" }] },
+    { "name": "internal-domain", "input": "https://mcp.corp.internal/mcp", "servers": [], "rejected": [{ "name": null, "reason": "invalid-url" }] },
+    { "name": "not-a-configuration", "input": "{\"tools\":[]}", "servers": [], "rejected": [{ "name": null, "reason": "not-a-configuration" }] },
+    { "name": "broken-json", "input": "{\"mcpServers\":", "servers": [], "rejected": [{ "name": null, "reason": "not-a-configuration" }] }
+  ]
+}

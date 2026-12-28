@@ -58,4 +58,13 @@ describe("EntryRow credential actions", () => {
     expect(screen.getAllByRole("button")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Open in Palladin" })).toBeInTheDocument();
   });
+
+  it("names a passkey with its account and offers no secret action for it", async () => {
+    render(<EntryRow client={{} as VaultClient} entry={{ id: "entry-3", vaultId: "vault-1", vaultName: "Personal", name: "GitHub", type: 4, username: "alice-dev", urlDomain: "github.com", updatedAt: "" }} revealUsername />);
+    const row = screen.getByRole("button", { name: /GitHub/ });
+    expect(row).toHaveTextContent("Passkey · alice-dev");
+    await userEvent.setup().click(row);
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Open in Palladin" })).toBeInTheDocument();
+  });
 });

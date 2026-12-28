@@ -60,11 +60,17 @@ import { startCredentialCapture } from "./credential-capture";
 import { extensionBuildTarget } from "@shared/config/build-target";
 import { FIREFOX_LEGACY_FILL_PORT } from "../../shared/messaging/firefox-legacy-fill";
 import { startLegacyFirefoxFill } from "./firefox-legacy-fill";
+import { startMcpHandoverBridge } from './mcp-handover';
 import { startShareSaveBridge } from './share-save';
 import { sharePageRequest } from '../../shared/messaging/share-save';
 import { isFederatedSignInRefresh } from '../../shared/messaging/federated-signin';
 import { startFederatedSignIn } from './federated-signin';
 import { startOneClick } from './one-click';
+import { PasskeyController } from './passkey';
+import { PasskeyNotice } from './passkey-notice';
+import { closeInlineCaptureReview, openInlineCaptureReview } from './capture-review-host';
+import { PASSKEY_CHANNEL } from '../../shared/messaging/passkey';
+import { DEFAULT_UI_PREFERENCES, UI_PREFERENCES_STORAGE_KEY, parseUiPreferences, resolveUiLocale } from '@shared/config/ui-preferences';
 
 // Reload destroys the old isolated world but can leave its closed-shadow hosts
 // in the page. This module runs once in the new world, before creating any UI.
@@ -99,6 +105,10 @@ port = createReconnectingWorkerPort(
       shareSaveResponses.get(raw.response.requestId)?.(raw.response);
       return;
     }
+    if (isBridgeMessage(raw) && raw.type === 'mcp-handover/response') {
+      mcpHandover?.answer(raw.response);
+      return;
+    }
     if (!isBridgeMessage(raw)) return;
     window.postMessage(
       createEnvelope("isolated->main", sessionNonce, raw),
@@ -129,6 +139,7 @@ if (window === window.top) {
     catch (error) { clearTimeout(timer); shareSaveResponses.delete(parsed.data.requestId); reject(error); }
   }));
 }
+const mcpHandover = window === window.top ? startMcpHandoverBridge(window, request => port.postMessage({ type: 'mcp-handover/request', request })) : null;
 const passwordCapture = startPasswordCaptureDetection(
   document,
   () => window.location.href,
@@ -165,6 +176,32 @@ if (extensionBuildTarget === 'firefox' && window.location.protocol === 'https:')
     request => isTotpVerificationRequest(request) ? totpCapture?.currentUri() ?? null : passwordCapture.controller.fill(request),
     () => { void credentialCapture?.refresh(); void secretCapture?.refresh(); void totpCapture?.refresh(); federatedSignIn?.refreshPrompt(); });
 }
+// WebAuthn is answered only in a top-level HTTPS document; frames and other pages keep the browser's own.
+let passkeyNotice: PasskeyNotice | null = null;
+const passkeys = window.top === window && window.location.protocol === 'https:' ? new PasskeyController({
+  documentId,
+  send: command => chrome.runtime.sendMessage(command),
+  reply: (requestId, result) => window.postMessage(createEnvelope('isolated->main', sessionNonce, { type: 'webauthn/result', requestId, result }), selfOrigin),
+  surface: events => {
+    const notice = new PasskeyNotice(document, events);
+    passkeyNotice = notice;
+    const apply = (raw: unknown) => {
+      const preferences = parseUiPreferences(raw);
+      notice.setAppearance(resolveUiLocale(preferences.language, chrome.i18n.getUILanguage()), preferences.theme);
+    };
+    apply(DEFAULT_UI_PREFERENCES);
+    void chrome.storage.local.get(UI_PREFERENCES_STORAGE_KEY).then(values => apply(values[UI_PREFERENCES_STORAGE_KEY])).catch(() => undefined);
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && UI_PREFERENCES_STORAGE_KEY in changes) apply(changes[UI_PREFERENCES_STORAGE_KEY]?.newValue);
+    });
+    return notice;
+  },
+  refreshSuggestions: () => inlineAutofill?.invalidateSuggestions(),
+  openSaveReview: (requestId, onClosed) => openInlineCaptureReview(document, documentId, 'passkey', requestId, undefined, onClosed),
+  closeSaveReview: closeInlineCaptureReview,
+}) : null;
+window.addEventListener('pagehide', () => passkeys?.stop());
+
 const agentInjectDom = createAgentInjectDomAccess(
   document,
   (element) => (inlineAutofill?.isOwnedSurface(element) ?? false)
@@ -173,7 +210,8 @@ const agentInjectDom = createAgentInjectDomAccess(
     || (federatedSignIn?.isOwnedSurface(element) ?? false)
     || (oneClick?.isOwnedSurface(element) ?? false)
     || (secretCapture?.isOwnedSurface(element) ?? false)
-    || (totpCapture?.isOwnedSurface(element) ?? false),
+    || (totpCapture?.isOwnedSurface(element) ?? false)
+    || (passkeyNotice?.isOwnedSurface(element) ?? false),
 );
 
 // Chrome may leave old observers alive without notifying their invalidated Port.
@@ -209,6 +247,10 @@ if (extensionBuildTarget === "firefox" && window === window.top && location.prot
 // written into the page's inputs but is NEVER forwarded to the main-world script
 // (see the Port relay below, which explicitly excludes fill traffic).
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.channel === PASSKEY_CHANNEL && message?.type === 'settled') {
+    if (_sender.id === chrome.runtime.id && _sender.tab === undefined) passkeys?.settled(message);
+    return undefined;
+  }
   if (message?.type === 'secret-capture/notice') {
     if (_sender.id === chrome.runtime.id && _sender.tab === undefined && window.top === window) void secretCapture?.refresh();
     return undefined;
@@ -260,6 +302,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message.type === "surface/session-changed") {
       void credentialCapture?.refresh();
       oneClick?.sessionChanged(message.status === "unlocked");
+      passkeys?.sessionChanged(message.status === "unlocked");
       federatedSignIn?.sessionChanged(message.status === "unlocked");
       if (message.status === "unlocked" && !secretCapture && window.location.protocol === "https:") {
         secretCapture = startSecretCapture(document, documentId);
@@ -345,7 +388,16 @@ window.addEventListener("message", (event: MessageEvent) => {
     expectedNonce: sessionNonce,
   });
   if (!result.ok) return;
-  port.postMessage(result.message);
+  const message = result.message;
+  // WebAuthn traffic is answered here and on the document-bound runtime channel, never relayed on the Port.
+  if (message.type === 'webauthn/request') {
+    if (passkeys) passkeys.request(message.requestId, message.request);
+    else window.postMessage(createEnvelope('isolated->main', sessionNonce, { type: 'webauthn/result', requestId: message.requestId, result: { status: 'fallback' } }), selfOrigin);
+    return;
+  }
+  if (message.type === 'webauthn/cancel') { passkeys?.cancel(message.requestId); return; }
+  if (message.type === 'webauthn/result') return;
+  port.postMessage(message);
 });
 
 // Chrome closes extension Ports when a document enters BFCache. The document

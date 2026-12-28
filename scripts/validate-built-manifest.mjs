@@ -93,6 +93,7 @@ function validateChromium(manifest, outputDirectory, channel) {
       "nativeMessaging",
       "sidePanel",
       "webNavigation",
+      "identity",
     ]),
     "chromium: unexpected permissions",
   );
@@ -157,7 +158,7 @@ function javascriptFiles(directory) {
 
 function validateFirefox(manifest, outputDirectory, sharedUnlockConfigured) {
   invariant(manifest.key === undefined, "firefox: Chromium key leaked into manifest");
-  invariant(sameSet(manifest.permissions, [...commonPermissions, ...(sharedUnlockConfigured ? ["webNavigation"] : [])]), "firefox: unexpected permissions");
+  invariant(sameSet(manifest.permissions, [...commonPermissions, "identity", ...(sharedUnlockConfigured ? ["webNavigation"] : [])]), "firefox: unexpected permissions");
   invariant(existsSync(resolve(outputDirectory, "src/shared-unlock-bridge/index.html")) === sharedUnlockConfigured,
     "firefox: bridge artifact differs from explicit configuration");
   invariant(

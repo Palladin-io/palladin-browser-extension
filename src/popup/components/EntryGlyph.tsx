@@ -1,4 +1,4 @@
-import { KeyRound, LockKeyhole, Badge, Shield, Fingerprint, RectangleEllipsis, ShieldCheck, Globe, Earth, Cloud, CloudUpload, Braces, User, Users, Heart, Star, Mail, MessageCircle, Phone, MessagesSquare, Bell, Database, Folder, HardDrive, Archive, CodeXml, TerminalSquare, Puzzle, MonitorSmartphone, Smartphone, CreditCard, Wallet, Banknote, Bitcoin, BriefcaseBusiness, Building2, Settings, House, Bookmark, Tag, Shapes, GraduationCap } from "lucide-react";
+import { KeyRound, LockKeyhole, Badge, Shield, Fingerprint, RectangleEllipsis, ShieldCheck, Globe, Earth, Cloud, CloudUpload, Braces, User, Users, Heart, Star, Mail, MessageCircle, Phone, MessagesSquare, Bell, Database, Folder, HardDrive, Archive, CodeXml, TerminalSquare, Puzzle, MonitorSmartphone, Smartphone, CreditCard, Wallet, Banknote, Bitcoin, BriefcaseBusiness, Building2, Settings, Server, House, Bookmark, Tag, Shapes, GraduationCap } from "lucide-react";
 const glyphs = {
   vpn_key: KeyRound,
   lock: LockKeyhole,
@@ -12,6 +12,7 @@ const glyphs = {
   cloud: Cloud,
   cloud_upload: CloudUpload,
   api: Braces,
+  dns: Server,
   person: User,
   people: Users,
   favorite: Heart,

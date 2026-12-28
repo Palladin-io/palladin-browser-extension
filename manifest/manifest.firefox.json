@@ -1,4 +1,5 @@
 {
+  "permissions": ["storage", "activeTab", "alarms", "scripting", "identity"],
   "background": {
     "scripts": ["src/background/index.ts"]
   },

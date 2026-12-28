@@ -16,12 +16,15 @@ export function routePortMessage(message: BridgeMessage): BridgeMessage | null {
     case "bridge/pong":
       // Handshake / ack traffic — nothing to answer.
       return null;
-    case "webauthn/observed":
-      // Slot for the passkey interceptor (CVT-362). No-op until that strategy
-      // exists; recorded here without any credential data.
+    case "webauthn/request":
+    case "webauthn/cancel":
+    case "webauthn/result":
+      // Passkey requests travel on the document-bound runtime channel, never this Port.
       return null;
     case 'share-save/request':
     case 'share-save/response':
+    case 'mcp-handover/request':
+    case 'mcp-handover/response':
       // The worker entry point handles these with sender binding and an async reply.
       return null;
     default: {

@@ -21,6 +21,7 @@
 
 export {
   isSecurePage,
+  matchesPasskeyRpId,
   matchesTab,
   registrableDomain,
   type MatchOptions,

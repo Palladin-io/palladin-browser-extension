@@ -20,6 +20,9 @@ describe("inline autofill messages", () => {
     expect(isInlineAutofillCommand({ channel: INLINE_AUTOFILL_CHANNEL, type: "inline/fill", intent: "manual", documentId: "bad", vaultId: "v", entryId: "e", scope: "exact", loginTargetId: "login-1" })).toBe(false);
     expect(isInlineAutofillCommand({ channel: INLINE_AUTOFILL_CHANNEL, type: "inline/fill", intent: "manual", documentId, vaultId: "v", entryId: "e", scope: "site-wide", loginTargetId: "login-1" })).toBe(false);
     expect(isInlineAutofillCommand({ channel: INLINE_AUTOFILL_CHANNEL, type: "inline/fill", intent: "manual", documentId, vaultId: "v", entryId: "e", scope: "exact" })).toBe(false);
+    expect(isInlineAutofillCommand({ channel: INLINE_AUTOFILL_CHANNEL, type: "inline/passkey", documentId, vaultId: "v", entryId: "e" })).toBe(true);
+    expect(isInlineAutofillCommand({ channel: INLINE_AUTOFILL_CHANNEL, type: "inline/passkey", documentId, vaultId: "v", entryId: "e", rpId: "evil.com" })).toBe(false);
+    expect(isInlineAutofillCommand({ channel: INLINE_AUTOFILL_CHANNEL, type: "inline/passkey", documentId, vaultId: "", entryId: "e" })).toBe(false);
   });
 
   it("accepts value-free strict responses", () => {

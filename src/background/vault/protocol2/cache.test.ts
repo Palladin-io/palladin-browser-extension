@@ -313,3 +313,64 @@ describe('encrypted Protocol 2 current-entry cache', () => {
     expect(await subject.getActiveState(otherUser, vaultId)).toBeNull()
   })
 })
+
+describe('highest Entry revisions', () => {
+  const other = '44444444-4444-4444-8444-444444444444'
+  const raise = (subject: IndexedDbProtocol2Cache, user: string, revision: string) => subject.raiseRevisionFloors(user, [{ vaultId, entryId, revision }])
+
+  it('only ever rise, per account, and outlive a sign-out, a rebuilt cache and a new connection', async () => {
+    const databaseName = `palladin-vault-ciphertext-cache-test-${++databaseSequence}`
+    const subject = new IndexedDbProtocol2Cache(databaseName)
+    await raise(subject, userId, '4')
+    await raise(subject, userId, '3')
+    await raise(subject, other, '9')
+    await subject.removeVault(userId, vaultId)
+    await subject.removeMissingVaults(userId, new Set())
+    await subject.removeProfile(userId)
+    await subject.clearAll()
+    const reopened = new IndexedDbProtocol2Cache(databaseName)
+    expect(await reopened.readRevisionFloors(userId)).toEqual(new Map([[`${vaultId}:${entryId}`, '4']]))
+    expect(await reopened.readRevisionFloors(other)).toEqual(new Map([[`${vaultId}:${entryId}`, '9']]))
+  })
+
+  it('keep the cache of version 5 when the store is added', async () => {
+    const databaseName = `palladin-vault-ciphertext-cache-test-${++databaseSequence}`
+    const legacy = await new Promise<IDBDatabase>((resolve, reject) => {
+      const operation = indexedDB.open(databaseName, 5)
+      operation.onupgradeneeded = () => {
+        operation.result.createObjectStore('member-vaults', { keyPath: 'scopeId' }).createIndex('userId', 'userId')
+        operation.result.createObjectStore('member-items', { keyPath: ['scopeNamespace', 'entryId'] }).createIndex('scopeNamespace', 'scopeNamespace')
+      }
+      operation.onsuccess = () => resolve(operation.result)
+      operation.onerror = () => reject(operation.error)
+    })
+    const transaction = legacy.transaction('member-vaults', 'readwrite')
+    transaction.objectStore('member-vaults').put({ scopeId: `${userId}:${vaultId}`, userId, vaultId, activeEncodedBytes: 7, pendingEncodedBytes: 0 })
+    await new Promise<void>(resolve => { transaction.oncomplete = () => resolve(); })
+    legacy.close()
+    const subject = new IndexedDbProtocol2Cache(databaseName)
+    await raise(subject, userId, '2')
+    expect(await subject.readRevisionFloors(userId)).toEqual(new Map([[`${vaultId}:${entryId}`, '2']]))
+    expect(await subject.getProfileUsageBytes(userId)).toBeGreaterThan(0)
+  })
+})
+
+describe('MCP grants revoked on this device', () => {
+  const other = '44444444-4444-4444-8444-444444444444'
+  const grant = (grantId: string) => ({ vaultId, entryId, grantId })
+
+  it('stay per account through a sign-out and a rebuilt cache, until removed', async () => {
+    const databaseName = `palladin-vault-ciphertext-cache-test-${++databaseSequence}`
+    const subject = new IndexedDbProtocol2Cache(databaseName)
+    await subject.addEndedMcpGrant(userId, grant('grant-1'))
+    await subject.addEndedMcpGrant(userId, grant('grant-2'))
+    await subject.addEndedMcpGrant(other, grant('grant-3'))
+    await subject.removeProfile(userId)
+    await subject.clearAll()
+    const reopened = new IndexedDbProtocol2Cache(databaseName)
+    expect(await reopened.readEndedMcpGrants(userId)).toEqual([grant('grant-1'), grant('grant-2')])
+    await reopened.removeEndedMcpGrants(userId, ['grant-1', 'grant-3'])
+    expect(await reopened.readEndedMcpGrants(userId)).toEqual([grant('grant-2')])
+    expect(await reopened.readEndedMcpGrants(other)).toEqual([grant('grant-3')])
+  })
+})

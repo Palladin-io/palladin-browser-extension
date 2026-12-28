@@ -60,3 +60,11 @@ export function isSecurePage(tabUrl: string | undefined | null): boolean {
     return false;
   }
 }
+
+/** WebAuthn scope: over HTTPS, the rpId covers its own host and every subdomain of it. */
+export function matchesPasskeyRpId(
+  tabUrl: string | undefined | null,
+  rpId: string | undefined | null,
+): boolean {
+  return isSecurePage(tabUrl) && matchesAgentInjectionTarget(tabUrl, rpId);
+}

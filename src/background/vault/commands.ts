@@ -33,7 +33,7 @@ import type { VaultDataSource } from "./data-source";
 import {
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
-  entriesForTab,
+  popupEntriesForTab,
   searchEntries,
   type EntryMetadata,
 } from "./entry-metadata";
@@ -86,7 +86,7 @@ export interface SiteInfo {
 
 export interface VaultListView {
   readonly site: SiteInfo;
-  /** Entries whose registered domain matches the active tab. */
+  /** Entries of the active tab's site; a passkey also matches on subdomains of its rpId. */
   readonly forSite: EntryMetadata[];
   /** Every cached entry, sorted by name (the search corpus). */
   readonly all: EntryMetadata[];
@@ -233,7 +233,7 @@ async function buildListView(deps: VaultCommandDeps): Promise<VaultListView> {
   const [all, tab] = await Promise.all([deps.data.getMetadata(), deps.getActiveTab()]);
   const url = tab?.url ?? null;
   const site: SiteInfo = { domain: registrableDomain(url), secure: isSecurePage(url) };
-  const forSite = sortByName(entriesForTab(all, url));
+  const forSite = sortByName(popupEntriesForTab(all, url));
   return { site, forSite, all: searchEntries(all, "") };
 }
 

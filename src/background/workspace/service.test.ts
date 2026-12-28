@@ -275,6 +275,7 @@ it.each([
   [{ errors: { generalErrors: ['stale-target-revision'] } }, 'stale-target'],
   [{ code: 'approver-key-rotated' }, 'submission-decided'],
   [{ errors: ['agent-already-has-access'] }, 'agent-has-access'],
+  [{ code: 'mcp-grant-refresh-incomplete' }, 'used-by-mcp'],
   [{ message: 'not a submission conflict' }, 'conflict'],
 ])('maps a structured submission conflict %j to %s', async (body, code) => {
   const { service, fetch } = setup();

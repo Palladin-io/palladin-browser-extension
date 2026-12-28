@@ -52,7 +52,7 @@ export class InlineCaptureReviewSessions {
     try {
       if (sender.id !== this.deps.runtimeId || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)
         || sender.tab?.incognito || !inlineDocumentLifecycle(this.deps.frameUrl, sender.documentLifecycle) || !sender.url || new URL(sender.url).protocol !== 'https:'
-        || !['login','secret','totp'].includes(request.kind) || !request.captureId || request.captureId.length > 256 || !request.documentId || request.documentId.length > 128) return null;
+        || !['login','secret','totp','passkey'].includes(request.kind) || !request.captureId || request.captureId.length > 256 || !request.documentId || request.documentId.length > 128) return null;
       const resolvingEpoch=this.epoch, resolvingOwnerEpoch=this.ownerEpochs.get(owner);
       const source = this.deps.resolveSource ? await this.deps.resolveSource(sender, request.documentId)
         : sender.documentId ? { tabId: sender.tab!.id!, frameId: 0, browserDocumentId: sender.documentId, topDocumentId: sender.documentId, documentId: request.documentId, url: sender.url } : null;

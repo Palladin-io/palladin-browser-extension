@@ -15,7 +15,7 @@ vi.mock('../vault/protocol2/client', () => ({ Protocol2VaultClient: class { cons
 vi.mock('./entry-actions', () => ({ EntryActions: class {
   constructor(deps: { webUrl(): string }) { state.actions = deps; }
 } }));
-vi.mock('../session/runtime', () => ({ sessionManager: { hooks: { onLocked: vi.fn() } } }));
+vi.mock('../session/runtime', () => ({ sessionManager: { hooks: { onLocked: vi.fn(), onUnlocked: vi.fn() } } }));
 vi.mock('./service', async importOriginal => {
   const actual = await importOriginal<typeof import('./service')>();
   return { ...actual, WorkspaceService: class { constructor(deps: { apiUrl(): string }) { state.api = deps.apiUrl; } } };

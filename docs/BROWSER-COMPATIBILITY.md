@@ -108,6 +108,10 @@ and the current runtime acceptance evidence.
 - The shared `scripting` permission is used only with `activeTab`, after explicit
   popup unlock, to install the fixed value-free liveness bootstrap into an
   already-open top frame. It cannot widen host access and never injects secrets.
+- Chromium and Firefox include `identity` to open the sign-in window of an MCP server's
+  provider. The redirect address contains the extension ID, so each store item has its
+  own, and the metadata document of a deployment must list all of them. Safari shows
+  "web panel or CLI" instead.
 - Chromium includes `webNavigation` for on-demand browser-authored Agent frame
   and document checks. It does not subscribe to browsing-history events.
   Shared unlock also uses it to verify the current top-level document.

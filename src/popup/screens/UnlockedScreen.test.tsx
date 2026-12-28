@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CaptureClient } from "../capture/client";
-import { ENTRY_CREDENTIAL, ENTRY_KEY } from "../vault/entry-type";
+import { ENTRY_CREDENTIAL, ENTRY_KEY, ENTRY_MCP, ENTRY_PASSKEY } from "../vault/entry-type";
 import type { EntryMetadata } from "../../background/vault/entry-metadata";
 import type { VaultListView } from "../../background/vault/commands";
 import type { VaultClient } from "../vault/client";
@@ -227,15 +227,55 @@ describe("UnlockedScreen", () => {
     const user = userEvent.setup();
     await screen.findByText('Personal entry');
     await user.click(screen.getByLabelText('Filter vaults'));
-    await user.click(screen.getByRole('checkbox', { name: 'Work' }));
-    expect(screen.queryByText('Work entry')).not.toBeInTheDocument();
-    expect(screen.getByText('Personal entry')).toBeInTheDocument();
-    expect(screen.getByText('Other entry')).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'Personal' }));
-    expect(screen.queryByText('Personal entry')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'All vaults' }));
-    expect(screen.getByText('Personal entry')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search vaults'), 'none');
+    expect(screen.getByText('No matching vaults')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Search vaults'));
+    await user.type(screen.getByLabelText('Search vaults'), 'wor');
+    expect(screen.queryByRole('option', { name: 'Personal' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'Work' }));
     expect(screen.getByText('Work entry')).toBeInTheDocument();
+    expect(screen.queryByText('Personal entry')).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Search vaults'));
+    await user.click(screen.getByRole('option', { name: 'Personal' }));
+    expect(screen.getByText('Personal entry')).toBeInTheDocument();
+    expect(screen.queryByText('Other entry')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'All vaults' }));
+    expect(screen.getByText('Other entry')).toBeInTheDocument();
+  });
+
+  it('filters MCP servers by type', async () => {
+    const server = entry({ id: 'mcp', name: 'Analytics', type: ENTRY_MCP });
+    const data = view({ all: [CRED, server], forSite: [] });
+    render(<UnlockedScreen onLock={noop} onSignOut={noop} vaultClient={makeClient({ list: vi.fn(async () => data), sync: vi.fn(async () => data) })} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('combobox', { name: 'Entry type' }));
+    await user.click(screen.getByRole('option', { name: 'MCP server' }));
+    expect(screen.getByText('Analytics')).toBeInTheDocument();
+    expect(screen.queryByText('Example login')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Entry type: MCP server' })).toBeInTheDocument();
+  });
+
+  it('filters passkeys by type and finds one by name, service or account', async () => {
+    const passkey = entry({ id: 'passkey', name: 'Nordlys Bank', type: ENTRY_PASSKEY, username: 'alice@northwind.example', urlDomain: 'bank.test' });
+    const data = view({ all: [CRED, KEY, passkey], forSite: [] });
+    render(<UnlockedScreen onLock={noop} onSignOut={noop} vaultClient={makeClient({ list: vi.fn(async () => data), sync: vi.fn(async () => data) })} />);
+    const user = userEvent.setup();
+    const filter = await screen.findByRole('combobox', { name: 'Entry type' });
+    await user.click(filter);
+    await user.click(screen.getByRole('option', { name: 'Passkeys' }));
+    expect(screen.getByText('Nordlys Bank')).toBeInTheDocument();
+    expect(screen.queryByText('API token')).not.toBeInTheDocument();
+    expect(screen.queryByText('Example login')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'API key' }));
+    expect(screen.getByText('API token')).toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'All types' }));
+    expect(screen.getByText('Example login')).toBeInTheDocument();
+    for (const query of ['nordlys', 'bank.test', 'northwind']) {
+      await user.clear(screen.getByLabelText('Search entries'));
+      await user.type(screen.getByLabelText('Search entries'), query);
+      expect(screen.getByText('Nordlys Bank')).toBeInTheDocument();
+      expect(screen.queryByText('API token')).not.toBeInTheDocument();
+    }
   });
 
   it("filters by query and hides the for-this-site section while searching", async () => {
@@ -249,6 +289,21 @@ describe("UnlockedScreen", () => {
     expect(screen.getByLabelText("Filter vaults")).toBeInTheDocument();
     expect(screen.getByText("API token")).toBeInTheDocument();
     expect(screen.queryByText("Example login")).not.toBeInTheDocument();
+  });
+
+  it("finds an MCP server by its host and opens its own details", async () => {
+    const user = userEvent.setup();
+    const server = entry({ id: "mcp", name: "Analytics", type: ENTRY_MCP, host: "mcp.metrics.test" });
+    const all = { all: [CRED, KEY, server] };
+    render(<UnlockedScreen onLock={noop} onSignOut={noop} captureClient={makeCaptureClient()}
+      vaultClient={makeClient({ list: vi.fn(async () => view(all)), sync: vi.fn(async () => view(all)) })} />);
+    await screen.findByText("API token");
+    await user.type(screen.getByLabelText("Search entries"), "metrics.test");
+    await waitFor(() => expect(screen.queryByText("API token")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /Analytics/ }));
+    expect(await screen.findByRole("heading", { name: "Analytics" })).toBeInTheDocument();
+    expect(screen.getByText("Host")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /share/i })).not.toBeInTheDocument();
   });
 
   it("preserves the selected view and search while the active-tab projection changes", async () => {

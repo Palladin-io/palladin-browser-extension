@@ -61,6 +61,7 @@ export const vaultData = new Protocol2VaultDataService({
   cache: new IndexedDbProtocol2Cache(),
   session,
   keyEpochFloor,
+  apiUrl: () => serverConfig.apiUrl,
 });
 
 export const credentialWriter = new Protocol2CredentialWriter({

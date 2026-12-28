@@ -88,3 +88,14 @@ it('keeps an unsupported Entry deletable without reading, sharing or granting it
   await user.click(screen.getByRole('button', { name: 'Move to Recently Deleted' }));
   expect(deleteEntry).toHaveBeenCalledWith('vault-1', 'entry-1');
 });
+
+it('offers a passkey its details, logs, web panel and deletion, but no login, sharing or Agent access', async () => {
+  const send = vi.fn(async (command: { type: string }) => ({ ok: true as const, data: command.type === 'workspace/detail'
+    ? { fields: [{ id: 'passkey.rpId', label: '', type: 'text' as const, value: 'nordlys.example' }] } : { items: [], nextCursor: null } }));
+  render(<EntryDetail client={{} as VaultClient} workspaceClient={createWorkspaceClient(send)} onBack={vi.fn()} onGrants={vi.fn()} onLogs={vi.fn()} onShares={vi.fn()}
+    entry={{ id: 'entry-1', vaultId: 'vault-1', vaultName: 'Personal', name: 'Nordlys Bank', type: 4, username: 'alice@example.com', urlDomain: 'nordlys.example', updatedAt: '' }} />);
+  expect(await screen.findByText('nordlys.example')).toBeInTheDocument();
+  for (const name of ['Logs', 'Open web panel', 'Delete Entry']) expect(screen.getByRole('button', { name })).toBeEnabled();
+  for (const name of ['Log in', 'Fill', 'Share', 'Share history', 'Agent access', 'Scan authenticator QR code'])
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+});

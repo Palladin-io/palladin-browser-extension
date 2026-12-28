@@ -156,8 +156,9 @@ page main world  <-- window.postMessage -->  isolated world  <-- chrome Port -->
   live here. Zero crypto: it only ever receives a ready-to-use value after the
   worker has cleared every gate.
 - **Main-world content script** (`src/content/main/`) - runs in the PAGE's JS
-  context, so it is treated as untrusted. It is the slot for the future WebAuthn
-  interceptor and cannot reach `chrome.*` or secrets.
+  context, so it is treated as untrusted. It intercepts `navigator.credentials`
+  WebAuthn calls in top-level HTTPS documents and cannot reach `chrome.*` or
+  secrets; see `docs/AUTOFILL-POLICY.md` for the passkey gates.
 
 ### The message bridge (`src/shared/messaging/`)
 
@@ -178,9 +179,8 @@ page main world  <-- window.postMessage -->  isolated world  <-- chrome Port -->
 
 The fill path is designed as a registry of `FulfillmentStrategy` objects
 (`matches(context)` / `execute(entry, context)`): credentials fill DOM fields
-today; passkeys will answer an intercepted WebAuthn call tomorrow through the same
-contract and the same bridge. Do not special-case one credential type in a way
-that blocks the others.
+today; passkeys answer an intercepted WebAuthn call through the same bridge. Do
+not special-case one credential type in a way that blocks the others.
 
 ## Project Structure
 
@@ -198,7 +198,7 @@ src/
   popup/           # React 19 popup
   content/
     isolated/      # isolated-world content script (bridge enforcement)
-    main/          # main-world content script (WebAuthn slot)
+    main/          # main-world content script (WebAuthn interceptor)
   shared/
     messaging/     # typed bridge protocol, validation, Port names
 ```
@@ -225,10 +225,15 @@ src/
 ## Manifest & Permissions
 
 - **Least privilege.** Shared permissions are `storage`, `activeTab`, `alarms`,
-  and `scripting`; Chromium adds `nativeMessaging`, `offscreen`, `sidePanel`, and `webNavigation`.
+  and `scripting`; Chromium adds `nativeMessaging`, `offscreen`, `sidePanel`, and `webNavigation`;
+  Chromium and Firefox add `identity`.
   `webNavigation` is used for on-demand Agent login, shared-unlock, extension connect and
   capture frame/document identity checks; the Agent path installs no navigation
   listeners or history collection.
+  `identity` only opens the sign-in window of an MCP server's provider
+  (`launchWebAuthFlow`); it never reads a browser account. Access to the server and
+  its provider is an optional host permission, requested per host from the member's
+  click. See "MCP servers" in `docs/ARCHITECTURE.md` before touching `src/background/mcp/`.
   Firefox and Safari must not request `nativeMessaging` until their own reviewed
   native bridge adapters exist. Required hosts retain the packaged API origins;
   optional API/panel origins are granted only through extension-owned settings.

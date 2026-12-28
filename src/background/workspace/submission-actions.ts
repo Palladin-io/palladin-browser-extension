@@ -23,7 +23,7 @@ import type { EncryptedVaultSummary } from '../vault/protocol2/contracts';
 import type { VaultKeyEpochFloor } from '../vault/protocol2/key-epoch-floor';
 import type { Protocol2SessionAccessor, Protocol2VaultDataService } from '../vault/protocol2/service';
 import { openVaultDiscoveryKey } from '../vault/protocol2/vault-keys';
-import { VaultClientError } from '../vault/transport';
+import { authenticated } from './authenticated';
 import { WorkspaceError, type WorkspaceOperation } from './service';
 import {
   mergeSubmissionUpdate,
@@ -387,24 +387,8 @@ export class SubmissionActions {
     return { memberKey, userId, organizationId };
   }
 
-  private async withAuth<T>(operation: WorkspaceOperation, read: (token: string) => Promise<T>): Promise<T> {
-    let token = await this.deps.session.getAccessToken();
-    operation.assertCurrent();
-    if (!token) throw new WorkspaceError('locked');
-    try {
-      const result = await read(token);
-      operation.assertCurrent();
-      return result;
-    } catch (error) {
-      operation.assertCurrent();
-      if (!(error instanceof VaultClientError) || error.code !== 'unauthorized') throw error;
-      token = await this.deps.session.refreshAccessToken();
-      operation.assertCurrent();
-      if (!token) throw new WorkspaceError('session');
-      const result = await read(token);
-      operation.assertCurrent();
-      return result;
-    }
+  private withAuth<T>(operation: WorkspaceOperation, read: (token: string) => Promise<T>): Promise<T> {
+    return authenticated(this.deps.session, operation, read);
   }
 }
 

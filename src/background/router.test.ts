@@ -14,6 +14,6 @@ describe("routePortMessage", () => {
     expect(routePortMessage({ type: "bridge/hello", nonce: "n" })).toBeNull();
     expect(routePortMessage({ type: "bridge/ready" })).toBeNull();
     expect(routePortMessage({ type: "bridge/pong", at: 1 })).toBeNull();
-    expect(routePortMessage({ type: "webauthn/observed", kind: "get" })).toBeNull();
+    expect(routePortMessage({ type: "webauthn/cancel", requestId: "a".repeat(32) })).toBeNull();
   });
 });
