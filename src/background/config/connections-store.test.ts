@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ServerConfigStore, CONNECTIONS_CONFIG_KEY } from './server-config-store';
+import { ServerConfigStore, CONNECTIONS_CONFIG_KEY, SERVER_CONFIG_KEY } from './server-config-store';
 import type { Connection } from '../../shared/config/connection';
 
 const connection: Connection = { name: 'Own server', apiUrl: 'https://api.example.test', webUrl: 'https://panel.example.test/app', sharedUnlockEnabled: true, allowHttp: false };
@@ -8,6 +8,64 @@ function fixture() {
   const store = new ServerConfigStore({ get: async () => data, set: async values => { Object.assign(data, values); }, remove: async () => {} }, 'https://default.example.test');
   return { store, data };
 }
+const PACKAGED_API = 'https://api.packaged.example.test';
+const PACKAGED_PANEL = 'https://panel.packaged.example.test';
+function packagedFixture(data: Record<string, unknown> = {}, apiUrl = PACKAGED_API, webUrl = PACKAGED_PANEL) {
+  const storage = { get: async () => data, set: async (values: Record<string, unknown>) => { Object.assign(data, values); }, remove: async () => {} };
+  return { data, open: async () => { const store = new ServerConfigStore(storage, apiUrl, webUrl); await store.initialize(); return store; } };
+}
+describe('packaged connection', () => {
+  const environment = { apiUrl: PACKAGED_API, webOrigin: PACKAGED_PANEL };
+  it('admits the packaged panel when the user has saved nothing', async () => {
+    const f = packagedFixture();
+    const store = await f.open();
+    expect(store.sharedUnlockEnvironments).toEqual([environment]);
+    expect(store.connections).toEqual({ connections: [store.activeConnection], activeApiUrl: PACKAGED_API });
+    expect(f.data).toEqual({});
+  });
+  it('admits it when only the packaged API was saved by the older form', async () => {
+    for (const data of [{ [SERVER_CONFIG_KEY]: PACKAGED_API },
+      { [SERVER_CONFIG_KEY]: PACKAGED_API, [CONNECTIONS_CONFIG_KEY]: { connections: [], activeApiUrl: null } }]) {
+      expect((await packagedFixture(data).open()).sharedUnlockEnvironments).toEqual([environment]);
+    }
+  });
+  it('never applies to another API address', async () => {
+    const store = await packagedFixture({ [SERVER_CONFIG_KEY]: 'https://api.example.test' }).open();
+    expect(store.sharedUnlockEnvironments).toEqual([]);
+    expect(store.activeConnection).toBeUndefined();
+  });
+  it('keeps an explicit OFF and an explicitly chosen panel after a restart', async () => {
+    const f = packagedFixture();
+    const packaged = (await f.open()).activeConnection!;
+    await (await f.open()).saveConnection({ ...packaged, sharedUnlockEnabled: false });
+    expect((await f.open()).sharedUnlockEnvironments).toEqual([]);
+    await (await f.open()).saveConnection({ ...packaged, webUrl: 'https://own-panel.example.test' });
+    expect((await f.open()).sharedUnlockEnvironments).toEqual([{ apiUrl: PACKAGED_API, webOrigin: 'https://own-panel.example.test' }]);
+  });
+  it('does not return while another connection is saved but inactive', async () => {
+    const f = packagedFixture();
+    const store = await f.open();
+    await store.saveConnection(connection);
+    await store.save(PACKAGED_API);
+    expect(store.sharedUnlockEnvironments).toEqual([]);
+    expect((await f.open()).sharedUnlockEnvironments).toEqual([]);
+  });
+  it('fails closed on corrupted metadata, which may have held an explicit OFF', async () => {
+    const store = await packagedFixture({ [CONNECTIONS_CONFIG_KEY]: { connections: [connection, connection], activeApiUrl: connection.apiUrl } }).open();
+    expect(store.sharedUnlockEnvironments).toEqual([]);
+  });
+  it('is not authorized before stored settings are loaded', () => {
+    const store = new ServerConfigStore({ get: async () => ({}), set: async () => {}, remove: async () => {} }, PACKAGED_API, PACKAGED_PANEL);
+    expect(store.sharedUnlockEnvironments).toEqual([]);
+  });
+  it('does not stand in for HTTP consent', async () => {
+    for (const [api, web] of [['http://localhost:5000', PACKAGED_PANEL], [PACKAGED_API, 'http://localhost:5173']] as const) {
+      const store = await packagedFixture({}, api, web).open();
+      expect(store.sharedUnlockEnvironments).toEqual([]);
+      if (api.startsWith('http:')) expect(() => store.networkApiUrl).toThrow('HTTP requires consent');
+    }
+  });
+});
 describe('trusted connection configuration', () => {
   it('does not infer a trusted panel from a saved API', async () => {
     const f = fixture(); await f.store.initialize();
