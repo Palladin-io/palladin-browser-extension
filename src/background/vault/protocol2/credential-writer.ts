@@ -4,9 +4,11 @@ import type { ManualEntrySaveInput } from './service'
 import { buildVaultScriptPackage } from './script-package'
 import {
   buildCanonicalGrantEnvelope,
+  buildCanonicalGrantEnvelopeV5,
   canonicalGrantPolicyFieldId,
   createCapturedCredentialSecret,
   currentVaultPlaintext,
+  defaultCredentialAgentFieldAccess,
   GRANT_DELIVERY_POLICY,
   listCanonicalGrantableFieldIds,
   openCurrentMemberSecret,
@@ -18,6 +20,7 @@ import {
 type MemberSecretV1 = currentVaultPlaintext.MemberSecretV1
 import { isManualCustomFields } from '../commands'
 import type { TotpEntryRef } from '@shared/messaging/totp-capture'
+import { BROWSER_CHANNELS, isCredentialDeliveryMask, parseGrantMethods } from '@shared/workspace/grant-methods'
 import { openMemberVaultProjection } from '@shared/crypto/member-key'
 import { openVaultDiscoveryKey } from './vault-keys'
 import { matchesTab } from '@shared/security/domain'
@@ -164,10 +167,12 @@ export class Protocol2CredentialWriter {
     const edit = (previous: CredentialMemberSecret): CredentialMemberSecret => {
       if (!review) return { ...previous, content: { ...previous.content, password: credential.password } }
       const customFields = [...previous.content.customFields.filter(field => !isManualCustomFields([field])), ...(review.customFields ?? [])]
+      // A field added later reaches Agents like the web default, so an all-fields grant re-sealed below includes it.
+      const added = defaultCredentialAgentFieldAccess(customFields)
       return { ...previous, memberLabel: review.label,
         ...(selectedIcon !== undefined ? { icon: selectedIcon } : {}), ...(review.color !== undefined ? { color: review.color } : {}),
         agentFieldAccess: { ...Object.fromEntries(Object.entries(previous.agentFieldAccess).filter(([key]) => !key.startsWith('custom:'))),
-          ...Object.fromEntries(customFields.map(field => [field.id, previous.agentFieldAccess[field.id] ?? 'never'])) },
+          ...Object.fromEntries(customFields.map(field => [field.id, previous.agentFieldAccess[field.id] ?? added[field.id] ?? 'never'])) },
         content: { ...previous.content, username: review.username, password: review.password, url: review.url!,
           urlDomain: new URL(review.url!).hostname, notes: review.notes || null, customFields } }
     }
@@ -521,13 +526,16 @@ export class Protocol2CredentialWriter {
             ? scope.selectedFieldIds ?? scope.fieldIds : scope.fieldIds)
           .map((id) => canonicalGrantPolicyFieldId(secret.entryType, id)).filter((id) => grantable.has(id))
         if (approvedFieldIds.length === 0) throw new Error('Grant field policy changed')
-        grantEnvelopes.push(await buildCanonicalGrantEnvelope({
+        const approvedMethods = granularMethodsMask(grant.methods)
+        // Only GrantPayload v5 may carry Hermes or Playwright; other grants keep their existing payload version.
+        const build = approvedMethods & BROWSER_CHANNELS ? buildCanonicalGrantEnvelopeV5 : buildCanonicalGrantEnvelope
+        grantEnvelopes.push(await build({
           secret, organizationId: vault.organizationId, vaultId: vault.id, entryId: detail.id,
           grantId: grant.id, agentId: grant.agentId, agentPublicKey: grant.agentPublicKey, agentKeySuiteId: grant.agentKeySuiteId,
           entryRevision: revision, grantEnvelopeRevision: (BigInt(scope.grantEnvelopeRevision) + 1n).toString(),
           grantKeyVersion: scope.grantKeyVersion + 1, recipientKeyVersion: grant.recipientAgentKeyVersion,
           memberKeyGeneration: vault.memberKeyGeneration, approvedFieldIds,
-          approvedMethods: methodsMask(grant.methods), deliveryPolicy: GRANT_DELIVERY_POLICY[detail.deliveryPolicy],
+          approvedMethods, deliveryPolicy: GRANT_DELIVERY_POLICY[detail.deliveryPolicy],
           ...(grant.expiresAt ? { expiresAt: grant.expiresAt } : {}),
           ...(grant.queryLimit !== null ? { remainingUses: grant.queryLimit - (grant.queryCount ?? 0) } : {}),
         }))
@@ -608,11 +616,11 @@ function assertCoordinates(detail: EntryDetail, vault: EncryptedVaultSummary, en
     || (detail.state !== 'active' && detail.state !== 1)) throw new Error('Capture Entry scope changed')
 }
 
-function methodsMask(methods: string | null): number {
-  const bits: Record<string, number> = { get: 1, exec: 2, inject: 4 }
-  const names = methods?.toLowerCase().split(',').map((name) => name.trim()) ?? []
-  if (!names.length || names.some((name) => bits[name] === undefined)) throw new Error('Unsupported grant methods')
-  return names.reduce((mask, name) => mask | bits[name]!, 0)
+// Call belongs to FULL and MCP access; a granular envelope carrying it would be refused or corrupted.
+function granularMethodsMask(methods: string | null): number {
+  const mask = parseGrantMethods(methods)
+  if (!isCredentialDeliveryMask(mask)) throw new Error('Unsupported grant methods')
+  return mask
 }
 
 function methodStates(secret: MemberSecretV1): SignInBindingState[] {

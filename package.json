@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@microsoft/signalr": "10.0.0",
-    "@palladin/crypto": "0.22.0",
+    "@palladin/crypto": "0.25.0",
     "jsqr": "1.4.0",
     "lucide-react": "1.28.0",
     "qr": "0.7.2",
@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.2.0",
-    "@palladin/crypto-testing": "0.22.0",
+    "@palladin/crypto-testing": "0.25.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
