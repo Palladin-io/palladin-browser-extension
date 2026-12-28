@@ -95,6 +95,42 @@ describe('extension-owned share confirmation', () => {
     expect(await coordinator.view(requestId, target)).toMatchObject({ title: 'Synthetic login' });
   });
 
+  it('refuses an overlapping prepare that reuses a request ID still being prepared', async () => {
+    const { coordinator } = setup();
+    const first = coordinator.prepare(source, snapshot, requestId);
+    expect(await coordinator.prepare(source, { ...snapshot, title: 'Swapped' }, requestId)).toBe('unavailable');
+    expect(await first).toBe('pending');
+    expect(await coordinator.view(requestId, target)).toMatchObject({ title: 'Synthetic login' });
+  });
+
+  it('ends a handoff as cancelled when its window closed during a save that then failed', async () => {
+    const { coordinator, save } = setup();
+    await coordinator.prepare(source, snapshot, requestId);
+    let fail: ((error: Error) => void) | undefined;
+    save.mockImplementationOnce(() => new Promise<boolean>((_resolve, reject) => { fail = reject; }));
+    const confirming = coordinator.confirm(requestId, target, vaultId);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    coordinator.cancel(requestId, target);
+    expect(await coordinator.reconcile(source, requestId)).toBe('pending');
+    fail?.(new Error('frame gone'));
+    expect(await confirming).toBe('failed');
+    expect(await coordinator.reconcile(source, requestId)).toBe('cancelled');
+    expect(await coordinator.view(requestId, target)).toBeNull();
+  });
+
+  it('still saves when the window closed during a save that succeeded', async () => {
+    const { coordinator, save } = setup();
+    await coordinator.prepare(source, snapshot, requestId);
+    let finish: ((value: boolean) => void) | undefined;
+    save.mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve; }));
+    const confirming = coordinator.confirm(requestId, target, vaultId);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    coordinator.cancel(requestId, target);
+    finish?.(true);
+    expect(await confirming).toBe('saved');
+    expect(await coordinator.reconcile(source, requestId)).toBe('saved');
+  });
+
   it('keeps the handoff for a retry after a failed write', async () => {
     const { coordinator, save } = setup();
     await coordinator.prepare(source, snapshot, requestId);

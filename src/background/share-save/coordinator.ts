@@ -37,6 +37,9 @@ export class ShareSaveCoordinator {
   private pending: PendingShare | null = null;
   private lastOutcome: { source: ShareSource; requestId: string; status: 'cancelled' | 'saved'; at: number } | null = null;
   private committing = false;
+  private readonly preparing = new Set<string>();
+  /** A window closed while its save was in flight; a failed save then ends as cancelled instead of waiting for a retry. */
+  private cancelAfterCommit: PendingShare | null = null;
   private expiry: ReturnType<typeof setTimeout> | null = null;
   constructor(private readonly deps: ShareSaveDeps) {}
 
@@ -83,8 +86,15 @@ export class ShareSaveCoordinator {
   }
 
   async prepare(source: ShareSource, snapshot: ShareSnapshot, pageRequestId: string = crypto.randomUUID()): Promise<'unavailable' | 'locked' | 'pending'> {
-    // An open save window is bound to the request ID; a reused ID must not swap the Entry under it.
-    if (this.committing || this.pending?.pageRequestId === pageRequestId) return 'unavailable';
+    // An open save window is bound to the request ID; a reused ID, also one still being prepared,
+    // must not swap the Entry under it.
+    if (this.committing || this.pending?.pageRequestId === pageRequestId || this.preparing.has(pageRequestId)) return 'unavailable';
+    this.preparing.add(pageRequestId);
+    try { return await this.install(source, snapshot, pageRequestId); }
+    finally { this.preparing.delete(pageRequestId); }
+  }
+
+  private async install(source: ShareSource, snapshot: ShareSnapshot, pageRequestId: string): Promise<'unavailable' | 'locked' | 'pending'> {
     const status = await this.status(source);
     if (status !== 'ready') return status;
     if (new TextEncoder().encode(JSON.stringify(snapshot)).byteLength > 262_144) return 'unavailable';
@@ -96,6 +106,7 @@ export class ShareSaveCoordinator {
     const userId = await this.deps.userId();
     if (!keys || !userId || !await this.deps.currentSource(source)) return 'unavailable';
     // Do not discard an existing confirmation when a replacement is rejected.
+    if (this.committing || this.pending?.pageRequestId === pageRequestId) return 'unavailable';
     this.clear();
     this.pending = { pageRequestId, source, snapshot, keys, userId, preparedAt: this.deps.now() };
     const prepared = this.pending;
@@ -160,10 +171,10 @@ export class ShareSaveCoordinator {
 
   cancel(requestId: string, target: ShareTarget): void {
     const value = this.find(requestId, target);
-    if (value && !this.committing) {
-      this.remember('cancelled', value);
-      this.clear();
-    }
+    if (!value) return;
+    if (this.committing) { this.cancelAfterCommit = value; return; }
+    this.remember('cancelled', value);
+    this.clear();
   }
 
   /** A failed write keeps the handoff until its deadline so the user can retry; a stale one is discarded. */
@@ -172,6 +183,7 @@ export class ShareSaveCoordinator {
     const value = this.find(requestId, target);
     if (!value || this.committing) return 'failed';
     this.committing = true;
+    let saved = false;
     try {
       await this.assertLive(value);
       const vaults = await this.deps.vaults();
@@ -181,12 +193,20 @@ export class ShareSaveCoordinator {
         await this.assertLive(value);
         if (!await authorized()) throw new Error('Share review is no longer authorized');
       };
-      if (!await this.deps.save(value.snapshot, vaultId, assertCurrent)) return 'failed';
+      saved = await this.deps.save(value.snapshot, vaultId, assertCurrent);
+      if (!saved) return 'failed';
       this.remember('saved', value);
       if (this.pending === value) this.clear();
       return 'saved';
     } catch { return 'failed'; }
-    finally { this.committing = false; }
+    finally {
+      this.committing = false;
+      if (!saved && this.cancelAfterCommit === value && this.pending === value) {
+        this.remember('cancelled', value);
+        this.clear();
+      }
+      this.cancelAfterCommit = null;
+    }
   }
 }
 

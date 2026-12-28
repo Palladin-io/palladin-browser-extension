@@ -19,7 +19,7 @@ export function startShareSaveBridge(page: Window, send: (message: unknown) => P
       if (!valid.success || valid.data.requestId !== parsed.data.requestId) return;
       // The page learns "pending" only once the extension's own save window is showing. A window that
       // cannot open leaves nothing to confirm in, so the caller cancels its handoff.
-      const answer = valid.data.status === 'pending' && !await openReview(parsed.data.requestId)
+      const answer = parsed.data.type === 'prepare' && valid.data.status === 'pending' && !await openReview(parsed.data.requestId)
         ? { ...valid.data, status: 'unavailable' as const } : valid.data;
       page.postMessage(answer, page.location.origin);
     }).catch(() => {

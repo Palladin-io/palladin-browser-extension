@@ -80,6 +80,19 @@ describe('isolated share bridge save window', () => {
     expect(post).toHaveBeenCalledWith({ channel: SHARE_SAVE_CHANNEL, type: 'response', requestId, status }, window.location.origin);
     stop();
   });
+  it('does not reopen the save window when the page reconciles a pending handoff', async () => {
+    window.history.replaceState(null, '', `/share/${id}`);
+    const send = vi.fn(async () => ({ channel: SHARE_SAVE_CHANNEL, type: 'response', requestId, status: 'pending' }));
+    const openReview = vi.fn(async () => false);
+    const post = vi.spyOn(window, 'postMessage');
+    const stop = startShareSaveBridge(window, send, openReview);
+    window.dispatchEvent(new MessageEvent('message', { source: window, origin: window.location.origin,
+      data: { channel: SHARE_SAVE_CHANNEL, type: 'reconcile', requestId } }));
+    await vi.waitFor(() => expect(post).toHaveBeenCalledOnce());
+    expect(openReview).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledWith({ channel: SHARE_SAVE_CHANNEL, type: 'response', requestId, status: 'pending' }, window.location.origin);
+    stop();
+  });
   it('does not open a window for a handoff the worker refused', async () => {
     window.history.replaceState(null, '', `/share/${id}`);
     const send = vi.fn(async () => ({ channel: SHARE_SAVE_CHANNEL, type: 'response', requestId, status: 'locked' }));
