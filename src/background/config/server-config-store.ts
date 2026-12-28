@@ -16,8 +16,18 @@ export class ServerConfigStore {
   private initialized = false;
   private state: ConnectionsState = { connections: [], activeApiUrl: null };
 
-  get connections(): ConnectionsState { return this.state; }
-  get activeConnection(): Connection | undefined { return this.state.connections.find(item => item.apiUrl === this.state.activeApiUrl); }
+  private connectionsReadable = false;
+  private readonly packagedState: ConnectionsState | null;
+
+  /** Saved connections or, while the user has saved none, the reviewed pair packaged with this build. */
+  get connections(): ConnectionsState {
+    return this.packagedState && this.connectionsReadable && this.state.connections.length === 0
+      && this.currentApiUrl === this.packagedState.activeApiUrl ? this.packagedState : this.state;
+  }
+  get activeConnection(): Connection | undefined {
+    const { connections, activeApiUrl } = this.connections;
+    return connections.find(item => item.apiUrl === activeApiUrl);
+  }
   get sharedUnlockEnvironments() {
     const active = this.activeConnection;
     return active?.sharedUnlockEnabled ? [{ apiUrl: active.apiUrl, webOrigin: new URL(active.webUrl).origin }] : [];
@@ -26,10 +36,15 @@ export class ServerConfigStore {
   constructor(
     private readonly storage: LocalStorageArea,
     fallbackApiUrl: string,
+    packagedWebUrl?: string,
   ) {
     const normalized = normalizeServerUrl(fallbackApiUrl);
     if (normalized === null) throw new Error("Invalid packaged server URL");
     this.currentApiUrl = normalized;
+    // An HTTP address yields no packaged connection: it always needs the user's own consent.
+    const packaged = packagedWebUrl === undefined ? null : parseConnection({ name: packagedWebUrl.slice(0, 80),
+      apiUrl: normalized, webUrl: packagedWebUrl, sharedUnlockEnabled: true, allowHttp: false });
+    this.packagedState = packaged && Object.freeze({ connections: Object.freeze([packaged]), activeApiUrl: packaged.apiUrl });
   }
 
   get networkApiUrl(): string {
@@ -59,6 +74,8 @@ export class ServerConfigStore {
     }
     const connections = await this.storage.get(CONNECTIONS_CONFIG_KEY);
     const parsed = parseState(connections[CONNECTIONS_CONFIG_KEY]);
+    // Unreadable metadata may have held an explicit OFF, so it does not fall back to the packaged pair.
+    this.connectionsReadable = parsed !== null || connections[CONNECTIONS_CONFIG_KEY] === undefined;
     if (parsed) {
       this.state = parsed;
       if (this.activeConnection) this.currentApiUrl = this.activeConnection.apiUrl;
