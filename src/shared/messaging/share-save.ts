@@ -15,12 +15,15 @@ const nativeTypes: Readonly<Record<string, z.infer<typeof field>['type']>> = {
   'creditCard.cardholderName': 'text', 'creditCard.cardNumber': 'concealed',
   'creditCard.cvv': 'concealed', 'creditCard.expiryMonth': 'text',
   'creditCard.expiryYear': 'text', 'creditCard.billingAddress': 'multiline',
+  'passkey.credentialId': 'text', 'passkey.rpId': 'text', 'passkey.rpName': 'text', 'passkey.userHandle': 'text',
+  'passkey.username': 'text', 'passkey.userDisplayName': 'text', 'passkey.algorithm': 'text',
+  'passkey.privateKey': 'concealed', 'passkey.createdAt': 'text', 'passkey.fido2Extensions': 'multiline',
   notes: 'multiline', description: 'multiline',
 };
 export const shareSnapshot = z.strictObject({
   schema: z.literal('palladin.entry-share.v1'),
   title: z.string().min(1).max(512),
-  entryType: z.enum(['key', 'credential', 'script', 'creditCard']),
+  entryType: z.enum(['key', 'credential', 'script', 'creditCard', 'passkey']),
   fields: z.array(field).min(1).max(256),
 }).refine(value => new Set(value.fields.map(item => item.id)).size === value.fields.length)
   .refine(value => value.fields.every(item => item.id.startsWith('custom:') && item.id.length > 7
@@ -34,15 +37,21 @@ export const shareSnapshot = z.strictObject({
     const required = value.entryType === 'credential' ? ['credential.username', 'credential.password']
       : value.entryType === 'key' ? ['key.value']
         : value.entryType === 'script' ? ['script.source', 'script.interpreter']
-          : ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'];
+          : value.entryType === 'passkey'
+            ? ['passkey.credentialId', 'passkey.rpId', 'passkey.username', 'passkey.algorithm', 'passkey.privateKey']
+            : ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'];
     return required.every(id => ids.has(id));
   });
 export type ShareSnapshot = z.infer<typeof shareSnapshot>;
 
 export const SHARE_SAVE_CHANNEL = 'palladin.entry-share.extension-save.v1';
 const requestId = z.string().uuid();
+export const isSharePageRequestId = (value: unknown): value is string => requestId.safeParse(value).success;
 export const sharePageRequest = z.discriminatedUnion('type', [
-  z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('status'), requestId }),
+  // A page asks with `entryType: 'passkey'` before offering a passkey: an extension without
+  // passkey support rejects the unknown member, so the page falls back to saving on the web.
+  z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('status'), requestId,
+    entryType: z.literal('passkey').optional() }),
   z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('prepare'), requestId,
     snapshot: shareSnapshot }),
   z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('reconcile'), requestId }),
@@ -54,9 +63,27 @@ export const sharePageResponse = z.strictObject({
 });
 export type SharePageResponse = z.infer<typeof sharePageResponse>;
 
-export const sharePopupCommand = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('share-save/get') }),
-  z.strictObject({ type: z.literal('share-save/confirm'), pendingId: z.string().uuid(), vaultId: z.string().uuid() }),
-  z.strictObject({ type: z.literal('share-save/cancel'), pendingId: z.string().uuid() }),
+/** Commands of the share-save review in the capture-only extension frame; the capability binds the handoff. */
+export const SHARE_SAVE_FRAME_CHANNEL = 'palladin.share-save.frame.v1' as const;
+export interface ShareSaveReview {
+  readonly title: string;
+  readonly entryType: ShareSnapshot['entryType'];
+  readonly account?: string;
+  readonly vaults: readonly { readonly id: string; readonly name: string }[];
+}
+export type ShareSaveFrameCommand = { readonly channel: typeof SHARE_SAVE_FRAME_CHANNEL } & (
+  | { readonly type: 'get' }
+  | { readonly type: 'save'; readonly vaultId: string }
+  | { readonly type: 'cancel' }
+);
+export type ShareSaveFrameResult =
+  | { readonly status: 'share'; readonly review: ShareSaveReview }
+  | { readonly status: 'saved' | 'failed' | 'dismissed' | 'stale' };
+const shareSaveFrameCommand = z.discriminatedUnion('type', [
+  z.strictObject({ channel: z.literal(SHARE_SAVE_FRAME_CHANNEL), type: z.literal('get') }),
+  z.strictObject({ channel: z.literal(SHARE_SAVE_FRAME_CHANNEL), type: z.literal('save'), vaultId: z.string().uuid() }),
+  z.strictObject({ channel: z.literal(SHARE_SAVE_FRAME_CHANNEL), type: z.literal('cancel') }),
 ]);
-export type SharePopupCommand = z.infer<typeof sharePopupCommand>;
+export function isShareSaveFrameCommand(raw: unknown): raw is ShareSaveFrameCommand {
+  return shareSaveFrameCommand.safeParse(raw).success;
+}

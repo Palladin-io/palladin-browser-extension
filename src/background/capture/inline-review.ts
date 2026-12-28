@@ -20,6 +20,8 @@ export interface InlineCaptureReviewDependencies {
   candidate(kind: InlineCaptureKind, id: string, source: SecretCaptureSource): Promise<boolean>;
   /** The refusal shown when an authorized-looking operation can no longer reach its capture; defaults to stale. */
   refusal?(kind: InlineCaptureKind, id: string): Promise<InlineCaptureReviewResult>;
+  /** A review closed before it reached a final answer, e.g. its frame or owner disconnected. */
+  abandoned?(kind: InlineCaptureKind, captureId: string, source: SecretCaptureSource): void;
   dispatch(command: InlineCaptureReviewCommand, source: SecretCaptureSource, captureId: string, authorized: () => Promise<boolean>): Promise<InlineCaptureReviewResult>;
 }
 interface Session extends Request {
@@ -43,7 +45,11 @@ export class InlineCaptureReviewSessions {
   private readonly ownerEpochs = new WeakMap<object, number>();
   constructor(private readonly deps: InlineCaptureReviewDependencies) { this.now = deps.now ?? Date.now; }
   clear(): void { this.epoch++; this.sessions.clear(); for(const key of this.drafts.keys())this.dropDraft(key); }
-  revokeOwner(owner: object): void { this.ownerEpochs.set(owner, (this.ownerEpochs.get(owner) ?? 0) + 1); for (const [key, session] of this.sessions) if (session.owner === owner || session.port === owner) this.sessions.delete(key); }
+  revokeOwner(owner: object): void {
+    this.ownerEpochs.set(owner, (this.ownerEpochs.get(owner) ?? 0) + 1);
+    for (const [key, session] of this.sessions) if (session.owner === owner || session.port === owner) { this.sessions.delete(key); this.abandon(session); }
+  }
+  private abandon(session: Session): void { if (!session.terminal) this.deps.abandoned?.(session.kind, session.captureId, session.source); }
   revokeTab(tabId: number): void { this.epoch++; for(const [key,value] of this.drafts)if(value.session.source.tabId===tabId)this.dropDraft(key); for (const [key, session] of this.sessions) if (session.source.tabId === tabId) this.sessions.delete(key); }
   private live(key: string, session: Session): boolean {
     return this.sessions.get(key) === session && session.generation === this.deps.sessionGeneration() && session.expires > this.now();
@@ -52,7 +58,7 @@ export class InlineCaptureReviewSessions {
     try {
       if (sender.id !== this.deps.runtimeId || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)
         || sender.tab?.incognito || !inlineDocumentLifecycle(this.deps.frameUrl, sender.documentLifecycle) || !sender.url || new URL(sender.url).protocol !== 'https:'
-        || !['login','secret','totp','passkey'].includes(request.kind) || !request.captureId || request.captureId.length > 256 || !request.documentId || request.documentId.length > 128) return null;
+        || !['login','secret','totp','passkey','share'].includes(request.kind) || !request.captureId || request.captureId.length > 256 || !request.documentId || request.documentId.length > 128) return null;
       const resolvingEpoch=this.epoch, resolvingOwnerEpoch=this.ownerEpochs.get(owner);
       const source = this.deps.resolveSource ? await this.deps.resolveSource(sender, request.documentId)
         : sender.documentId ? { tabId: sender.tab!.id!, frameId: 0, browserDocumentId: sender.documentId, topDocumentId: sender.documentId, documentId: request.documentId, url: sender.url } : null;
@@ -82,9 +88,9 @@ export class InlineCaptureReviewSessions {
     session.port = port; session.frame = { ...sender, tab: sender.tab ? { ...sender.tab } : undefined };
     try {
       if (!await this.deps.verifyFrameParent(sender, session.source) || !await this.deps.current(session.source)
-        || !await this.deps.attest(session.source, sender, 'connect') || !this.live(key, session)) { this.sessions.delete(key); return false; }
+        || !await this.deps.attest(session.source, sender, 'connect') || !this.live(key, session)) { this.sessions.delete(key); this.abandon(session); return false; }
       return true;
-    } catch { this.sessions.delete(key); return false; }
+    } catch { this.sessions.delete(key); this.abandon(session); return false; }
   }
   async dispatch(raw: unknown, sender: chrome.runtime.MessageSender, port: object): Promise<InlineCaptureReviewResult> {
     if (!isInlineCaptureReviewCommand(raw, isManualEntrySaveInput)) return { status: 'stale' };

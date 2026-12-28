@@ -13,8 +13,8 @@ interface Props {
   onIdentity?(): void;
   busy?: boolean; disabled?: boolean; error?: string;
   onMute?(): void;
-  /** Replaces "Detected on {origin}" under the title. */
-  source?: string;
+  /** Replaces "Detected on {origin}" under the title; `null` leaves the title alone. */
+  source?: string | null;
   /** Keeps the title visible while the fields are open. */
   titled?: boolean;
   /** Replaces Dismiss; it stays available in the failed stage too. */
@@ -55,7 +55,7 @@ export function CaptureReview(props: Props): React.JSX.Element {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setMenuOpen(true); }
     }}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></button>;
   return <CaptureTransition><section className="capture-review" data-stage={props.stage} data-titled={props.titled} aria-label={props.title}>
-    {!footerSaved ? <div className="capture-review-heading-wrap" aria-hidden={props.stage === 'review' && !props.titled}><div><div className="capture-review-heading"><h3>{props.title}</h3><p>{props.source ?? t('captureReview.source', { origin: props.origin })}</p></div></div></div> : null}
+    {!footerSaved ? <div className="capture-review-heading-wrap" aria-hidden={props.stage === 'review' && !props.titled}><div><div className="capture-review-heading"><h3>{props.title}</h3>{props.source === null ? null : <p>{props.source ?? t('captureReview.source', { origin: props.origin })}</p>}</div></div></div> : null}
     <div className="entry-identity-card capture-review-identity">{props.onIdentity ? <button type="button" className="capture-review-identity-link" aria-label={props.name} onClick={props.onIdentity}><EntryIcon {...props.identity} /></button> : <EntryIcon {...props.identity} />}{identityText}{props.identityTrailing}</div>
     {props.stage === 'failed' && props.failure ? <p className="capture-review-failure" role="alert">{props.failure}</p> : null}
     <div className="capture-review-expansion" inert={props.stage !== 'review'} aria-hidden={props.stage !== 'review'}><div><div className="capture-review-fields">{!footerSaved ? props.children : null}</div></div></div>
