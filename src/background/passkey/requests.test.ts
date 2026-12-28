@@ -272,3 +272,74 @@ function derToRaw(der: Uint8Array): Uint8Array {
   }
   return out;
 }
+
+describe('PasskeyRequests agent sign-in', () => {
+  const documentId = source.documentId;
+  const assertion = { credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', authenticatorData: 'AAAA', signature: 'AAAA', userHandle: null };
+
+  it('hands the first explicit request of the armed document to the Agent, even while locked', async () => {
+    const subject = setup({ status: 'locked' });
+    const arm = subject.requests.armAgent(source.tabId, documentId, 'example.com');
+    expect(await subject.requests.begin(source, requestId, get())).toEqual({ status: 'agent' });
+    const request = await arm.request;
+    if (request.outcome !== 'request') throw new Error('request expected');
+    expect(request).toMatchObject({ requestId, origin: 'https://login.example.com', rpId: 'example.com', allowCredentials: [] });
+    expect(JSON.parse(new TextDecoder().decode(fromBase64Url(request.clientDataJSON))))
+      .toEqual({ type: 'webauthn.get', challenge, origin: 'https://login.example.com', crossOrigin: false });
+    // Only the first request: the next one is the member's again.
+    expect(await subject.requests.begin(source, 'b'.repeat(32), get())).toEqual({ status: 'locked' });
+    expect(await subject.requests.answerAgent(source.tabId, requestId, assertion)).toBe(true);
+    expect(subject.settled).toEqual([{ requestId, result: { status: 'credential', credential: {
+      kind: 'get', id: assertion.credentialId, clientDataJSON: request.clientDataJSON, authenticatorData: 'AAAA', signature: 'AAAA', userHandle: null } } }]);
+    expect(await subject.requests.answerAgent(source.tabId, requestId, assertion)).toBe(false);
+  });
+
+  it.each([
+    ['another document', { ...source, documentId: 'e'.repeat(32) }, get(), 'navigated'],
+    ['another rpId', source, get({ rpId: 'login.example.com' }), 'navigated'],
+    ['a document the browser no longer shows', source, get(), 'navigated'],
+  ] as const)('ends the arm for %s without reaching the Agent', async (name, from, request, outcome) => {
+    const subject = setup();
+    if (name === 'a document the browser no longer shows') vi.mocked(subject.deps.current).mockResolvedValue(false);
+    const arm = subject.requests.armAgent(source.tabId, documentId, 'example.com');
+    expect(await subject.requests.begin(from, requestId, request)).not.toEqual({ status: 'agent' });
+    expect(await arm.request).toEqual({ outcome });
+  });
+
+  it('ignores conditional requests and ends on navigation or timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const subject = setup();
+      const arm = subject.requests.armAgent(source.tabId, documentId, 'example.com');
+      expect(await subject.requests.begin(source, requestId, get({ conditional: true }))).not.toEqual({ status: 'agent' });
+      subject.requests.navigated(source.tabId);
+      expect(await arm.request).toEqual({ outcome: 'navigated' });
+      const late = subject.requests.armAgent(source.tabId, documentId, 'example.com');
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(await late.request).toEqual({ outcome: 'timeout' });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('leaves the request to the member when the operation closes during the document probe', async () => {
+    const subject = setup({ status: 'locked' });
+    let probe!: (current: boolean) => void;
+    vi.mocked(subject.deps.current).mockImplementationOnce(() => new Promise<boolean>(resolve => { probe = resolve; }));
+    const arm = subject.requests.armAgent(source.tabId, documentId, 'example.com');
+    const begun = subject.requests.begin(source, requestId, get());
+    await vi.waitFor(() => expect(probe).toBeDefined());
+    arm.disarm();
+    probe(true);
+    expect(await begun).toEqual({ status: 'locked' });
+    expect(await arm.request).toEqual({ outcome: 'timeout' });
+    expect(await subject.requests.answerAgent(source.tabId, requestId, null)).toBe(false);
+  });
+
+  it('refuses the page without the browser prompt when the Agent cannot sign', async () => {
+    const subject = setup();
+    void subject.requests.armAgent(source.tabId, documentId, 'example.com');
+    await subject.requests.begin(source, requestId, get());
+    expect(await subject.requests.answerAgent(source.tabId, 'f'.repeat(32), assertion)).toBe(false);
+    expect(await subject.requests.answerAgent(source.tabId, requestId, null)).toBe(false);
+    expect(subject.settled).toEqual([{ requestId, result: { status: 'aborted' } }]);
+  });
+});

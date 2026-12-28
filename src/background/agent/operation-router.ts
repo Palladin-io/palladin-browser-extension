@@ -152,6 +152,11 @@ export class NativeOperationRouter {
   }
 
   private async finishClose(operationId: string, operation: Operation): Promise<void> {
+    // A closed operation never answers a page; an armed passkey request ends without a signature.
+    operation.session.passkey?.disarm();
+    const passkey = operation.session.passkey;
+    operation.session.passkey = null;
+    if (passkey?.requestId) await operation.deps.answerPasskey?.(passkey.tabId, passkey.requestId, null).catch(() => false);
     await cancelPendingDeferred(operation.deps, operation.session);
     // Keep the reservation while an already-started page operation settles.
     await operation.pending?.catch(() => undefined);
