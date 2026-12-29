@@ -2,6 +2,7 @@ import type { currentVaultPlaintext, CanonicalEntryEnvelopes, buildCanonicalGran
 import type { EntryGrantContext } from './grant-context'
 import { z } from 'zod'
 
+import type { LoginAddressReport, ReportAnswer } from '../../signin/login-address-reports'
 import { VaultClientError, type FetchLike } from '../transport'
 import {
   canonicalEntryDetailSchema,
@@ -61,6 +62,9 @@ const entryUsageSchema = z.object({
   payload: z.string().nullable(),
 })
 type EntryUsageDocument = z.infer<typeof entryUsageSchema>
+
+/** The items are supplied by other users; `LoginAddressCatalog` checks each one. */
+const loginCatalogSchema = z.object({ items: z.array(z.unknown()) })
 
 const createEntryResponseSchema = z.object({
   id: z.string().uuid(),
@@ -204,6 +208,27 @@ export class Protocol2VaultClient {
     if (response.status === 409) return false
     if (!response.ok) throw new VaultClientError('network', 'Entry usage update failed')
     return true
+  }
+
+  /** The whole published catalog, or null when `etag` is still current. */
+  async getLoginAddressCatalog(
+    accessToken: string,
+    etag: string | null,
+    signal: AbortSignal,
+  ): Promise<{ etag: string | null; items: unknown[] } | null> {
+    const response = await this.request('/api/login-addresses/catalog', accessToken, {
+      cache: 'no-store', signal, ...(etag === null ? {} : { headers: { 'if-none-match': etag } }),
+    })
+    if (response.status === 304) return null
+    const { items } = await this.parse(response, loginCatalogSchema)
+    return { etag: response.headers.get('etag'), items }
+  }
+
+  async reportLoginAddress(accessToken: string, report: LoginAddressReport, signal: AbortSignal): Promise<ReportAnswer> {
+    const response = await this.request('/api/login-addresses/observations', accessToken, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(report), signal,
+    })
+    return response.ok ? 'accepted' : response.status === 400 ? 'rejected' : 'later'
   }
 
   async getCatalogIcon(accessToken: string, assetId: string): Promise<currentVaultPlaintext.PublicAssetVaultIconV1> {

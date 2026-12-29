@@ -161,4 +161,88 @@ describe("entry usage order", () => {
     expect(usage.rank("v", "0")).toBe(-1);
     expect(usage.rank("v", "1")).toBeGreaterThan(-1);
   });
+
+  describe("login addresses", () => {
+    const home = "www.example.com", login = "https://accounts.example.com/login";
+    const seal = (document: unknown) => `sealed:${btoa(JSON.stringify(document))}`;
+    const contents = (payload: string | null) => JSON.parse(atob(payload!.slice(7))) as Record<string, unknown>;
+
+    it("restores an address after a lock and gives it to another browser", async () => {
+      const storage = browserStorage(), { session } = server();
+      const first = new EntryUsage(storage), second = new EntryUsage(browserStorage());
+      first.open(session()); await first.ready();
+      first.rememberLoginAddress(home, login);
+      await settle();
+      expect(JSON.stringify(storage.data)).not.toContain("example.com");
+      first.close();
+      expect(first.loginAddress(home)).toBeNull();
+      first.open(session()); await first.sync();
+      expect(first.loginAddress(home)).toMatchObject({ loginUrl: login, failed: false });
+      second.open(session()); await second.ready();
+      expect(second.loginAddress(home)).toMatchObject({ loginUrl: login });
+    });
+
+    it("does not let another browser bring a failed address back", async () => {
+      const { session } = server();
+      const first = new EntryUsage(browserStorage(), () => 1_000), second = new EntryUsage(browserStorage(), () => 1_000);
+      first.open(session()); await first.ready();
+      first.rememberLoginAddress(home, login); await first.sync();
+      second.open(session()); await second.ready();
+      first.failLoginAddress(home, login); await first.sync();
+      await second.sync(); await first.sync();
+      expect(first.loginAddress(home)?.failed).toBe(true);
+      expect(second.loginAddress(home)?.failed).toBe(true);
+    });
+
+    it("never returns a stored address of another site", async () => {
+      const { session, stored } = server();
+      Object.assign(stored, { revision: 1, memberKeyVersion: 1, payload: seal({ version: 1, entries: [],
+        loginAddresses: [{ siteHost: home, loginUrl: "https://evil.example.net/login", failed: false, usedAt: 1 }] }) });
+      const usage = new EntryUsage(browserStorage());
+      usage.open(session()); await usage.ready();
+      expect(usage.loginAddress(home)).toBeNull();
+    });
+
+    it("opens a document from the client that knew no addresses and leaves it unchanged", async () => {
+      const { session, stored } = server();
+      const old = { revision: 1, memberKeyVersion: 1, payload: seal({ version: 1, entries: [{ vaultId: "v", entryId: "a", usedAt: 5 }] }) };
+      Object.assign(stored, old);
+      const usage = new EntryUsage(browserStorage());
+      usage.open(session()); await usage.sync();
+      expect(usage.rank("v", "a")).toBe(5);
+      expect(stored).toEqual(old);
+    });
+
+    it("keeps fields it does not know, in the document and in its items, when two browsers merge", async () => {
+      const { session, stored } = server();
+      const first = new EntryUsage(browserStorage(), () => 10), second = new EntryUsage(browserStorage(), () => 20);
+      first.open(session()); second.open(session()); await Promise.all([first.ready(), second.ready()]);
+      Object.assign(stored, { revision: 1, memberKeyVersion: 1, payload: seal({ version: 1, future: { b: 1, a: [2] },
+        entries: [{ vaultId: "v", entryId: "a", usedAt: 5, note: "entry" }],
+        loginAddresses: [{ siteHost: home, loginUrl: login, failed: false, usedAt: 5, note: "address" }] }) });
+      await first.sync();
+      first.remember("v", "a"); second.remember("v", "b"); second.rememberLoginAddress("other.example.org", "https://other.example.org/login");
+      await Promise.all([first.sync(), second.sync()]); await first.sync();
+      const document = contents(stored.payload);
+      expect(document).toMatchObject({ version: 1, future: { b: 1, a: [2] } });
+      expect(document.entries).toEqual(expect.arrayContaining([
+        { vaultId: "v", entryId: "a", usedAt: 10, note: "entry" }, { vaultId: "v", entryId: "b", usedAt: 20 }]));
+      expect(document.loginAddresses).toEqual(expect.arrayContaining([
+        expect.objectContaining({ siteHost: home, note: "address" }), expect.objectContaining({ siteHost: "other.example.org" })]));
+      const { revision } = stored;
+      await first.sync(); await second.sync();
+      expect(stored.revision).toBe(revision);
+    });
+
+    it("keeps the 150 most recent addresses and skips one too long to store", () => {
+      let now = 0;
+      const usage = new EntryUsage(undefined, () => ++now);
+      for (let index = 0; index <= 150; index++) usage.rememberLoginAddress(`s${index}.example.com`, `https://s${index}.example.com/login`);
+      expect(usage.loginAddress("s0.example.com")).toBeNull();
+      expect(usage.loginAddress("s1.example.com")).not.toBeNull();
+      const long = `${"a.".repeat(60)}example.com`;
+      usage.rememberLoginAddress(long, `https://${long}/${"a/".repeat(90)}`);
+      expect(usage.loginAddress(long)).toBeNull();
+    });
+  });
 });

@@ -1,7 +1,8 @@
 # Extension telemetry
 
 The distributed extension has no PostHog SDK and general capture is disabled.
-The only exceptions are the anonymous compatibility reports below.
+The only exceptions are the anonymous compatibility reports below. Login address votes, also below,
+are a product feature sent to the Palladin API, not analytics.
 `EXTENSION_TELEMETRY_RELEASED` is a compile-time false gate. The reserved
 `setAnalyticsTransport` hook does not retain or call its argument; a project key
 alone also cannot enable capture. Calls create no event object, identifier,
@@ -11,8 +12,8 @@ attempt to bypass that boundary.
 Autofill, native messaging and synchronization work independently of analytics.
 Page URLs, paths, query strings, browsing history, DOM, form values, account
 identifiers and Vault contents are never analytics payloads. The only site data
-ever sent is a bare public hostname (or registrable domain) in the compatibility
-reports below. The existing `ex:` event-name vocabulary is a
+ever sent to analytics is a bare public hostname (or registrable domain) in the
+compatibility reports below. The existing `ex:` event-name vocabulary is a
 reserved interface, not evidence that events are collected.
 
 Future telemetry requires an explicit product contract for purpose and scope,
@@ -80,3 +81,35 @@ and fail-silent behavior as the site-compatibility report.
   text, attribute, field value, path, query, OAuth parameter value, Entry,
   Vault or installation identifier is sent. Incognito tabs are not observed.
 
+## Shared login address catalog
+
+Product-owner decision 2026-12-29: users help each other find login pages. This is not
+analytics: nothing goes to PostHog. The extension calls the user's configured Palladin API as
+the signed-in account. **Login page paths, not only hostnames, leave the browser here.**
+
+Sent, `POST /api/login-addresses/observations`, exactly three fields:
+
+- `siteHost`: the host of the saved Credential;
+- `loginUrl`: `https://` host and path of the login page. Never a query, fragment, port or
+  userinfo, and never a path that looks one-time (see "Login addresses" in
+  [AUTOFILL-POLICY.md](AUTOFILL-POLICY.md));
+- `outcome`: `worked` or `failed`.
+
+When:
+
+- `worked`: after a confirmed successful sign-in, and only if the downloaded catalog does not
+  contain that address. An address that contains the username, or its part before `@`, stays private.
+- `failed`: when an address from the catalog led to no login form. An address that is not in the
+  catalog is not reported as failed.
+- Each address at most once per account and browser, 1 to 24 hours after the event (random), at most
+  one per 15-minute sync, only while unlocked. The waiting list survives a restart only sealed with a key
+  derived from the Member private key (`palladin.login-address-reports.v1`).
+- Never from a private window, a muted site or with the sign-in toast turned off.
+
+Received, `GET /api/login-addresses/catalog`: the whole published catalog, at most daily while
+unlocked. There is no request per site.
+
+The request is authenticated, so the server can see the account and the address together while it
+handles the request. What it keeps is a backend rule: a keyed vote that does not name the user, a UTC
+date and a daily counter without hosts. The extension cannot prove that rule.
+Usernames, passwords, Entry or Vault identifiers and page content are never sent.

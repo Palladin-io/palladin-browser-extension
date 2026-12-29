@@ -259,7 +259,8 @@ anonymous site-compatibility report (`ex:autofill:submit-action-missing` and
 public hostname from the browser-authenticated frame, extension version, random
 per-event ID, no person profile). Adding any other event or property requires a
 new product decision and an updated allowlist; see `docs/TELEMETRY.md`.
-Autofill and synchronization remain independent.
+Autofill and synchronization remain independent. Login address votes to the Palladin
+API are a separate product feature with their own allowlist in the same document.
 
 Follow the Palladin convention `{component}:{module}:{event}` with the extension
 component prefix **`ex`** (e.g. `ex:vault:autofill-used`,

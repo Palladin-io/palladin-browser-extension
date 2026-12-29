@@ -8,24 +8,28 @@ import { InMemoryInlineAutofillRecency } from "./inline-runtime";
 import { protocol2Client, vaultData } from "./runtime";
 import { VaultClientError } from "./transport";
 
+type Request = <T>(operation: (token: string, signal: AbortSignal) => Promise<T>) => Promise<T>;
+export interface UnlockedAccount extends EntryUsageSession { readonly request: Request }
+
 const REQUEST_TIMEOUT_MS = 15_000;
 
-const usage = new EntryUsage({
+export const entryUsage = new EntryUsage({
   get: (keys) => chrome.storage.local.get(keys),
   set: (values) => chrome.storage.local.set(values),
 });
-export const inlineAutofillRecency = new InMemoryInlineAutofillRecency(usage);
+export const inlineAutofillRecency = new InMemoryInlineAutofillRecency(entryUsage);
 
 const profileId = (userId: string): string => `${serverConfig.apiUrl}:${userId}`;
 
-function unlockedSession(userId: string): EntryUsageSession | null {
+/** Seals for, and calls the API as, the account unlocked now; throws once that session has ended. */
+export function unlockedAccount(userId: string): UnlockedAccount | null {
   const keys = sessionManager.getKeys(), { apiUrl } = serverConfig;
   if (!keys) return null;
   const context = { accountId: userId, memberKeyVersion: keys.memberKeyVersion };
   const assertCurrent = () => {
     if (sessionManager.getKeys() !== keys || serverConfig.apiUrl !== apiUrl) throw new Error("Session ended");
   };
-  const request = async <T>(operation: (token: string, signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const request: Request = async (operation) => {
     const attempt = async (token: string | null) => {
       assertCurrent();
       if (token === null) throw new Error("Session ended");
@@ -38,6 +42,7 @@ function unlockedSession(userId: string): EntryUsageSession | null {
     }
   };
   return {
+    request,
     profileId: profileId(userId),
     memberKeyVersion: keys.memberKeyVersion,
     seal: (plaintext) => { assertCurrent(); return sealEntryUsage(plaintext, keys.privateKey, context); },
@@ -49,20 +54,20 @@ function unlockedSession(userId: string): EntryUsageSession | null {
 }
 
 sessionManager.hooks.onUnlocked(({ userId }) => {
-  const session = unlockedSession(userId);
-  if (session) usage.open(session);
+  const session = unlockedAccount(userId);
+  if (session) entryUsage.open(session);
 });
 sessionManager.hooks.onLocked(() => inlineAutofillRecency.clear());
 
 /** Runs on unlock and with the periodic sync, never per sign-in: its timing is visible to the server. */
-export const syncEntryUsage = (): Promise<void> => usage.sync();
+export const syncEntryUsage = (): Promise<void> => entryUsage.sync();
 
-/** Run `remove` and drop the removed account's usage order from this browser. */
-export async function forgetUsageAfter<T>(remove: () => Promise<T>): Promise<T> {
+/** Run `remove` and drop the removed account's usage order and login address reports from this browser. */
+export async function forgetUsageAfter<T>(remove: () => Promise<T>, forgetReports: (profileId: string) => Promise<void>): Promise<T> {
   const userId = await sessionManager.getUserId();
   const profile = userId === null ? null : profileId(userId);
   try { return await remove(); }
-  finally { if (profile !== null) await usage.forget(profile).catch(() => undefined); }
+  finally { if (profile !== null) await Promise.allSettled([entryUsage.forget(profile), forgetReports(profile)]); }
 }
 
 /** Record a login the user submitted, also when Palladin did not fill it. */

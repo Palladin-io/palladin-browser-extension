@@ -4,7 +4,7 @@ import {
 } from '@shared/messaging';
 import type { SignInSuggestion } from '@shared/messaging/federated-signin';
 import { SIGN_IN_PROVIDER_NAMES } from '@shared/signin/providers';
-import { ONE_CLICK_CHANNEL, isOneClickResult, type OneClickResult, type OneClickRun, type OneClickStage } from '@shared/messaging/one-click';
+import { ONE_CLICK_CHANNEL, isOneClickResult, type OneClickResult, type LoginAddressMiss, type LoginFormStage, type OneClickRun, type OneClickStage } from '@shared/messaging/one-click';
 import { DEFAULT_UI_PREFERENCES, UI_PREFERENCES_STORAGE_KEY, parseUiPreferences, resolveUiLocale } from '@shared/config/ui-preferences';
 import { matchesTab, registrableDomain } from '@shared/security/domain';
 import { createAgentInjectDomAccess } from './agent-inject';
@@ -17,17 +17,25 @@ import { credentialScopeFor } from './login-controls';
 import { composedForm, queryOpenElements } from './open-dom';
 import { OneClickToast, type OneClickAccount, type OneClickCopyKey } from './one-click-toast';
 import { signInActionFor, verificationActionFor } from './sign-in-action';
-import { observeSignInStep, isRegistrationUrl, type SignInStep } from './sign-in-step';
+import { observeSignInStep, isRegistrationUrl, type CredentialStep, type SignInStep } from './sign-in-step';
 import { observeSignedState } from './signed-out';
+import { visibleSiteLinks } from './page-links';
 import { bindTotpTarget, fillTotp, type TotpBinding } from './totp-target';
 
 const SCAN_DELAY_MS = 700;
 const SETTLE_MS = 250;
 const STEP_WAIT_MS = 15_000;
 const ENTRY_WAIT_MS = 10_000;
+/** A single-page login may render its form well after the document. */
+const ADDRESS_FORM_WAIT_MS = 6_000;
+const MAX_LINK_CHECKS = 20;
 
 type Body = { readonly type: 'start'; readonly vaultId: string; readonly entryId: string }
-  | { readonly type: 'resume' | 'dismiss' | 'prompt-missing' | 'session-notice' }
+  | { readonly type: 'resume' | 'dismiss' | 'prompt-missing' | 'session-notice' | 'signed-in' }
+  | { readonly type: 'links'; readonly links: readonly string[] }
+  | { readonly type: 'navigate'; readonly runId: string; readonly linkedHosts: readonly string[] }
+  | { readonly type: 'address-missed'; readonly runId: string; readonly reason: LoginAddressMiss }
+  | { readonly type: 'form'; readonly stage: LoginFormStage }
   | { readonly type: 'step'; readonly runId: string; readonly stage: OneClickStage }
   | { readonly type: 'stop'; readonly runId: string };
 type Outcome = 'continue' | 'done' | OneClickCopyKey | 'check';
@@ -99,7 +107,56 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     return list;
   }
 
+  // --- Remembered login addresses: the worker holds them; the page can neither supply nor read one. ---
+  let addressKnown = false, checkedLinks = '', linkChecks = 0;
+  let addressLink: string | null = null;
+  /** A visible link to the known login address is evidence of a signed-out page, also as an icon or in any language. */
+  function linksToLogin(): boolean {
+    if (!addressKnown) return false;
+    const { links } = visibleSiteLinks(doc);
+    if (addressLink !== null && links.includes(addressLink)) return true;
+    const key = links.join();
+    if (links.length === 0 || key === checkedLinks || linkChecks >= MAX_LINK_CHECKS) return false;
+    checkedLinks = key; linkChecks++;
+    void send({ type: 'links', links }).then(result => {
+      if (stopped || result?.status !== 'link') return;
+      addressLink = result.link;
+      present();
+    });
+    return false;
+  }
+
+  let awaitsSignIn = false;
+  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Only a sign-out control without a login form proves that the submitted sign-in succeeded. */
+  function confirmSignIn(): void {
+    if (stopped || !awaitsSignIn || confirmTimer !== null) return;
+    confirmTimer = setTimeout(() => {
+      confirmTimer = null;
+      if (stopped || !awaitsSignIn || observeSignInStep(doc, url()).kind !== 'none' || observeSignedState(doc, false).state !== 'signed-in') return;
+      awaitsSignIn = false;
+      void send({ type: 'signed-in' });
+    }, SCAN_DELAY_MS);
+  }
+
+  const page = () => url().split('#')[0]!;
+  let clickedPage: string | null = null, formPage: string | null = null;
+  /** A form that only appears after a click on the same page, such as a dialog, has no address of its own. */
+  function formHasAddress(): boolean { return formPage === page() || clickedPage !== page(); }
+  function beforeClick(): void {
+    if (clickedPage === page()) return;
+    if (isCredential(observeSignInStep(doc, url()))) formPage = page();
+    clickedPage = page();
+  }
+  function noteForm(step: SignInStep): void {
+    if (muted || !isCredential(step) || !formHasAddress()) return;
+    void send({ type: 'form', stage: step.kind }).then(result => {
+      if (result?.status === 'granted') { awaitsSignIn = true; confirmSignIn(); }
+    });
+  }
+
   function schedule(): void {
+    confirmSignIn();
     if (timer !== null || stopped || hidden || muted || running !== null || status === 'none') return;
     timer = setTimeout(() => { timer = null; present(); }, SCAN_DELAY_MS);
   }
@@ -109,7 +166,8 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     const step = observeSignInStep(doc, url());
     const form = isCredential(step);
     if (form && step.kind !== 'password' && step.action === null) return null;
-    return observeSignedState(doc, form).state === 'signed-out' ? step : null;
+    const { state } = observeSignedState(doc, form);
+    return state === 'signed-out' || (state === 'unknown' && linksToLogin()) ? step : null;
   }
 
   let listWanted = false;
@@ -152,6 +210,8 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     if (stopped || muted) return;
     const resumed = await send({ type: 'resume' });
     if (stopped) return;
+    addressKnown = resumed?.addressKnown === true;
+    if (resumed?.awaitsSignIn) { awaitsSignIn = true; confirmSignIn(); }
     if (resumed?.status === 'hidden') { hidden = true; return; }
     if (resumed?.status === 'run') { void drive(resumed.run, accountFor(resumed.run)); return; }
     // Listing claims the tab's autofill context, which would cancel a sign-in child frame (Apple), so ask only when there is something to offer.
@@ -193,6 +253,8 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     let outcome: Outcome = 'continue';
     let previous: string | null = null;
     let deadline = performance.now() + ENTRY_WAIT_MS;
+    let opened = run.opened, mayNavigate = !opened;
+    const formDeadline = performance.now() + ADDRESS_FORM_WAIT_MS;
     try {
       while (alive() && outcome === 'continue') {
         const step = observeSignInStep(doc, url());
@@ -210,6 +272,26 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
         }
         if (codeFieldVisible()) { outcome = 'oneClick.sms'; continue; }
         const signed = observeSignedState(doc, false);
+        if (previous === null && opened && signed.state !== 'signed-in') {
+          if (!pageMissing() && performance.now() < formDeadline) { await wait(SETTLE_MS); continue; }
+          opened = false;
+          if (step.kind === 'none') {
+            if (captchaVisible()) { outcome = 'oneClick.captcha'; continue; }
+            const reason = missReason(signed.state === 'signed-out');
+            if (reason !== null) await send({ type: 'address-missed', runId: run.runId, reason });
+          }
+          if (signed.state !== 'signed-out' || signed.entry === null) outcome = 'oneClick.noAction';
+          continue;
+        }
+        if (previous === null && mayNavigate && signed.state !== 'signed-in') {
+          mayNavigate = false;
+          if ((await send({ type: 'navigate', runId: run.runId, linkedHosts: visibleSiteLinks(doc).hosts }))?.status === 'granted') {
+            toast.showProgress(account, 'oneClick.entry');
+            previous = 'entry';
+            deadline = performance.now() + STEP_WAIT_MS;
+          }
+          continue;
+        }
         if (previous === null && signed.state === 'signed-out' && signed.entry !== null) {
           previous = 'entry';
           outcome = await openEntry(signed.entry, current, alive);
@@ -228,6 +310,23 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     hidden = true;
     if (outcome === 'done') { toast.hide(); void send({ type: 'dismiss' }); }
     else toast.showHandOff(account, outcome === 'check' || outcome === 'continue' ? undefined : outcome);
+  }
+
+  function navigationStatus(): number {
+    const [entry] = view.performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    return entry?.responseStatus ?? 0;
+  }
+  function pageMissing(): boolean { return [404, 410].includes(navigationStatus()); }
+  function captchaVisible(): boolean {
+    // No scope: only challenges and CAPTCHA frames matter here, not other custom controls.
+    return hasLiveLoginObstacle(doc, doc.createElement('div'), dom);
+  }
+  /** Null when the address itself may be fine: an unknown answer, a server error, an access check or no network. */
+  function missReason(offersSignIn: boolean): LoginAddressMiss | null {
+    if (pageMissing()) return 'not-found';
+    const status = navigationStatus();
+    if (status < 200 || status > 299 || !view.navigator.onLine) return null;
+    return offersSignIn ? 'signed-out' : 'no-form';
   }
 
   function stepKey(step: SignInStep): string | null {
@@ -250,6 +349,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     if (!staysOnSite(entry)) return 'oneClick.noAction';
     // The page may retarget the control while the worker decides, so check again right before the click.
     if (!await grant('entry', current.run) || !alive() || !entry.isConnected || !staysOnSite(entry)) return 'oneClick.noAction';
+    beforeClick();
     entry.click();
     return 'continue';
   }
@@ -289,6 +389,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     if (hasLiveLoginObstacle(doc, step.target.form, dom)) return 'oneClick.captcha';
     toast.showProgress(account, step.kind === 'identifier' ? 'oneClick.identifier' : 'oneClick.password');
     if (!await grant(step.kind, run) || !alive()) return 'check';
+    noteForm(step);
     const id = generateNonce();
     pending = { id, kind: 'credential', target: step.target };
     const filled = await inline({ type: 'inline/fill', intent: 'manual', vaultId: run.vaultId, entryId: run.entryId, scope: run.match, loginTargetId: id });
@@ -333,8 +434,9 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
   }
 
   // --- Missing-prompt signal: a trusted manual password submission on a page where nothing was offered. ---
-  function manualSignIn(): void {
+  function manualSignIn(step: SignInStep = observeSignInStep(doc, url())): void {
     if (running !== null) return;
+    noteForm(step);
     if (!missingReported && !shown && !hidden && !muted && status !== 'locked' && status !== 'signed-out') { missingReported = true; void send({ type: 'prompt-missing' }); }
     // The user signs in on their own; a reload after a rejected attempt must not offer it again.
     if (!hidden || shown) void send({ type: 'dismiss' });
@@ -345,25 +447,33 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     return scope !== null && queryOpenElements<HTMLInputElement>(scope, 'input[type="password"]').some(input =>
       input.value !== '' && isFillable(input) && !autocompleteTokens(input).includes('new-password'));
   }
+  /** The first page of a sign-in that asks for the password later. */
+  function noteIdentifier(isSubmitted: (step: CredentialStep) => boolean): void {
+    const step = observeSignInStep(doc, url());
+    if (step.kind === 'identifier' && step.target.username?.value && isSubmitted(step)) noteForm(step);
+  }
   const submitted = (event: Event) => {
+    if (event.isTrusted && event instanceof MouseEvent && running === null) beforeClick();
     if (!event.isTrusted || isRegistrationUrl(url()) || !(event.target instanceof Element)) return;
     if (event instanceof KeyboardEvent) {
       // An unrecognized form counts only through its trusted submit event.
       if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement) || event.target.type !== 'password'
         || !filledPassword(credentialScopeFor(event.target) ?? event.target.parentElement)) return;
       const step = observeSignInStep(doc, url());
-      if (isCredential(step) && step.action !== null && step.target.password === event.target) manualSignIn();
+      if (isCredential(step) && step.action !== null && step.target.password === event.target) manualSignIn(step);
       return;
     }
     const control = event.target.closest('button, input[type="submit"], [role="button"]');
+    if (control !== null && running === null) noteIdentifier(step => step.action?.element === control);
     if (control !== null && !owned(control) && filledPassword(credentialScopeFor(control))) {
       const step = observeSignInStep(doc, url());
       // Only the recognized sign-in action counts; a visibility toggle or Cancel is not a submission.
-      if (isCredential(step) && step.action?.element === control) manualSignIn();
+      if (isCredential(step) && step.action?.element === control) manualSignIn(step);
     }
   };
   /** An unrecognized form counts only when it is actually submitted. */
   const formSubmitted = (event: Event) => {
+    if (event.isTrusted && running === null) noteIdentifier(step => step.target.form === event.target);
     if (event.isTrusted && !isRegistrationUrl(url()) && event.target instanceof HTMLFormElement && filledPassword(event.target)) manualSignIn();
   };
   // Palladin's own writes are untrusted events; trusted ones are the user typing.
@@ -460,6 +570,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     stop(): void {
       stopped = true; cancelRun();
       if (timer !== null) clearTimeout(timer);
+      if (confirmTimer !== null) clearTimeout(confirmTimer);
       observer.disconnect();
       doc.removeEventListener('input', typed, true);
       doc.removeEventListener('pointerdown', otherSurfaceUsed, true);

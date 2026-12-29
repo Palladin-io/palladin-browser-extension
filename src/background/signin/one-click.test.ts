@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { ONE_CLICK_CHANNEL, isOneClickCommand, type OneClickCommand } from '@shared/messaging/one-click';
 import type { ActiveTab } from '../vault/commands';
 import { ENTRY_TYPE_CREDENTIAL, type EntryMetadata } from '../vault/entry-metadata';
+import { EntryUsage } from '../vault/entry-usage';
+import { LoginAddresses } from './login-addresses';
 import { OneClickRuns, SESSION_NOTICE_INTERVAL_MS } from './one-click';
 
 const DOC = 'a'.repeat(32);
 const entry = { id: 'e1', vaultId: 'v1', type: ENTRY_TYPE_CREDENTIAL, name: 'AWS', username: 'ada', urlDomain: 'console.aws.amazon.com' } as EntryMetadata;
-function setup(metadata: EntryMetadata[] = [entry]) {
+function setup(metadata: EntryMetadata[] = [entry], published: Record<string, string> = {}) {
   const reported: string[] = [];
   let now = 0, status: 'unlocked' | 'locked' = 'unlocked', next = 0, noticeAt: number | null = null;
-  const runs = new OneClickRuns({ now: () => now, newId: () => `run-${++next}`, getStatus: async () => status, getMetadata: async () => metadata, reportMissingPrompt: url => { reported.push(url); },
+  const usage = new EntryUsage(), opened: string[] = [], voted: string[] = [];
+  const addresses = new LoginAddresses({ usage, now: () => now, catalog: { ready: async () => undefined, available: true, get: host => published[host] ?? null },
+    reports: { schedule: async report => { voted.push(`${report.outcome} ${report.loginUrl}`); }, cancel: async () => undefined } });
+  let openable = true;
+  let filled: { vaultId: string; entryId: string } | null = null;
+  const runs = new OneClickRuns({ addresses, filledEntry: () => filled, openAddress: async (_source, url) => { if (openable) opened.push(url); return openable; }, now: () => now, newId: () => `run-${++next}`, getStatus: async () => status, getMetadata: async () => metadata, reportMissingPrompt: url => { reported.push(url); },
     lastSessionNotice: async () => noticeAt, rememberSessionNotice: async at => { noticeAt = at; } });
   const at = (url: string, id = 1): ActiveTab => ({ id, url, documentId: DOC, browserDocumentId: `d-${url}` });
   const send = (command: Record<string, unknown>, source: ActiveTab) =>
@@ -19,7 +26,7 @@ function setup(metadata: EntryMetadata[] = [entry]) {
     if (result.status !== 'run') throw new Error(result.status);
     return result.run.runId;
   };
-  return { reported, runs, at, send, start, advance: (ms: number) => { now += ms; }, lock: () => { status = 'locked'; } };
+  return { fill: () => { filled = { vaultId: 'v1', entryId: 'e1' }; }, usage, opened, voted, refuseOpening: () => { openable = false; }, reported, runs, at, send, start, advance: (ms: number) => { now += ms; }, lock: () => { status = 'locked'; } };
 }
 const HOME = 'https://console.aws.amazon.com/';
 const SIGNIN = 'https://eu-north-1.signin.aws.amazon.com/oauth';
@@ -115,6 +122,103 @@ describe('hidden prompt and missing-prompt report', () => {
   });
 });
 
+describe('remembered login address', () => {
+  const LOGIN = 'https://console.aws.amazon.com/login';
+  const published = { 'console.aws.amazon.com': LOGIN };
+  const navigate = (t: ReturnType<typeof setup>, runId: string, url = HOME, linkedHosts: string[] = []) => t.send({ type: 'navigate', runId, linkedHosts }, t.at(url));
+
+  it('opens the address once per click and only as the first action', async () => {
+    const t = setup([entry], published), runId = await t.start();
+    expect(await navigate(t, runId)).toEqual({ status: 'granted' });
+    expect(t.opened).toEqual([LOGIN]);
+    expect(await navigate(t, runId)).toEqual({ status: 'idle' });
+    expect(await t.send({ type: 'resume' }, t.at(LOGIN))).toMatchObject({ status: 'run', run: { opened: true } });
+    expect(await navigate(t, runId, `${HOME}other`)).toEqual({ status: 'idle' });
+    const later = setup([entry], published), second = await later.start();
+    await later.send({ type: 'step', runId: second, stage: 'entry' }, later.at(HOME));
+    expect(await navigate(later, second)).toEqual({ status: 'idle' });
+    expect([...t.opened, ...later.opened]).toEqual([LOGIN]);
+  });
+  it('opens nothing without a run, with a foreign run id, or when two requests race', async () => {
+    const t = setup([entry], published);
+    expect(await navigate(t, 'forged')).toEqual({ status: 'stopped' });
+    await t.start();
+    expect(await navigate(t, 'forged')).toEqual({ status: 'stopped' });
+    expect(t.opened).toEqual([]);
+    const runId = await t.start();
+    await Promise.all([navigate(t, runId), navigate(t, runId)]);
+    expect(t.opened).toEqual([LOGIN]);
+  });
+  it('never opens a published address on a sibling host the page does not link to', async () => {
+    const t = setup([entry], { 'console.aws.amazon.com': 'https://evil.aws.amazon.com/login' }), runId = await t.start();
+    expect(await navigate(t, runId, HOME, ['console.aws.amazon.com'])).toEqual({ status: 'idle' });
+    expect(t.opened).toEqual([]);
+  });
+  it('does not name the address to the page', async () => {
+    const t = setup([entry], published), runId = await t.start();
+    const answers = [await navigate(t, runId), await t.send({ type: 'resume' }, t.at(LOGIN)), await t.send({ type: 'links', links: [HOME] }, t.at(HOME))];
+    expect(JSON.stringify(answers)).not.toContain('/login');
+  });
+  it('tells a page only that an address is known, and which of its own links it is', async () => {
+    const t = setup([entry], published);
+    expect(await t.send({ type: 'resume' }, t.at(HOME))).toEqual({ status: 'idle', addressKnown: true });
+    expect(await t.send({ type: 'resume' }, t.at('https://unrelated.example/'))).toEqual({ status: 'idle' });
+    expect(await t.send({ type: 'links', links: [HOME, LOGIN] }, t.at(HOME))).toEqual({ status: 'link', link: LOGIN });
+    expect(await t.send({ type: 'links', links: [LOGIN] }, t.at('https://unrelated.example/'))).toEqual({ status: 'idle' });
+    t.lock();
+    expect(await t.send({ type: 'resume' }, t.at(HOME))).toEqual({ status: 'idle' });
+    expect(await t.send({ type: 'links', links: [LOGIN] }, t.at(HOME))).toEqual({ status: 'idle' });
+  });
+  it('marks a missed address as failed once and still allows clicking', async () => {
+    const t = setup([entry], published), runId = await t.start();
+    const missed = (reason: string, url: string) => t.send({ type: 'address-missed', runId, reason }, t.at(url));
+    expect(await missed('not-found', HOME)).toEqual({ status: 'idle' });
+    await navigate(t, runId);
+    expect(await missed('not-found', LOGIN)).toEqual({ status: 'granted' });
+    expect(await missed('not-found', LOGIN)).toEqual({ status: 'idle' });
+    expect(t.voted).toEqual([`failed ${LOGIN}`]);
+    expect(await t.send({ type: 'step', runId, stage: 'entry' }, t.at(LOGIN))).toEqual({ status: 'granted' });
+    expect(await navigate(t, await t.start())).toEqual({ status: 'idle' });
+  });
+  it('does not blame the address when it redirected to a page without any evidence', async () => {
+    const t = setup([entry], published), runId = await t.start();
+    await navigate(t, runId);
+    await t.send({ type: 'address-missed', runId, reason: 'no-form' }, t.at(HOME));
+    expect(t.voted).toEqual([]);
+    expect(await navigate(t, await t.start())).toEqual({ status: 'granted' });
+  });
+  it('falls back when the tab already shows another document', async () => {
+    const t = setup([entry], published); t.refuseOpening();
+    const runId = await t.start();
+    expect(await navigate(t, runId)).toEqual({ status: 'idle' });
+    expect(await t.send({ type: 'resume' }, t.at(HOME))).toMatchObject({ status: 'run', run: { opened: false } });
+  });
+  it('learns from a run that ended on a signed-in page', async () => {
+    const t = setup(), runId = await t.start();
+    await t.send({ type: 'step', runId, stage: 'entry' }, t.at(HOME));
+    await t.send({ type: 'resume' }, t.at(SIGNIN));
+    await t.send({ type: 'step', runId, stage: 'login' }, t.at(SIGNIN));
+    expect(await t.send({ type: 'form', stage: 'login' }, t.at(SIGNIN))).toEqual({ status: 'granted' });
+    expect(await t.send({ type: 'resume' }, t.at(SIGNIN))).toMatchObject({ awaitsSignIn: true });
+    expect(t.usage.loginAddress('console.aws.amazon.com')).toBeNull();
+    await t.send({ type: 'signed-in' }, t.at(HOME));
+    expect(t.usage.loginAddress('console.aws.amazon.com')?.loginUrl).toBe(SIGNIN);
+    expect(t.voted).toEqual([`worked ${SIGNIN}`]);
+  });
+});
+
+describe('sign-in without a run', () => {
+  it('learns for the Entry filled in this tab, and nothing when the account is unknown', async () => {
+    for (const fill of [true, false]) {
+      const t = setup();
+      if (fill) t.fill();
+      await t.send({ type: 'form', stage: 'login' }, t.at(SIGNIN));
+      await t.send({ type: 'signed-in' }, t.at(HOME));
+      expect(t.usage.loginAddress('console.aws.amazon.com')?.loginUrl).toBe(fill ? SIGNIN : undefined);
+    }
+  });
+});
+
 describe('one-click message guard', () => {
   const base = { channel: ONE_CLICK_CHANNEL, documentId: DOC };
   it('accepts only the exact vocabulary', () => {
@@ -122,6 +226,10 @@ describe('one-click message guard', () => {
     expect(isOneClickCommand({ ...base, type: 'session-notice' })).toBe(true);
     expect(isOneClickCommand({ ...base, type: 'session-notice', at: 0 })).toBe(false);
     for (const bad of [null, {}, { ...base, type: 'resume', url: 'https://x' }, { ...base, type: 'step', runId: 'r', stage: 'register' },
+      { ...base, type: 'signed-in', url: 'https://x' }, { ...base, type: 'form', stage: 'totp' }, { ...base, type: 'form', stage: 'login', url: 'https://x' },
+      { ...base, type: 'links', links: ['https://x.com/login?next=1'] }, { ...base, type: 'links', links: Array(201).fill('https://x.com/') },
+      { ...base, type: 'navigate', runId: 'r' }, { ...base, type: 'navigate', runId: 'r', linkedHosts: [], url: 'https://x.com/' },
+      { ...base, type: 'address-missed', runId: 'r', reason: 'offline' },
       { ...base, type: 'start', vaultId: '', entryId: 'e' }, { ...base, documentId: 'short', type: 'resume' }, { ...base, channel: 'x', type: 'resume' }])
       expect(isOneClickCommand(bad)).toBe(false);
   });

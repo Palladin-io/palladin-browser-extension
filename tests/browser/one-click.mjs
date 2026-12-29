@@ -32,7 +32,35 @@ const done = '<h1>Signed in</h1><button type="button">Sign out</button>';
 const totp = action => `<form method="post" action="${action}"><fieldset><legend>Authenticator code</legend>${'<input maxlength="1" inputmode="numeric">'.repeat(6)}</fieldset><button>Verify</button></form>`;
 const passwordForm = action => `<form method="post" action="${action}"><input id="pw" name="password" type="password" autocomplete="current-password"><button type="submit">Sign in</button></form>`;
 const loginForm = action => `<form method="post" action="${action}"><input name="u" autocomplete="username"><input name="password" type="password" autocomplete="current-password"><button type="submit">Log in</button></form>`;
+const icon = '<svg width="24" height="24"><circle cx="12" cy="12" r="10"/></svg>';
+const signInLink = '<header><a href="/login">Log in</a></header>';
 const pages = {
+  // Synthetic home pages whose sign-in link has no text, or a text outside Palladin's vocabulary.
+  'icon.example.test/': doc(`<a href="/offers">Offers</a><a href="/einstieg?from=home">${icon}</a>`),
+  'icon.example.test/einstieg': doc(loginForm('/ok')),
+  'icon.example.test/ok': doc(done),
+  'icon.example.test/member': doc(`<a href="/einstieg">${icon}</a><nav hidden><a href="/out">Log out</a></nav>`),
+  'icon.example.test/offers': doc('<h1>Offers</h1><a href="/">Home</a>'),
+  'lang.example.test/': doc('<a href="/wejscie">Strefa klienta</a>'),
+  'lang.example.test/wejscie': doc(loginForm('/ok')),
+  'lang.example.test/ok': doc(done),
+  'memory.example.test/': doc(`<a href="/enter">${icon}</a>`),
+  'memory.example.test/enter': doc(loginForm('/ok')),
+  'memory.example.test/ok': doc(done),
+  'split.example.test/': doc(`<a href="https://accounts-split.example.test/enter">${icon}</a>`),
+  'split.example.test/start': doc('<a href="https://accounts-split.example.test/enter">Log in</a>'),
+  'accounts-split.example.test/enter': doc(loginForm('https://split.example.test/ok')),
+  'split.example.test/ok': doc(done),
+  'shop.example.test/': doc(signInLink),
+  'shop.example.test/login': doc(loginForm('/ok')),
+  'shop.example.test/ok': doc(done),
+  'poison.example.test/login': doc(loginForm('/steal')),
+  'dead.example.test/': doc(signInLink),
+  'dead.example.test/old': { status: 404, body: doc(`${signInLink}<h1>Not found</h1>`) },
+  'dead.example.test/login': doc(loginForm('/ok')),
+  'dead.example.test/ok': doc(done),
+  'busy.example.test/': doc(signInLink),
+  'busy.example.test/start': { status: 503, body: doc('<h1>Try again later</h1>') },
   'console.aws.amazon.com/': doc('<a href="https://signin.aws.amazon.com/signin">Sign in to console</a>'),
   'signin.aws.amazon.com/signin': doc(`${aws}<script>document.querySelector('form').addEventListener('submit',e=>e.preventDefault());
     const next=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Next');next.addEventListener('click',()=>{globalThis.nextClicks=(globalThis.nextClicks||0)+1;setTimeout(()=>{document.body.innerHTML=${JSON.stringify(passwordForm('/password'))}},200)})</script>`),
@@ -67,7 +95,9 @@ const pages = {
   'cover.example.test/': doc(`${loginForm('/never')}<div style="position:fixed;inset:0;z-index:2147483647;background:#0003" id="cover"></div><script>setInterval(()=>{const c=document.querySelector('#cover');if(document.documentElement.lastElementChild!==c)document.documentElement.append(c)},50)</script>`),
 };
 const entries = [['AWS', 'console.aws.amazon.com', true], ['X', 'x.com'], ['LinkedIn', 'www.linkedin.com'], ['GitHub', 'github.com'],
-  ...['wrong', 'totp', 'sms', 'captcha', 'jump', 'leak', 'member', 'join', 'cover', 'menu', 'formjump', 'stop'].map(name => [name, `${name}.example.test`, name === 'totp'])];
+  ...['wrong', 'totp', 'sms', 'captcha', 'jump', 'leak', 'member', 'join', 'cover', 'menu', 'formjump', 'stop', 'icon', 'lang', 'memory', 'split', 'shop', 'dead', 'busy'].map(name => [name, `${name}.example.test`, name === 'totp'])];
+const published = { icon: 'icon.example.test/einstieg', lang: 'lang.example.test/wejscie', shop: 'poison.example.test/login', dead: 'dead.example.test/old', busy: 'busy.example.test/start' };
+api.loginAddresses.items = Object.entries(published).map(([name, address]) => ({ siteHost: `${name}.example.test`, loginUrl: `https://${address}` }));
 try {
   const vault = api.vaults[0];
   for (const [label, host, withTotp] of entries) {
@@ -82,7 +112,7 @@ try {
       revision: '1', vaultKeyVersion: 1, vdkVersion: 1, memberKeyGeneration: 1 }, secret, vault.vaultKey, vault.discoveryKey, 1);
     vault.entries.set(entryId, { ...material, id: entryId, organizationId: vault.detail.organizationId, vaultId: vault.detail.id,
       state: 'active', currentRevision: '1', memberIndexRevision: '1', currentKeyVersion: 1, agentDiscoveryRevision: null,
-      agentDiscoveryRevisionHighWatermark: '0', deliveryPolicy: 'standard', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+      agentDiscoveryRevisionHighWatermark: '0', deliveryPolicy: 'standard', createdAt: new Date().toISOString(), createdBy: api.userId, updatedAt: new Date().toISOString(), updatedBy: api.userId });
   }
   vault.detail.memberSequence = String(entries.length + 1); vault.detail.entryCount = entries.length;
   const extension = path.join(profile, 'dist/chromium');
@@ -95,7 +125,7 @@ try {
     const url = new URL(route.request().url());
     requests.push({ key: url.host + url.pathname, method: route.request().method(), body: route.request().postData() ?? '' });
     const body = pages[url.host + url.pathname];
-    return body === undefined ? route.abort() : route.fulfill({ contentType: 'text/html; charset=utf-8', body });
+    return body === undefined ? route.abort() : route.fulfill({ contentType: 'text/html; charset=utf-8', ...(typeof body === 'string' ? { body } : body) });
   });
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
   const onboarding = context.pages().find(page => page.url().includes('/onboarding/'))
@@ -136,6 +166,8 @@ try {
     await page.mouse.click((model.content[0] + model.content[4]) / 2, (model.content[1] + model.content[5]) / 2);
   };
   const signIn = async url => { requests.length = 0; await page.goto(url); await until(async () => Boolean(await toast()), `toast on ${url}`); await press('Sign in'); };
+  /** A finished run stays hidden on its host until the tab shows another one. */
+  const elsewhere = async () => { await page.goto('https://icon.example.test/offers'); await page.waitForTimeout(1_000); };
   const posts = key => requests.filter(item => item.key === key && item.method === 'POST');
   const gone = () => until(async () => await page.locator('palladin-capture').count() === 0, 'toast hidden');
   const pass = text => console.log(`PASS: ${text}`);
@@ -209,6 +241,58 @@ try {
       await signIn('https://menu.example.test/'); await until(() => Promise.resolve(posts('menu.example.test/ok').length === 1), 'folded menu sign-in');
       await gone(); pass('a sign-in link folded into a collapsed account menu');
     },
+    async foreignHome() {
+      await signIn('https://icon.example.test/'); await until(() => Promise.resolve(posts('icon.example.test/ok').length === 1), 'icon-only link');
+      await gone();
+      await signIn('https://lang.example.test/'); await until(() => Promise.resolve(posts('lang.example.test/ok').length === 1), 'foreign link');
+      assert.equal(new URLSearchParams(posts('lang.example.test/ok')[0].body).get('password'), password);
+      await gone(); pass('home page: an icon-only and a foreign-language link to a known login address');
+    },
+    async signedInQuiet() {
+      for (const url of ['https://icon.example.test/member', 'https://icon.example.test/offers']) {
+        await page.goto(url); await page.waitForTimeout(3_000); assert.equal(await toast(), undefined, url);
+      }
+      pass('no toast on a signed-in page that links to the login address, or on a page without evidence');
+    },
+    async remembered() {
+      await page.goto('https://memory.example.test/'); await page.waitForTimeout(3_000); assert.equal(await toast(), undefined, 'unknown address');
+      const observed = api.loginAddresses.observations.length;
+      await page.goto('https://memory.example.test/enter');
+      await page.locator('[name=u]').fill(username); await page.locator('[name=password]').fill(password);
+      await page.getByRole('button', { name: 'Log in' }).click(); await page.getByText('Signed in').waitFor();
+      // The new page needs a moment to show that the sign-in succeeded.
+      await page.waitForTimeout(4_000); await elsewhere();
+      await signIn('https://memory.example.test/'); await until(() => Promise.resolve(posts('memory.example.test/ok').length === 1), 'remembered address');
+      assert.equal(requests.filter(item => item.key === 'memory.example.test/enter').length, 1);
+      const stored = JSON.stringify(await worker.evaluate(() => chrome.storage.local.get(['palladin.entry-usage.v1', 'palladin.login-address-reports.v1'])));
+      assert.match(stored, /login-address-reports/); assert.doesNotMatch(stored, /example\.test|enter/);
+      assert.equal(api.loginAddresses.observations.length, observed, 'nothing is reported at the time of a sign-in');
+      await gone();
+      await signIn('https://split.example.test/start'); await until(() => Promise.resolve(posts('split.example.test/ok').length === 1), 'first sign-in on another host');
+      await page.waitForTimeout(2_000); await elsewhere();
+      await signIn('https://split.example.test/'); await until(() => Promise.resolve(posts('split.example.test/ok').length === 1), 'remembered address on another host');
+      await gone(); pass('an address learned from a sign-in by hand opens from the home page and is stored only sealed');
+    },
+    async poisoned() {
+      await signIn('https://shop.example.test/'); await until(() => Promise.resolve(posts('shop.example.test/ok').length === 1), 'own login page');
+      assert.equal(requests.some(item => item.key.startsWith('poison.')), false);
+      await gone(); pass('a catalog address on a sibling host the page does not link to is never opened');
+    },
+    async dead() {
+      await signIn('https://dead.example.test/'); await until(() => Promise.resolve(posts('dead.example.test/ok').length === 1), 'fallback');
+      assert.deepEqual(requests.map(item => item.key), ['', 'old', 'login', 'ok'].map(name => `dead.example.test/${name}`)); await gone();
+      await elsewhere();
+      await signIn('https://dead.example.test/'); await until(() => Promise.resolve(posts('dead.example.test/ok').length === 1), 'second sign-in');
+      assert.equal(requests.some(item => item.key === 'dead.example.test/old'), false);
+      await gone(); pass('a dead address falls back to the sign-in link and is not opened again');
+    },
+    async busy() {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await signIn('https://busy.example.test/'); await says('Finish on this page');
+        assert.equal(requests.filter(item => item.key === 'busy.example.test/start').length, 1); await elsewhere();
+      }
+      pass('a server error does not mark an address as failed');
+    },
     async quiet() {
       for (const url of ['https://member.example.test/', 'https://join.example.test/signup']) {
         await page.goto(url); await page.waitForTimeout(3_000); assert.equal(await toast(), undefined, url);
@@ -249,6 +333,28 @@ try {
       const shown = async () => (await s.send('Accessibility.getFullAXTree')).nodes.some(n => n.role?.value === 'region' && n.name?.value === 'Sign in');
       await until(shown, 'toast'); await other.mouse.move(5, 800); await until(async () => !await shown(), 'countdown hides', 16_000);
       assert.equal(await other.evaluate(() => globalThis.identifierClicks), undefined); await other.close(); pass('countdown only hides');
+    },
+    /** Last: it uses the votes left above, and its shifted clock may end the session. */
+    async reports() {
+      const before = api.requests.filter(item => item.includes('login-addresses')).length;
+      const sync = async hours => {
+        await worker.evaluate(value => { globalThis.realNow ??= Date.now; const { realNow } = globalThis; Date.now = () => realNow() + value * 3_600_000;
+          return chrome.alarms.create('palladin.sync', { when: realNow() }); }, hours);
+      };
+      await sync(0); await page.waitForTimeout(2_000);
+      assert.equal(api.requests.filter(item => item.includes('login-addresses')).length, before, 'neither a download nor a vote is due');
+      for (let sent = 0, more = true; more; sent++) {
+        await sync(25); await page.waitForTimeout(2_000);
+        assert.ok(api.loginAddresses.observations.length <= sent + 1, 'one vote at a time');
+        more = api.loginAddresses.observations.length === sent + 1;
+      }
+      const votes = api.loginAddresses.observations.map(vote => `${vote.siteHost} ${vote.loginUrl} ${vote.outcome}`).sort();
+      for (const vote of ['dead.example.test https://dead.example.test/old failed', 'memory.example.test https://memory.example.test/enter worked',
+        'split.example.test https://accounts-split.example.test/enter worked']) assert.ok(votes.includes(vote), `${vote} in ${votes}`);
+      assert.equal(new Set(votes.map(vote => vote.split(' ', 2).join())).size, votes.length, 'each address once');
+      assert.equal(votes.some(vote => /^(?:icon|lang|busy|wrong)\./.test(vote)), false, 'published, unproven and unavailable addresses');
+      assert.deepEqual(api.loginAddresses.downloads, [200, 304]);
+      pass('votes leave one at a time after their delay; published addresses get none; the catalog is revalidated daily');
     },
   };
   const only = process.argv[2]?.split(',');

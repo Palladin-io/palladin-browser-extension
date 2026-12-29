@@ -19,6 +19,7 @@ const PUBLIC_SERVER_CONFIG_STORE = join('config', 'server-runtime.ts');
 const SEALED_SESSION_STORE = join('session', 'runtime.ts');
 const CAPTURE_PREFERENCES = join('capture', 'preferences-runtime.ts');
 
+const LOGIN_ADDRESSES = join('signin', 'login-address-runtime.ts');
 const ENTRY_USAGE = join('vault', 'inline-recency-runtime.ts');
 
 const FORBIDDEN: readonly {
@@ -38,6 +39,7 @@ const FORBIDDEN: readonly {
       SEALED_SESSION_STORE,
       CAPTURE_PREFERENCES,
       ENTRY_USAGE,
+      LOGIN_ADDRESSES,
       join('generator', 'runtime.ts'),
       join('extension-connect', 'runtime.ts'),
       join('mcp', 'recovery-runtime.ts'),
@@ -147,7 +149,16 @@ describe("key-storage guard", () => {
     expect(runtime.match(/storage\.local/g)).toHaveLength(2);
     expect(runtime).toContain("new EntryUsage({");
     const store = stripComments(readFileSync(join(BACKGROUND_DIR, "vault/entry-usage.ts"), "utf8"));
-    expect(store).toMatch(/const payload = session\.seal\([^;]+;\s+await this\.write\([^;]+\{ profileId, payload \}\]\);/);
+    expect(store.match(/profiles\?\.write\(/g)).toHaveLength(1);
+    expect(store).toContain("profiles?.write(session.profileId, session.seal(");
     expect(store).not.toMatch(/\b(url|host|domain|username|password|name|vaultKey|masterKey|privateKey)\b/i);
+  });
+
+  it("limits login address persistence to the public catalog and sealed reports", () => {
+    const runtime = stripComments(readFileSync(join(BACKGROUND_DIR, LOGIN_ADDRESSES), "utf8"));
+    expect(runtime.match(/storage\.local/g)).toHaveLength(2);
+    const reports = stripComments(readFileSync(join(BACKGROUND_DIR, "signin/login-address-reports.ts"), "utf8"));
+    expect(reports.match(/profiles\.write\(/g)).toHaveLength(1);
+    expect(reports).toMatch(/profiles\.write\(session\.profileId,\s+session\.seal\(/);
   });
 });

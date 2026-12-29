@@ -93,6 +93,7 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
     vault.detail.entryCount = vault.entries.size
     return entry
   }
+  const loginAddresses = { items: [], downloads: [], observations: [] }
   const entryUsage = { revision: 0, memberKeyVersion: null, payload: null }
   const server = createServer(async (req, res) => {
     res.setHeader('access-control-allow-origin', '*')
@@ -151,6 +152,19 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
         Object.assign(entryUsage, { revision: entryUsage.revision + 1, memberKeyVersion: request.memberKeyVersion, payload: request.payload })
         return send({ revision: entryUsage.revision })
       }
+      if (url.pathname === '/api/login-addresses/catalog') {
+        assert.equal(url.search, '')
+        const etag = `"${loginAddresses.items.length}"`, cached = req.headers['if-none-match'] === etag
+        loginAddresses.downloads.push(cached ? 304 : 200)
+        res.setHeader('etag', etag)
+        if (cached) { res.writeHead(304); return res.end() }
+        return send({ revision: loginAddresses.items.length, items: loginAddresses.items })
+      }
+      if (url.pathname === '/api/login-addresses/observations') {
+        assert.deepEqual(Object.keys(request).sort(), ['loginUrl', 'outcome', 'siteHost'])
+        loginAddresses.observations.push(request)
+        res.writeHead(202); return res.end()
+      }
       if (url.pathname === '/api/public-assets/website-icons/ensure') {
         assert.deepEqual(Object.keys(request), ['hostnames'])
         return send({ items: request.hostnames.map(hostname => {
@@ -208,7 +222,7 @@ export async function createCaptureApi({ workspaceHandler } = {}) {
     } catch { errors.push(`Synthetic API contract failure: ${req.method} ${new URL(req.url, 'http://localhost').pathname}`); return send(null, 500) }
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { entryUsage, userId, email, password, vaults, writes, requests, errors, url: `http://localhost:${server.address().port}`,
+  return { loginAddresses, entryUsage, userId, email, password, vaults, writes, requests, errors, url: `http://localhost:${server.address().port}`,
     rejectNextUpdate() { rejectNextUpdate = true },
     async addScriptFor(write) {
       const vault = vaults.find(({ detail }) => detail.id === write.vaultId)

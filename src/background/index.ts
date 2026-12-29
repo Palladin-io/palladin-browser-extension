@@ -72,6 +72,7 @@ import { credentialCaptureCoordinator, credentialCaptureSource } from "./capture
 import { isFederatedSignInCommand } from "@shared/messaging/federated-signin";
 import { federatedSignIn, federatedSignInSource } from "./signin/runtime";
 import { OneClickRuns } from "./signin/one-click";
+import { forgetLoginAddressReports, loginAddresses, syncLoginAddresses } from "./signin/login-address-runtime";
 import { isOneClickCommand } from "@shared/messaging/one-click";
 
 import { startChromiumSharedUnlockBrowser } from "./shared-unlock/chromium-browser";
@@ -138,6 +139,13 @@ const oneClickRuns = new OneClickRuns({
     return typeof value === "number" ? value : null;
   },
   rememberSessionNotice: (at) => chrome.storage.session.set({ [SESSION_NOTICE_KEY]: at }),
+  addresses: loginAddresses,
+  filledEntry: (tabId, url) => inlineAutofillRecency.preferredForTab(tabId, url),
+  openAddress: async (source, url) => {
+    if (browserDocumentIdForTab(source.id) !== source.browserDocumentId) return false;
+    await chrome.tabs.update(source.id, { url });
+    return true;
+  },
 });
 const shareSave = new ShareSaveCoordinator({
   now: () => Date.now(),
@@ -362,6 +370,7 @@ sessionManager.hooks.onUnlocked(() => {
     "vault refresh on unlock failed",
   );
   runServerOperation(syncEntryUsage, "entry usage sync on unlock failed");
+  runServerOperation(syncLoginAddresses, "login address sync on unlock failed");
 });
 // On a full sign-out (not a plain lock), drop the cached metadata + wrapped keys.
 sessionManager.hooks.onLocked(({ userId }) => {
@@ -928,7 +937,7 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
       }
       const removesAccount = typeof raw === 'object' && raw !== null && 'type' in raw && raw.type === 'session/removeAccount';
       const sessionResult = removesAccount
-        ? await forgetUsageAfter(() => handleRuntimeMessage(sessionManager, raw))
+        ? await forgetUsageAfter(() => handleRuntimeMessage(sessionManager, raw), forgetLoginAddressReports)
         : await handleRuntimeMessage(sessionManager, raw);
       if (sessionResult !== null) {
         sendResponse(sessionResult);
@@ -1013,5 +1022,6 @@ chrome.alarms.onAlarm.addListener(deferUntilCryptoCore((alarm) => {
       "vault refresh on alarm failed",
     );
     runServerOperation(syncEntryUsage, "entry usage sync on alarm failed");
+    runServerOperation(syncLoginAddresses, "login address sync on alarm failed");
   });
 }));

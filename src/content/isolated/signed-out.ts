@@ -23,7 +23,7 @@ function isSignOut(element: Element, labels: readonly string[]): boolean {
   return SIGN_OUT.test(title) || labels.some(label => SIGN_OUT.test(label));
 }
 
-function declinesAutofill(element: Element): boolean {
+export function declinesAutofill(element: Element): boolean {
   for (let node: Element | null = element; node; node = composedParent(node))
     if (node.getAttribute('data-palladin-ignore') === 'true') return true;
   return false;

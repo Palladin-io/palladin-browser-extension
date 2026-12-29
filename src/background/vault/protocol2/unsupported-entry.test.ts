@@ -232,7 +232,8 @@ describe.each([
     expect(suggestions).toMatchObject({ status: 'ready', entries: [{ entryId: LOGIN }] })
 
     const runs = new OneClickRuns({ now: () => 0, newId: () => 'run', getStatus: async () => 'unlocked', getMetadata: () => data.getMetadata(),
-      reportMissingPrompt: vi.fn(), lastSessionNotice: async () => null, rememberSessionNotice: async () => undefined })
+      reportMissingPrompt: vi.fn(), lastSessionNotice: async () => null, rememberSessionNotice: async () => undefined,
+      addresses: { clearTab: () => undefined } as never, filledEntry: () => null, openAddress: async () => false })
     const start = (entryId: string) => runs.dispatch({ type: 'start', vaultId: VAULT, entryId } as Parameters<typeof runs.dispatch>[0], tab)
     await expect(start(FUTURE)).resolves.toEqual({ status: 'idle' })
     await expect(start(LOGIN)).resolves.toMatchObject({ status: 'run' })
@@ -425,7 +426,8 @@ describe('a passkey Entry', () => {
     }
 
     const runs = new OneClickRuns({ now: () => 0, newId: () => 'run', getStatus: async () => 'unlocked', getMetadata: () => data.getMetadata(),
-      reportMissingPrompt: vi.fn(), lastSessionNotice: async () => null, rememberSessionNotice: async () => undefined })
+      reportMissingPrompt: vi.fn(), lastSessionNotice: async () => null, rememberSessionNotice: async () => undefined,
+      addresses: { clearTab: () => undefined } as never, filledEntry: () => null, openAddress: async () => false })
     await expect(runs.dispatch({ type: 'start', ...scope } as Parameters<typeof runs.dispatch>[0], tab)).resolves.toEqual({ status: 'idle' })
   })
 

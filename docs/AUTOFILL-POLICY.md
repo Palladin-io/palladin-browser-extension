@@ -286,7 +286,8 @@ recognized login step, or a visible sign-in control with no sign-out control in 
 DOM. A sign-in link folded into a collapsed account menu also counts when every such
 link leads to one destination and no sign-out control exists. A sign-out control also counts
 by its `title`, and a sign-in control inside `data-palladin-ignore="true"` is never
-evidence: there it signs in to another service, not to this site. Registration URLs and ambiguity produce no toast. Its countdown only hides it.
+evidence: there it signs in to another service, not to this site. A visible link to the
+site's known login address is evidence too (see "Login addresses"). Registration URLs and ambiguity produce no toast. Its countdown only hides it.
 
 One trusted, unobstructed "Sign in" click authorizes one memory-only run in the
 worker. The run is bound to tab, Entry, unlocked session and 60 seconds, with at most
@@ -322,6 +323,53 @@ into automatic fill without the user's explicit choice in that tab, trigger form
 world gates. Those are security boundaries. The absence of a focus/click
 requirement for the canonical first exact-host fill is the documented UX choice.
 
+### Login addresses
+
+Product-owner decision of 2026-12-29. Palladin remembers where a site's login form lives,
+so a one-click sign-in works from any page of the site and in any language. An address is
+`https://` host and path only. Userinfo, port, query, fragment, percent-encoding, IP and
+local hosts, paths over 200 characters, segments that look one-time and sign-out or
+registration paths are refused.
+
+Lookup order: the user's own address, then the shared catalog, then clicking the page's
+sign-in control.
+
+- **Own addresses** are part of the encrypted usage document described in "Last used
+  account": at most 150, one per Entry host, in this browser and on the server only as
+  ciphertext. One is learned only after a recognized login form was submitted for a saved
+  Credential and a page of the same registrable domain then showed a sign-out control and no
+  login form, within 5 minutes. A sign-in that never shows a sign-out control teaches nothing.
+  A form opened by a click on the same page, a route in the fragment and a
+  password-only page are not learned. A failed address stays in the document marked as failed,
+  so that another browser does not bring it back.
+- **The shared catalog** (`GET /api/login-addresses/catalog`) is always downloaded whole, at
+  most once a day while unlocked, so the server does not learn which site is visited. It is
+  public data and stored in plaintext (`palladin.login-catalog.v1`). Its items come from other
+  users: each is validated again, and an invalid one is skipped.
+
+An address is a hint, never an authority:
+
+- Knowing an address is not evidence of being signed out. A visible link on the page whose
+  destination equals it is, whatever its text or icon; a sign-out control still wins.
+- The worker chooses and opens the address. The page cannot supply or read one. The content
+  script only sends the visible links of the page and learns which of them matches.
+- Only a run started by a trusted "Sign in" click may navigate, at most once and only before any
+  other action of that run. A failed address is never followed by a second navigation.
+- **A catalog address is used only on the exact Entry host or on a host to which the current page
+  has a visible link.** Otherwise a poisoned catalog could send a password to a sibling
+  subdomain. An own address may use any host of the same registrable domain.
+- Every run, host-move and fill gate above stays unchanged after the navigation.
+
+An address fails when it answers 404 or 410, or loads without a recognized login form while the
+page does not look signed in. It is then no longer used, and the run continues by clicking the
+sign-in control of the page it reached; without one it hands over to the user. No network, another
+HTTP error, a CAPTCHA, a rejected password and Stop are never failures. A redirect to a page without
+any sign-in evidence is not one either, because the user may be signed in. A browser that does not
+expose the HTTP status reports no failure.
+
+What is sent to the shared catalog, and when, is defined in [TELEMETRY.md](TELEMETRY.md). Muted
+sites, a turned-off toast and private windows teach and send nothing.
+
 ## Implementation anchors
 
 - `src/content/isolated/inline-autofill.ts` owns one-shot form discovery, empty-
@@ -332,7 +380,10 @@ requirement for the canonical first exact-host fill is the documented UX choice.
 - `src/background/vault/inline-runtime.ts` owns exact-before-related ordering,
   last-used ordering and the per-tab stage continuation, including authorization
   of a related continuation.
-- `src/background/vault/entry-usage.ts` owns the encrypted order of used Entries and its merging.
+- `src/background/vault/entry-usage.ts` owns the encrypted order of used Entries, the user's own login
+  addresses and their merging. Fields it does not know are kept.
+- `src/background/signin/login-addresses.ts` decides which login address may be used and learns new ones;
+  `login-address-catalog.ts` and `login-address-reports.ts` own the shared catalog and the votes.
 - `src/background/vault/entry-metadata.ts` provides deterministic name ordering.
 - `src/background/vault/commands.ts` repeats HTTPS, host, tab/document, type, and
   pre-decrypt/pre-write gates.
