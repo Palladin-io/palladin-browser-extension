@@ -280,7 +280,7 @@ export class CredentialCaptureCoordinator {
         return { status: "accepted" };
       }
       if (command.hasError || (command.hasPasswordForm && !command.hasSuccess)) {
-        this.clearTab(source.tabId);
+        this.rejectPassword(pending, source, session);
         return { status: "dismissed" };
       }
       pending.source = source;
@@ -290,7 +290,7 @@ export class CredentialCaptureCoordinator {
     if (!sameDocument(pending.source, source)) return { status: "stale" };
     if (command.type === "outcome") {
       if (command.submissionId !== pending.submissionId || pending.outcome !== "waiting") return { status: "stale" };
-      if (command.outcome === "rejected") { this.clearTab(source.tabId); return { status: "dismissed" }; }
+      if (command.outcome === "rejected") { this.rejectPassword(pending, source, session); return { status: "dismissed" }; }
       pending.outcome = command.outcome === "success-message" ? "confirmed" : "manual";
       return this.present(pending, session);
     }
@@ -322,6 +322,22 @@ export class CredentialCaptureCoordinator {
     return this.save(pending, session, target, command.autoUpdate);
   }
 
+  /** Drops the refused password; the account stays for a retry within its original lifetime. */
+  private rejectPassword(pending: PendingCredential, source: CredentialCaptureSource, session: CaptureSession): void {
+    const username = pending.credential?.username;
+    if (!username || pending.credential?.kind === "password-change") { this.clearTab(source.tabId); return; }
+    this.track({ ...pending, credential: null, usernameOptions: null, usernameChoice: null, identifier: username, source,
+      outcome: "waiting", choices: new Map(), defaultTargetId: null, sessionGeneration: session.generation,
+      navigationStarted: false, loading: false, successorDocumentId: null });
+  }
+
+  private track(pending: PendingCredential): void {
+    const { tabId } = pending.source;
+    this.clearTab(tabId);
+    this.pending.set(tabId, pending);
+    this.timers.set(tabId, setTimeout(() => this.clearTab(tabId), PENDING_TTL_MS - (this.now() - pending.submittedAt)));
+  }
+
   private stage(
     command: Extract<CredentialCaptureCommand, { type: "submitted" | "identifier" }>,
     source: CredentialCaptureSource,
@@ -333,16 +349,12 @@ export class CredentialCaptureCoordinator {
       kind: command.credential.kind, username: command.credential.username,
       password: command.credential.password, previousPassword: command.credential.previousPassword,
     } : null;
-    const inherit = credential !== null && !usernameOptions && !credential.username && credential.kind !== "password-change";
-    if (inherit) {
-      if (!previous || previous.credential !== null || previous.profileId === null
-        || previous.origin !== origin(source.url) || this.now() - previous.submittedAt >= PENDING_TTL_MS
-        || !(sameDocument(previous.source, source) || previous.successorDocumentId === captureDocumentKey(source))) {
-        this.clearTab(source.tabId);
-        return null;
-      }
-      credential = { ...credential!, username: previous.identifier! };
-    }
+    const needsAccount = credential !== null && !usernameOptions && !credential.username && credential.kind !== "password-change";
+    const inherit = needsAccount && previous !== undefined && previous.credential === null && previous.profileId !== null
+      && previous.origin === origin(source.url) && this.now() - previous.submittedAt < PENDING_TTL_MS
+      && (sameDocument(previous.source, source) || previous.successorDocumentId === captureDocumentKey(source));
+    if (inherit) credential = { ...credential!, username: previous.identifier! };
+    else if (needsAccount && credential!.kind !== "login") { this.clearTab(source.tabId); return null; }
     this.clearTab(source.tabId);
     const site = registrableDomain(source.url);
     if (!site) return null;
@@ -355,9 +367,7 @@ export class CredentialCaptureCoordinator {
       outcome: "waiting", choices: new Map(), defaultTargetId: null, sessionGeneration: inherit ? previous!.sessionGeneration : null,
       navigationStarted: false, loading: false, successorDocumentId: null,
     };
-    this.pending.set(source.tabId, pending);
-    this.timers.set(source.tabId, setTimeout(() => this.clearTab(source.tabId),
-      PENDING_TTL_MS - (this.now() - pending.submittedAt)));
+    this.track(pending);
     return pending;
   }
 
@@ -372,7 +382,10 @@ export class CredentialCaptureCoordinator {
     if (refresh || pending.sessionGeneration !== session.generation || pending.choices.size === 0) {
       const choices = await this.deps.choices(pending.credential, pending.source.url);
       if (!(await this.stillAuthorized(pending, session))) return { status: "stale" };
-      if (choices.identical) { this.clearTab(pending.source.tabId); return { status: "dismissed" }; }
+      // A remembered account may ask only for the password. Without a known login only an existing Entry can be updated.
+      const nothingToUpdate = pending.credential.kind === "login" && !pending.credential.username
+        && !choices.targets.some((target) => target.action === "update");
+      if (choices.identical || nothingToUpdate) { this.clearTab(pending.source.tabId); return { status: "dismissed" }; }
       const entries = choices.targets.map((target) => [this.createId(), target] as const);
       pending.choices = new Map(entries);
       pending.defaultTargetId = choices.defaultIndex === null ? null : entries[choices.defaultIndex]?.[0] ?? null;
