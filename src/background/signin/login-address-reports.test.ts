@@ -100,6 +100,30 @@ describe('login address reports', () => {
     await reports.sendDue(t.always, t.send);
     expect(t.send).toHaveBeenCalledTimes(3);
   });
+  it.each(['worked', 'failed'] as const)('refuses a %s vote for an address on another host and keeps the waiting one', async outcome => {
+    const t = setup(), reports = t.create();
+    await reports.schedule(report());
+    await reports.schedule({ siteHost: 'www.example.com', loginUrl: 'https://accounts.example.com/login', outcome });
+    t.clock.now = HOUR;
+    await reports.sendDue(t.always, t.send); await reports.sendDue(t.always, t.send);
+    expect(t.send).toHaveBeenCalledExactlyOnceWith(report());
+  });
+  it('removes votes for another host that an earlier version left in the sealed queue', async () => {
+    const t = setup(), other = { ...report(), loginUrl: 'https://accounts.example.com/login' };
+    const waiting = [{ ...other, dueAt: 0 }, { ...report('b.example.org'), dueAt: 0 }];
+    // An earlier opposite vote must not let one out as a correction.
+    const reported = [{ ...other, outcome: 'failed', sentAt: 0 }];
+    t.data[LOGIN_ADDRESS_REPORTS_KEY] = [{ profileId: 'api:user',
+      payload: session().seal(new TextEncoder().encode(JSON.stringify({ document: 'login-address-reports/v1', waiting, reported }))) }];
+    const reports = t.create();
+    await vi.waitFor(() => {
+      const [{ payload }] = t.data[LOGIN_ADDRESS_REPORTS_KEY] as [{ payload: string }];
+      expect(JSON.parse(new TextDecoder().decode(session().open(payload))).waiting).toEqual([waiting[1]]);
+    });
+    t.clock.now = HOUR;
+    await reports.sendDue(t.always, t.send); await reports.sendDue(t.always, t.send);
+    expect(t.send).toHaveBeenCalledExactlyOnceWith(report('b.example.org'));
+  });
   it('drops unneeded reports', async () => {
     const t = setup(), reports = t.create();
     await reports.schedule(report('b.example.org'));

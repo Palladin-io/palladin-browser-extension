@@ -43,7 +43,10 @@ export class LoginAddressReports {
     this.session = session;
     void this.enqueue(async () => {
       const payload = await this.profiles.read(session.profileId);
-      if (payload !== null && this.session === session) this.state = decode(session.open(payload));
+      if (payload === null || this.session !== session) return;
+      const state = decode(session.open(payload)), waiting = state.waiting.filter(isUsableByOthers);
+      this.state = { ...state, waiting };
+      if (waiting.length < state.waiting.length) await this.save(session, this.state);
     });
   }
 
@@ -52,6 +55,7 @@ export class LoginAddressReports {
   forget(profileId: string): Promise<void> { return this.profiles.remove(profileId); }
 
   schedule(report: LoginAddressReport): Promise<void> {
+    if (!isUsableByOthers(report)) return Promise.resolve();
     return this.change((state) => {
       if (state.waiting.some((item) => sameVote(item, report))) return state;
       const waiting = state.waiting.filter((item) => item.siteHost !== report.siteHost);
@@ -106,6 +110,9 @@ export class LoginAddressReports {
     return this.operations;
   }
 }
+
+/** Other users open a catalog address only on the exact Entry host, so a vote for another host would only disclose browsing. */
+function isUsableByOthers({ siteHost, loginUrl }: LoginAddressReport): boolean { return new URL(loginUrl).hostname === siteHost; }
 
 function sameVote(a: LoginAddressReport, b: LoginAddressReport): boolean {
   return a.siteHost === b.siteHost && a.loginUrl === b.loginUrl && a.outcome === b.outcome;

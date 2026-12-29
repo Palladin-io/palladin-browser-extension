@@ -97,6 +97,9 @@ Sent, `POST /api/login-addresses/observations`, exactly three fields:
 
 When:
 
+- Only if the host of `loginUrl` equals `siteHost`, for both outcomes and for corrections. An address on
+  another host stays private: no other user could use it. Such a vote left waiting by an earlier build is
+  removed on unlock without being sent.
 - `worked`: after a confirmed successful sign-in, and only if the downloaded catalog does not
   contain that address or this browser last reported it as `failed`. An address that contains the username, or its part before `@`, stays private.
 - `failed`: when a used address led to no login form, and only if the catalog contains it or this

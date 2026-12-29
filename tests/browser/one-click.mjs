@@ -373,10 +373,9 @@ try {
       }
       const votes = api.loginAddresses.observations.map(vote => `${vote.siteHost} ${vote.loginUrl} ${vote.outcome}`).sort();
       for (const vote of ['dead.example.test https://dead.example.test/login worked', 'lost.example.test https://lost.example.test/old failed',
-        'lazy.example.test https://lazy.example.test/enter worked', 'memory.example.test https://memory.example.test/enter worked',
-        'split.example.test https://accounts-split.example.test/enter worked']) assert.ok(votes.includes(vote), `${vote} in ${votes}`);
+        'lazy.example.test https://lazy.example.test/enter worked', 'memory.example.test https://memory.example.test/enter worked']) assert.ok(votes.includes(vote), `${vote} in ${votes}`);
       assert.equal(new Set(votes.map(vote => vote.split(' ')[0])).size, votes.length, 'one vote per site');
-      assert.equal(votes.some(vote => /^(?:icon|lang|busy|wrong)\./.test(vote)), false, 'published, unproven and unavailable addresses');
+      assert.equal(votes.some(vote => /^(?:icon|lang|busy|wrong|split)\./.test(vote)), false, 'published, unproven, unavailable and other-host addresses');
       assert.deepEqual(api.loginAddresses.downloads, [200, 304]);
       pass('votes leave one at a time after their delay; published addresses get none; the catalog is revalidated daily');
     },

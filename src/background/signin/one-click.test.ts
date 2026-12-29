@@ -206,7 +206,6 @@ describe('remembered login address', () => {
     expect(t.usage.loginAddress('console.aws.amazon.com')).toBeNull();
     await t.send({ type: 'signed-in' }, t.at(HOME));
     expect(t.usage.loginAddress('console.aws.amazon.com')?.loginUrl).toBe(SIGNIN);
-    expect(t.voted).toEqual([`worked ${SIGNIN}`]);
   });
 });
 

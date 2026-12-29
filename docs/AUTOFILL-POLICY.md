@@ -371,6 +371,7 @@ HTTP error, a CAPTCHA, a rejected password and Stop are never failures. A redire
 any sign-in evidence is not one either, because the user may be signed in. A browser that does not
 expose the HTTP status reports no failure.
 
+An own address on another host than the Entry host is never reported, because no other user could use it.
 What is sent to the shared catalog, and when, is defined in [TELEMETRY.md](TELEMETRY.md). Muted
 sites, a turned-off toast and private windows teach and send nothing.
 
