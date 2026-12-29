@@ -19,8 +19,9 @@ const OAUTH_SECRETS = ['oauth-code-secret', 'oauth-state-secret', 'oauth-nonce-s
 const SERVICE = 'https://app.example.test'
 const googleAuthorize = `https://accounts.google.com/o/oauth2/v2/auth?client_id=synthetic-client&redirect_uri=${encodeURIComponent(`${SERVICE}/callback`)}&state=oauth-state-secret&nonce=oauth-nonce-secret`
 // A client-side routed service rewrites its address after the OAuth return without loading a new document.
-const SPA_SERVICE = 'https://spa.example.test'
-const spaAuthorize = googleAuthorize.replace(encodeURIComponent(SERVICE), encodeURIComponent(SPA_SERVICE))
+// The second host's tab URL is visible to the extension, as it is after a toolbar click grants activeTab.
+const SPA_HOSTS = ['spa.example.test', 'visible-spa.example.test']
+const spaAuthorize = (host) => googleAuthorize.replace(encodeURIComponent(SERVICE), encodeURIComponent(`https://${host}`))
 const githubAuthorize = 'https://github.com/login/oauth/authorize?client_id=synthetic-client&state=oauth-state-secret'
 let context
 let popup
@@ -33,9 +34,9 @@ function page(url) {
     <p><a href="${googleAuthorize.replaceAll('&', '&amp;')}">Continue with Google</a></p>
     <p><button type="button" onclick="window.open('${githubAuthorize}', 'oauth', 'width=520,height=640')">Continue with GitHub</button></p>`)
   if (url.hostname === 'app.example.test') return html('<h1>Signed in to synthetic service</h1>')
-  if (url.hostname === 'spa.example.test' && url.pathname === '/login') return html(`
-    <p><a href="${spaAuthorize.replaceAll('&', '&amp;')}">Continue with Google</a></p>`)
-  if (url.hostname === 'spa.example.test') return html(`<h1>Synthetic workspace</h1>
+  if (SPA_HOSTS.includes(url.hostname) && url.pathname === '/login') return html(`
+    <p><a href="${spaAuthorize(url.hostname).replaceAll('&', '&amp;')}">Continue with Google</a></p>`)
+  if (SPA_HOSTS.includes(url.hostname)) return html(`<h1>Synthetic workspace</h1>
     <script>history.replaceState(null, '', '/workspace/team/active')</script>`)
   if (url.hostname === 'accounts.google.com') return html(`
     <h1>Synthetic Google authorization</h1>
@@ -61,6 +62,7 @@ try {
   cacheBustContentLoaders(profile, 'chromium')
   validateBuiltManifest(profile, 'chromium')
   await allowCaptureApi(extension, api.url)
+  await allowCaptureApi(extension, `https://${SPA_HOSTS[1]}`)
   context = await chromium.launchPersistentContext(profile, { channel: 'chromium', headless: true,
     viewport: { width: 1200, height: 850 }, locale: 'en-US',
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--remote-debugging-port=0'] })
@@ -157,26 +159,29 @@ try {
   // Routing inside the returned document must not swallow the page notice or its review.
   await popup.dismiss().catch(() => undefined)
   popup = null
-  await tab.goto(`${SPA_SERVICE}/login`)
-  await tab.getByRole('link', { name: 'Continue with Google' }).click()
-  await tab.waitForURL(/accounts\.google\.com/)
-  await tab.getByRole('link', { name: 'Allow' }).click()
-  await tab.waitForURL(`${SPA_SERVICE}/workspace/team/active`)
-  await ui.wait(() => ui.find('region', 'Remember sign-in method'), 'page notice after client-side routing')
-  await ui.click('button', 'Review')
-  await ui.wait(() => tab.frames().some((frame) => frame.url().includes('/capture-review/')), 'inline review after client-side routing')
-  const review = tab.frames().find((frame) => frame.url().includes('/capture-review/'))
-  await review.locator('.capture-review[data-stage="review"]').waitFor({ timeout: 15000 })
-  await tab.waitForTimeout(800)
-  assert.equal(api.writes.length, 0, 'Notice and review never save on their own')
-  await tab.evaluate(() => history.pushState(null, '', '/workspace/team/backlog'))
-  await tab.waitForTimeout(600)
-  await review.getByRole('combobox', { name: 'Which Google account did you use?' }).click()
-  await review.getByRole('option', { name: /work@corp\.example/ }).click()
-  await review.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 10000 })
-  await ui.wait(() => api.writes.length === 1, 'encrypted create from the routed page')
-  assert.equal((await api.decrypt(api.writes[0])).content.urlDomain, 'spa.example.test')
-  console.log('PASS: a client-side routed return shows the page notice and saves from its inline review')
+  for (const host of SPA_HOSTS) {
+    const writesBeforeRouted = api.writes.length
+    await tab.goto(`https://${host}/login`)
+    await tab.getByRole('link', { name: 'Continue with Google' }).click()
+    await tab.waitForURL(/accounts\.google\.com/)
+    await tab.getByRole('link', { name: 'Allow' }).click()
+    await tab.waitForURL(`https://${host}/workspace/team/active`)
+    await ui.wait(() => ui.find('region', 'Remember sign-in method'), 'page notice after client-side routing')
+    await ui.click('button', 'Review')
+    await ui.wait(() => tab.frames().some((frame) => frame.url().includes('/capture-review/')), 'inline review after client-side routing')
+    const review = tab.frames().find((frame) => frame.url().includes('/capture-review/'))
+    await review.locator('.capture-review[data-stage="review"]').waitFor({ timeout: 15000 })
+    await tab.waitForTimeout(800)
+    assert.equal(api.writes.length, writesBeforeRouted, 'Notice and review never save on their own')
+    await tab.evaluate(() => history.pushState(null, '', '/workspace/team/backlog'))
+    await tab.waitForTimeout(600)
+    await review.getByRole('combobox', { name: 'Which Google account did you use?' }).click()
+    await review.getByRole('option', { name: /work@corp\.example/ }).click()
+    await review.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 10000 })
+    await ui.wait(() => api.writes.length === writesBeforeRouted + 1, 'encrypted create from the routed page')
+    assert.equal((await api.decrypt(api.writes.at(-1))).content.urlDomain, host)
+    console.log(`PASS: a client-side routed return shows the page notice and saves from its inline review (${host})`)
+  }
 
   // Same-tab success: explicit account and target are required, nothing is guessed.
   const writesBefore = api.writes.length

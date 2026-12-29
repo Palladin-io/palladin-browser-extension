@@ -72,6 +72,7 @@ export function createInlineCaptureReviewRuntime(deps: Dependencies) {
       return deps.withOperation(async()=>({draft:await sessions.takeDraft(raw.kind as InlineCaptureKind,raw.id as string)}));
     },
     clear() { sessions.clear(); for (const port of [...ports]) close(port); },
+    routed(tabId: number, url: string) { if (!sessions.survivesRouting(tabId, url)) this.revokeTab(tabId); },
     revokeTab(tabId: number) { sessions.revokeTab(tabId); for (const port of [...ports]) if (port.sender?.tab?.id === tabId) close(port); },
     connect(port: chrome.runtime.Port): boolean {
       if (port.name !== INLINE_REVIEW_OWNER_PORT && port.name !== INLINE_REVIEW_FRAME_PORT) return false;
