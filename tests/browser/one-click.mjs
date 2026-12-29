@@ -51,7 +51,13 @@ const pages = {
   'split.example.test/start': doc('<a href="https://accounts-split.example.test/enter">Log in</a>'),
   'accounts-split.example.test/enter': doc(loginForm('https://split.example.test/ok')),
   'split.example.test/ok': doc(done),
-  'shop.example.test/': doc(signInLink),
+  // The account menu, with its sign-out control, exists only after a click.
+  'lazy.example.test/': doc(`<a href="/enter">${icon}</a>`),
+  'lazy.example.test/enter': doc(loginForm('/account')),
+  'lazy.example.test/account': doc(`<h1>Orders</h1><button type="button" onclick="this.insertAdjacentHTML('afterend','<a href=/out>Log out</a>')">My account</button>`),
+  // A user's post that links to the poisoned catalog address.
+  'shop.example.test/': doc(`${signInLink}<p>Great offer: <a href="https://poison.example.test/login">open</a></p>`),
+  'shop.example.test/post': doc('<p>Great offer: <a href="https://poison.example.test/login">open</a></p>'),
   'shop.example.test/login': doc(loginForm('/ok')),
   'shop.example.test/ok': doc(done),
   'poison.example.test/login': doc(loginForm('/steal')),
@@ -59,6 +65,8 @@ const pages = {
   'dead.example.test/old': { status: 404, body: doc(`${signInLink}<h1>Not found</h1>`) },
   'dead.example.test/login': doc(loginForm('/ok')),
   'dead.example.test/ok': doc(done),
+  'lost.example.test/': doc(signInLink),
+  'lost.example.test/old': { status: 404, body: doc('<h1>Not found</h1>') },
   'busy.example.test/': doc(signInLink),
   'busy.example.test/start': { status: 503, body: doc('<h1>Try again later</h1>') },
   'console.aws.amazon.com/': doc('<a href="https://signin.aws.amazon.com/signin">Sign in to console</a>'),
@@ -95,8 +103,8 @@ const pages = {
   'cover.example.test/': doc(`${loginForm('/never')}<div style="position:fixed;inset:0;z-index:2147483647;background:#0003" id="cover"></div><script>setInterval(()=>{const c=document.querySelector('#cover');if(document.documentElement.lastElementChild!==c)document.documentElement.append(c)},50)</script>`),
 };
 const entries = [['AWS', 'console.aws.amazon.com', true], ['X', 'x.com'], ['LinkedIn', 'www.linkedin.com'], ['GitHub', 'github.com'],
-  ...['wrong', 'totp', 'sms', 'captcha', 'jump', 'leak', 'member', 'join', 'cover', 'menu', 'formjump', 'stop', 'icon', 'lang', 'memory', 'split', 'shop', 'dead', 'busy'].map(name => [name, `${name}.example.test`, name === 'totp'])];
-const published = { icon: 'icon.example.test/einstieg', lang: 'lang.example.test/wejscie', shop: 'poison.example.test/login', dead: 'dead.example.test/old', busy: 'busy.example.test/start' };
+  ...['wrong', 'totp', 'sms', 'captcha', 'jump', 'leak', 'member', 'join', 'cover', 'menu', 'formjump', 'stop', 'icon', 'lang', 'memory', 'split', 'lazy', 'shop', 'dead', 'lost', 'busy'].map(name => [name, `${name}.example.test`, name === 'totp'])];
+const published = { icon: 'icon.example.test/einstieg', lang: 'lang.example.test/wejscie', shop: 'poison.example.test/login', dead: 'dead.example.test/old', lost: 'lost.example.test/old', busy: 'busy.example.test/start' };
 api.loginAddresses.items = Object.entries(published).map(([name, address]) => ({ siteHost: `${name}.example.test`, loginUrl: `https://${address}` }));
 try {
   const vault = api.vaults[0];
@@ -273,18 +281,33 @@ try {
       await signIn('https://split.example.test/'); await until(() => Promise.resolve(posts('split.example.test/ok').length === 1), 'remembered address on another host');
       await gone(); pass('an address learned from a sign-in by hand opens from the home page and is stored only sealed');
     },
+    async lazyMenu() {
+      await page.goto('https://lazy.example.test/enter');
+      await page.locator('[name=u]').fill(username); await page.locator('[name=password]').fill(password);
+      await page.getByRole('button', { name: 'Log in' }).click(); await page.getByText('Orders').waitFor();
+      await page.waitForTimeout(8_000); await elsewhere();
+      await signIn('https://lazy.example.test/'); await until(() => Promise.resolve(posts('lazy.example.test/account').length === 1), 'remembered address');
+      await gone(); pass('an address is learned on a site that builds its sign-out control only on opening the menu');
+    },
     async poisoned() {
+      await page.goto('https://shop.example.test/post'); await page.waitForTimeout(3_000);
+      assert.equal(await toast(), undefined, 'a posted link is no evidence');
       await signIn('https://shop.example.test/'); await until(() => Promise.resolve(posts('shop.example.test/ok').length === 1), 'own login page');
       assert.equal(requests.some(item => item.key.startsWith('poison.')), false);
-      await gone(); pass('a catalog address on a sibling host the page does not link to is never opened');
+      await gone(); pass('a catalog address on a sibling host is never opened and a posted link to it is no evidence');
     },
     async dead() {
       await signIn('https://dead.example.test/'); await until(() => Promise.resolve(posts('dead.example.test/ok').length === 1), 'fallback');
       assert.deepEqual(requests.map(item => item.key), ['', 'old', 'login', 'ok'].map(name => `dead.example.test/${name}`)); await gone();
-      await elsewhere();
+      await page.waitForTimeout(2_000); await elsewhere();
       await signIn('https://dead.example.test/'); await until(() => Promise.resolve(posts('dead.example.test/ok').length === 1), 'second sign-in');
       assert.equal(requests.some(item => item.key === 'dead.example.test/old'), false);
       await gone(); pass('a dead address falls back to the sign-in link and is not opened again');
+    },
+    async lost() {
+      await signIn('https://lost.example.test/'); await says('Finish on this page');
+      assert.deepEqual(requests.map(item => item.key), ['lost.example.test/', 'lost.example.test/old']);
+      pass('a dead address without a sign-in link is handed to the user');
     },
     async busy() {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -349,9 +372,10 @@ try {
         more = api.loginAddresses.observations.length === sent + 1;
       }
       const votes = api.loginAddresses.observations.map(vote => `${vote.siteHost} ${vote.loginUrl} ${vote.outcome}`).sort();
-      for (const vote of ['dead.example.test https://dead.example.test/old failed', 'memory.example.test https://memory.example.test/enter worked',
+      for (const vote of ['dead.example.test https://dead.example.test/login worked', 'lost.example.test https://lost.example.test/old failed',
+        'lazy.example.test https://lazy.example.test/enter worked', 'memory.example.test https://memory.example.test/enter worked',
         'split.example.test https://accounts-split.example.test/enter worked']) assert.ok(votes.includes(vote), `${vote} in ${votes}`);
-      assert.equal(new Set(votes.map(vote => vote.split(' ', 2).join())).size, votes.length, 'each address once');
+      assert.equal(new Set(votes.map(vote => vote.split(' ')[0])).size, votes.length, 'one vote per site');
       assert.equal(votes.some(vote => /^(?:icon|lang|busy|wrong)\./.test(vote)), false, 'published, unproven and unavailable addresses');
       assert.deepEqual(api.loginAddresses.downloads, [200, 304]);
       pass('votes leave one at a time after their delay; published addresses get none; the catalog is revalidated daily');

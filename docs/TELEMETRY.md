@@ -98,10 +98,13 @@ Sent, `POST /api/login-addresses/observations`, exactly three fields:
 When:
 
 - `worked`: after a confirmed successful sign-in, and only if the downloaded catalog does not
-  contain that address. An address that contains the username, or its part before `@`, stays private.
-- `failed`: when an address from the catalog led to no login form. An address that is not in the
-  catalog is not reported as failed.
-- Each address at most once per account and browser, 1 to 24 hours after the event (random), at most
+  contain that address or this browser last reported it as `failed`. An address that contains the username, or its part before `@`, stays private.
+- `failed`: when a used address led to no login form, and only if the catalog contains it or this
+  browser last reported it as `worked`.
+- The server keeps the latest vote per account and site. So only the newest vote of a site waits, and
+  a later opposite outcome is sent as a correction. The same outcome for an address is sent at most
+  once in 7 days per account and browser.
+- 1 to 24 hours after the event (random), or after the end of those 7 days if that is later, at most
   one per 15-minute sync, only while unlocked. The waiting list survives a restart only sealed with a key
   derived from the Member private key (`palladin.login-address-reports.v1`).
 - Never from a private window, a muted site or with the sign-in toast turned off.

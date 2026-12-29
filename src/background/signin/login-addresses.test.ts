@@ -8,7 +8,7 @@ const ACCOUNT = { siteHost: SITE, username: 'ada@example.org' };
 function setup(published: Record<string, string> = {}) {
   let now = 1_000;
   const usage = new EntryUsage(undefined, () => now);
-  const reports = { schedule: vi.fn(async () => undefined), cancel: vi.fn(async () => undefined) };
+  const reports = { schedule: vi.fn(async () => undefined) };
   const catalog = { ready: async () => undefined, available: true, get: (host: string) => published[host] ?? null };
   const addresses = new LoginAddresses({ usage, reports, catalog, now: () => now });
   const signIn = (url = LOGIN, account = ACCOUNT) => {
@@ -22,23 +22,23 @@ function setup(published: Record<string, string> = {}) {
 describe('choosing an address', () => {
   it('prefers the private address and falls back to the catalog when it failed', () => {
     const t = setup({ [SITE]: LOGIN });
-    expect(t.addresses.destination(SITE, HOME, [])).toBe(LOGIN);
+    expect(t.addresses.destination(SITE, HOME)).toBe(LOGIN);
     t.usage.rememberLoginAddress(SITE, 'https://accounts.example.com/signin');
-    expect(t.addresses.destination(SITE, HOME, [])).toBe('https://accounts.example.com/signin');
+    expect(t.addresses.destination(SITE, HOME)).toBe('https://accounts.example.com/signin');
     t.addresses.failed(SITE, 'https://accounts.example.com/signin');
-    expect(t.addresses.destination(SITE, HOME, [])).toBe(LOGIN);
+    expect(t.addresses.destination(SITE, HOME)).toBe(LOGIN);
   });
-  it('uses a catalog address on another host only when the page links to that host', () => {
-    const t = setup({ [SITE]: 'https://evil.example.com/login' });
-    expect(t.addresses.destination(SITE, HOME, [])).toBeNull();
-    expect(t.addresses.destination(SITE, HOME, ['www.example.com', 'example.com'])).toBeNull();
-    expect(t.addresses.destination(SITE, HOME, ['evil.example.com'])).toBe('https://evil.example.com/login');
+  it('never uses a catalog address on another host, not even as evidence from a posted link', () => {
+    const evil = 'https://evil.example.com/login', t = setup({ [SITE]: evil });
+    expect(t.addresses.destination(SITE, HOME)).toBeNull();
+    expect(t.addresses.isKnown([SITE])).toBe(false);
+    expect(t.addresses.knownLink([SITE], [evil])).toBeNull();
   });
   it('does not open the page that is already shown, nor a failed catalog address', () => {
     const t = setup({ [SITE]: LOGIN });
-    expect(t.addresses.destination(SITE, `${LOGIN}?next=/`, [])).toBeNull();
+    expect(t.addresses.destination(SITE, `${LOGIN}?next=/`)).toBeNull();
     t.addresses.failed(SITE, LOGIN);
-    expect(t.addresses.destination(SITE, HOME, [])).toBeNull();
+    expect(t.addresses.destination(SITE, HOME)).toBeNull();
     expect(t.addresses.isKnown([SITE])).toBe(false);
   });
   it('names a page link only when it equals a known address', () => {
@@ -92,6 +92,30 @@ describe('learning an address', () => {
     expect(t.usage.loginAddress('shop.example.com')?.loginUrl).toBe('https://www.example.com/shop-login');
     expect(t.usage.loginAddress(SITE)).toBeNull();
   });
+  it('accepts a page that settled without a login only after a password was sent', () => {
+    const t = setup();
+    t.addresses.formSubmitted(1, LOGIN, 'identifier', ACCOUNT, null);
+    t.addresses.settled(1, HOME, []);
+    expect(t.usage.loginAddress(SITE)).toBeNull();
+    t.addresses.formSubmitted(1, LOGIN, 'password', ACCOUNT, null);
+    t.addresses.settled(1, 'https://example.net/', []);
+    expect(t.usage.loginAddress(SITE)).toBeNull();
+    t.addresses.settled(1, HOME, [HOME]);
+    expect(t.usage.loginAddress(SITE)?.loginUrl).toBe(LOGIN);
+  });
+  it('does not take a settled page that still links to the login form for a success', () => {
+    const t = setup();
+    t.addresses.formSubmitted(1, LOGIN, 'login', ACCOUNT, null);
+    t.addresses.settled(1, HOME, [LOGIN]);
+    expect(t.usage.loginAddress(SITE)).toBeNull();
+  });
+  it('asks for a new proof when the password is sent again', () => {
+    const t = setup();
+    t.addresses.formSubmitted(1, LOGIN, 'login', null, null); t.addresses.settled(1, HOME, []);
+    t.addresses.formSubmitted(1, LOGIN, 'login', null, null); t.addresses.accountRecognized(1, HOME, ACCOUNT);
+    expect(t.usage.loginAddress(SITE)).toBeNull();
+    expect(t.addresses.awaitsSignIn(1, HOME)).toBe(true);
+  });
   it('never learns a password-only page, a route in the fragment, a one-time path or another site', () => {
     const t = setup();
     expect(t.addresses.formSubmitted(1, LOGIN, 'password', ACCOUNT, null)).toBe(false);
@@ -117,21 +141,20 @@ describe('learning an address', () => {
 });
 
 describe('reporting', () => {
-  it('stays silent when the catalog already has the address or the address names the account', () => {
+  it('needs no vote when the catalog already has the address and makes none when the address names the account', () => {
     const known = setup({ [SITE]: LOGIN }); known.signIn();
     expect(known.usage.loginAddress(SITE)?.loginUrl).toBe(LOGIN);
-    expect(known.reports.schedule).not.toHaveBeenCalled();
+    expect(known.addresses.reportNeeded({ siteHost: SITE, loginUrl: LOGIN, outcome: 'worked' })).toBe(false);
     const personal = setup(); personal.signIn('https://www.example.com/~Ada/login');
     expect(personal.usage.loginAddress(SITE)?.loginUrl).toBe('https://www.example.com/~Ada/login');
     expect(personal.reports.schedule).not.toHaveBeenCalled();
   });
-  it('reports a failure only for a published address and always drops the waiting vote', () => {
-    const t = setup({ [SITE]: LOGIN });
+  it('needs a failure vote only for a published address', () => {
+    const t = setup({ [SITE]: LOGIN }), old = 'https://www.example.com/old';
     t.addresses.failed(SITE, LOGIN);
     expect(t.reports.schedule).toHaveBeenCalledExactlyOnceWith({ siteHost: SITE, loginUrl: LOGIN, outcome: 'failed' });
-    t.addresses.failed(SITE, 'https://www.example.com/old');
-    expect(t.reports.schedule).toHaveBeenCalledTimes(1);
-    expect(t.reports.cancel).toHaveBeenCalledTimes(2);
+    expect(t.addresses.reportNeeded({ siteHost: SITE, loginUrl: LOGIN, outcome: 'failed' })).toBe(true);
+    expect(t.addresses.reportNeeded({ siteHost: SITE, loginUrl: old, outcome: 'failed' })).toBe(false);
   });
   it('drops a vote the catalog no longer needs', () => {
     const t = setup(), worked = { siteHost: SITE, loginUrl: LOGIN, outcome: 'worked' as const };

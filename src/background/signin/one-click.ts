@@ -36,7 +36,7 @@ export interface OneClickDeps {
   reportMissingPrompt(url: string): void;
   lastSessionNotice(): Promise<number | null>;
   rememberSessionNotice(at: number): Promise<void>;
-  readonly addresses: Pick<LoginAddresses, 'ready' | 'isKnown' | 'knownLink' | 'destination' | 'failed' | 'formSubmitted' | 'awaitsSignIn' | 'signedIn' | 'clearTab'>;
+  readonly addresses: Pick<LoginAddresses, 'ready' | 'isKnown' | 'knownLink' | 'destination' | 'failed' | 'formSubmitted' | 'awaitsSignIn' | 'signedIn' | 'settled' | 'clearTab'>;
   /** The Entry Palladin last filled in this tab on this exact host. */
   filledEntry(tabId: number, url: string): { readonly vaultId: string; readonly entryId: string } | null;
   /** False when this exact document is no longer the one shown in the tab. */
@@ -57,7 +57,7 @@ export class OneClickRuns {
   clearTab(tabId: number): void { this.byTab.delete(tabId); this.hiddenHosts.delete(tabId); this.deps.addresses.clearTab(tabId); }
   clear(): void { this.session++; this.byTab.clear(); }
 
-  async dispatch(command: OneClickCommand, source: ActiveTab): Promise<OneClickResult> { 
+  async dispatch(command: OneClickCommand, source: ActiveTab): Promise<OneClickResult> {
     if (command.type === 'stop') {
       if (this.byTab.get(source.id)?.id === command.runId) this.byTab.delete(source.id);
       return { status: 'stopped' };
@@ -92,6 +92,7 @@ export class OneClickRuns {
       return this.view(run, entry, source.url);
     }
     if (command.type === 'signed-in') { this.deps.addresses.signedIn(source.id, source.url); return { status: 'idle' }; }
+    if (command.type === 'settled') { this.deps.addresses.settled(source.id, source.url, command.links); return { status: 'idle' }; }
     if (command.type === 'form') return this.formSubmitted(command.stage, metadata, source);
     if (command.type === 'links') {
       await this.deps.addresses.ready();
@@ -139,7 +140,7 @@ export class OneClickRuns {
     if (run.navigated || run.used.size > 0) return { status: 'idle' };
     await this.deps.addresses.ready();
     const siteHost = siteHostOf(entry.urlDomain);
-    const address = siteHost === null ? null : this.deps.addresses.destination(siteHost, source.url, command.linkedHosts);
+    const address = siteHost === null ? null : this.deps.addresses.destination(siteHost, source.url);
     // A second request may have passed the check above while this one waited.
     if (address === null || run.navigated || this.byTab.get(source.id) !== run
       || (run.moved && httpsHost(address) !== run.host)) return { status: 'idle' };

@@ -12,10 +12,12 @@ interface Base { readonly channel: typeof ONE_CLICK_CHANNEL; readonly documentId
 export type OneClickCommand =
   | Base & { readonly type: 'start'; readonly vaultId: string; readonly entryId: string }
   | Base & { readonly type: 'resume' | 'dismiss' | 'prompt-missing' | 'session-notice' | 'signed-in' }
+  /** After a submitted password the page stayed free of any sign-in step; `links` are its visible links. */
+  | Base & { readonly type: 'settled'; readonly links: readonly string[] }
   /** Visible links of this page; the answer names the one that is a known login address. */
   | Base & { readonly type: 'links'; readonly links: readonly string[] }
   /** Asks the worker to open the known login address. The worker never tells which one. */
-  | Base & { readonly type: 'navigate'; readonly runId: string; readonly linkedHosts: readonly string[] }
+  | Base & { readonly type: 'navigate'; readonly runId: string }
   | Base & { readonly type: 'address-missed'; readonly runId: string; readonly reason: LoginAddressMiss }
   /** A recognized login form of this page is being submitted. */
   | Base & { readonly type: 'form'; readonly stage: LoginFormStage }
@@ -50,12 +52,11 @@ export function isOneClickCommand(value: unknown): value is OneClickCommand {
   switch (value.type) {
     case 'start': return keys('vaultId', 'entryId') && id(value.vaultId) && id(value.entryId);
     case 'resume': case 'dismiss': case 'prompt-missing': case 'session-notice': case 'signed-in': return keys();
-    case 'links': return keys('links') && list(value.links, link => loginAddressOf(link) === link);
-    case 'navigate': return keys('runId', 'linkedHosts') && id(value.runId) && list(value.linkedHosts, host => host.length <= 253);
+    case 'links': case 'settled': return keys('links') && list(value.links, link => loginAddressOf(link) === link);
     case 'address-missed': return keys('runId', 'reason') && id(value.runId) && ['not-found', 'signed-out', 'no-form'].includes(String(value.reason));
     case 'form': return keys('stage') && ['identifier', 'password', 'login'].includes(String(value.stage));
     case 'step': return keys('runId', 'stage') && id(value.runId) && ONE_CLICK_STAGES.some(stage => stage === value.stage);
-    case 'stop': return keys('runId') && id(value.runId);
+    case 'navigate': case 'stop': return keys('runId') && id(value.runId);
     default: return false;
   }
 }

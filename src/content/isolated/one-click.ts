@@ -13,6 +13,7 @@ import { isFillable } from './credential-form-analysis';
 import { clickWithGetGuard, performBoundFill, submitFilledLoginTarget, type LoginTarget } from './fill';
 import { autocompleteTokens, hasOneTimeCodeHint } from './form-semantics';
 import { MAX_ONE_CLICK_MUTED, ONE_CLICK_DISABLED_KEY, ONE_CLICK_MUTED_KEY, parseMutedHosts } from '@shared/config/one-click-preferences';
+import { capturePageHasError, capturePageHasPasswordForm } from './credential-submission';
 import { credentialScopeFor } from './login-controls';
 import { composedForm, queryOpenElements } from './open-dom';
 import { OneClickToast, type OneClickAccount, type OneClickCopyKey } from './one-click-toast';
@@ -28,12 +29,14 @@ const STEP_WAIT_MS = 15_000;
 const ENTRY_WAIT_MS = 10_000;
 /** A single-page login may render its form well after the document. */
 const ADDRESS_FORM_WAIT_MS = 6_000;
+/** How long a page must stay free of any sign-in step to count as signed in. */
+const SIGNED_IN_SETTLE_MS = 5_000;
 const MAX_LINK_CHECKS = 20;
 
 type Body = { readonly type: 'start'; readonly vaultId: string; readonly entryId: string }
   | { readonly type: 'resume' | 'dismiss' | 'prompt-missing' | 'session-notice' | 'signed-in' }
-  | { readonly type: 'links'; readonly links: readonly string[] }
-  | { readonly type: 'navigate'; readonly runId: string; readonly linkedHosts: readonly string[] }
+  | { readonly type: 'links' | 'settled'; readonly links: readonly string[] }
+  | { readonly type: 'navigate'; readonly runId: string }
   | { readonly type: 'address-missed'; readonly runId: string; readonly reason: LoginAddressMiss }
   | { readonly type: 'form'; readonly stage: LoginFormStage }
   | { readonly type: 'step'; readonly runId: string; readonly stage: OneClickStage }
@@ -113,7 +116,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
   /** A visible link to the known login address is evidence of a signed-out page, also as an icon or in any language. */
   function linksToLogin(): boolean {
     if (!addressKnown) return false;
-    const { links } = visibleSiteLinks(doc);
+    const links = visibleSiteLinks(doc);
     if (addressLink !== null && links.includes(addressLink)) return true;
     const key = links.join();
     if (links.length === 0 || key === checkedLinks || linkChecks >= MAX_LINK_CHECKS) return false;
@@ -128,15 +131,35 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
 
   let awaitsSignIn = false;
   let confirmTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Only a sign-out control without a login form proves that the submitted sign-in succeeded. */
+  let cleanSince: number | null = null;
   function confirmSignIn(): void {
     if (stopped || !awaitsSignIn || confirmTimer !== null) return;
     confirmTimer = setTimeout(() => {
       confirmTimer = null;
-      if (stopped || !awaitsSignIn || observeSignInStep(doc, url()).kind !== 'none' || observeSignedState(doc, false).state !== 'signed-in') return;
+      if (stopped || !awaitsSignIn) return;
+      const proof = signInProof();
+      if (proof === null) {
+        cleanSince = null;
+        // The end of loading changes no element, so the observer would not call this again.
+        if (doc.readyState !== 'complete') confirmSignIn();
+        return;
+      }
+      if (proof === 'no-step') {
+        cleanSince ??= performance.now();
+        if (performance.now() - cleanSince < SIGNED_IN_SETTLE_MS) { confirmSignIn(); return; }
+      }
       awaitsSignIn = false;
-      void send({ type: 'signed-in' });
+      void send(proof === 'sign-out' ? { type: 'signed-in' } : { type: 'settled', links: visibleSiteLinks(doc) });
     }, SCAN_DELAY_MS);
+  }
+  /** A sign-out control proves the sign-in at once; a page without any sign-in step only after it settled. */
+  function signInProof(): 'sign-out' | 'no-step' | null {
+    if (observeSignInStep(doc, url()).kind !== 'none') return null;
+    const { state } = observeSignedState(doc, false);
+    if (state === 'signed-in') return 'sign-out';
+    const loaded = doc.readyState === 'complete' && navigationStatus() >= 200 && navigationStatus() < 300;
+    return !loaded || state === 'signed-out' || isRegistrationUrl(url()) || capturePageHasPasswordForm(doc) || capturePageHasError(doc)
+      || codeFieldVisible() || captchaVisible() || linksToLogin() ? null : 'no-step';
   }
 
   const page = () => url().split('#')[0]!;
@@ -151,7 +174,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
   function noteForm(step: SignInStep): void {
     if (muted || !isCredential(step) || !formHasAddress()) return;
     void send({ type: 'form', stage: step.kind }).then(result => {
-      if (result?.status === 'granted') { awaitsSignIn = true; confirmSignIn(); }
+      if (result?.status === 'granted') { awaitsSignIn = true; cleanSince = null; confirmSignIn(); }
     });
   }
 
@@ -285,7 +308,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
         }
         if (previous === null && mayNavigate && signed.state !== 'signed-in') {
           mayNavigate = false;
-          if ((await send({ type: 'navigate', runId: run.runId, linkedHosts: visibleSiteLinks(doc).hosts }))?.status === 'granted') {
+          if ((await send({ type: 'navigate', runId: run.runId }))?.status === 'granted') {
             toast.showProgress(account, 'oneClick.entry');
             previous = 'entry';
             deadline = performance.now() + STEP_WAIT_MS;

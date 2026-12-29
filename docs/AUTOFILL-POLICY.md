@@ -337,8 +337,11 @@ sign-in control.
 - **Own addresses** are part of the encrypted usage document described in "Last used
   account": at most 150, one per Entry host, in this browser and on the server only as
   ciphertext. One is learned only after a recognized login form was submitted for a saved
-  Credential and a page of the same registrable domain then showed a sign-out control and no
-  login form, within 5 minutes. A sign-in that never shows a sign-out control teaches nothing.
+  Credential and, within 5 minutes, a page of the same registrable domain without a login form
+  proved the sign-in. The proof is a sign-out control or, after a password was sent, a page that
+  stays for 5 seconds without a login, password, code or CAPTCHA step, an error message, a sign-in
+  control or a link back to the login form. That page must have loaded with a known 2xx status.
+  Many sites build the menu with their sign-out control only when it is opened.
   A form opened by a click on the same page, a route in the fragment and a
   password-only page are not learned. A failed address stays in the document marked as failed,
   so that another browser does not bring it back.
@@ -355,9 +358,10 @@ An address is a hint, never an authority:
   script only sends the visible links of the page and learns which of them matches.
 - Only a run started by a trusted "Sign in" click may navigate, at most once and only before any
   other action of that run. A failed address is never followed by a second navigation.
-- **A catalog address is used only on the exact Entry host or on a host to which the current page
-  has a visible link.** Otherwise a poisoned catalog could send a password to a sibling
-  subdomain. An own address may use any host of the same registrable domain.
+- **A catalog address is used only when its host equals the Entry host exactly**, for navigation
+  and as evidence. A visible link on the page does not extend this: whoever poisons the catalog
+  could also post that link and so send a password to a sibling subdomain. An own address may use
+  any host of the same registrable domain.
 - Every run, host-move and fill gate above stays unchanged after the navigation.
 
 An address fails when it answers 404 or 410, or loads without a recognized login form while the

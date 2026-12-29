@@ -7,26 +7,19 @@ import { declinesAutofill } from './signed-out';
 
 const MAX_ANCHORS = 2_000;
 
-export interface PageLinks {
-  /** Possible login addresses, without query or fragment. */
-  readonly links: readonly string[];
-  readonly hosts: readonly string[];
-}
-
-/** Links of this site that the user can see, whatever their text or icon. */
-export function visibleSiteLinks(doc: Document): PageLinks {
+/** Possible login addresses among the links of this site that the user can see, whatever their text or icon. */
+export function visibleSiteLinks(doc: Document): string[] {
   const site = registrableDomain(doc.location.hostname);
-  const links = new Set<string>(), hosts = new Set<string>();
-  if (site === null) return { links: [], hosts: [] };
+  const links = new Set<string>();
+  if (site === null) return [];
   for (const anchor of queryOpenElements<HTMLAnchorElement>(doc, 'a[href]').slice(0, MAX_ANCHORS)) {
-    if (links.size >= MAX_PAGE_LINKS || hosts.size >= MAX_PAGE_LINKS) break;
+    if (links.size >= MAX_PAGE_LINKS) break;
     if (anchor.protocol !== 'https:' || anchor.port !== '' || registrableDomain(anchor.hostname) !== site) continue;
     const link = loginAddressOf(anchor.href);
-    if ((hosts.has(anchor.hostname) && (link === null || links.has(link))) || !isShown(anchor) || declinesAutofill(anchor)) continue;
-    hosts.add(anchor.hostname);
-    if (link !== null) links.add(link);
+    if (link === null || links.has(link) || !isShown(anchor) || declinesAutofill(anchor)) continue;
+    links.add(link);
   }
-  return { links: [...links], hosts: [...hosts] };
+  return [...links];
 }
 
 function isShown(anchor: HTMLAnchorElement): boolean {

@@ -13,7 +13,7 @@ function setup(metadata: EntryMetadata[] = [entry], published: Record<string, st
   let now = 0, status: 'unlocked' | 'locked' = 'unlocked', next = 0, noticeAt: number | null = null;
   const usage = new EntryUsage(), opened: string[] = [], voted: string[] = [];
   const addresses = new LoginAddresses({ usage, now: () => now, catalog: { ready: async () => undefined, available: true, get: host => published[host] ?? null },
-    reports: { schedule: async report => { voted.push(`${report.outcome} ${report.loginUrl}`); }, cancel: async () => undefined } });
+    reports: { schedule: async report => { voted.push(`${report.outcome} ${report.loginUrl}`); } } });
   let openable = true;
   let filled: { vaultId: string; entryId: string } | null = null;
   const runs = new OneClickRuns({ addresses, filledEntry: () => filled, openAddress: async (_source, url) => { if (openable) opened.push(url); return openable; }, now: () => now, newId: () => `run-${++next}`, getStatus: async () => status, getMetadata: async () => metadata, reportMissingPrompt: url => { reported.push(url); },
@@ -125,7 +125,7 @@ describe('hidden prompt and missing-prompt report', () => {
 describe('remembered login address', () => {
   const LOGIN = 'https://console.aws.amazon.com/login';
   const published = { 'console.aws.amazon.com': LOGIN };
-  const navigate = (t: ReturnType<typeof setup>, runId: string, url = HOME, linkedHosts: string[] = []) => t.send({ type: 'navigate', runId, linkedHosts }, t.at(url));
+  const navigate = (t: ReturnType<typeof setup>, runId: string, url = HOME) => t.send({ type: 'navigate', runId }, t.at(url));
 
   it('opens the address once per click and only as the first action', async () => {
     const t = setup([entry], published), runId = await t.start();
@@ -149,9 +149,12 @@ describe('remembered login address', () => {
     await Promise.all([navigate(t, runId), navigate(t, runId)]);
     expect(t.opened).toEqual([LOGIN]);
   });
-  it('never opens a published address on a sibling host the page does not link to', async () => {
-    const t = setup([entry], { 'console.aws.amazon.com': 'https://evil.aws.amazon.com/login' }), runId = await t.start();
-    expect(await navigate(t, runId, HOME, ['console.aws.amazon.com'])).toEqual({ status: 'idle' });
+  it('ignores a published address on a sibling host, also when the page links to it', async () => {
+    const evil = 'https://evil.aws.amazon.com/login', t = setup([entry], { 'console.aws.amazon.com': evil });
+    expect(await t.send({ type: 'resume' }, t.at(HOME))).toEqual({ status: 'idle' });
+    expect(await t.send({ type: 'links', links: [evil] }, t.at(HOME))).toEqual({ status: 'idle' });
+    const runId = await t.start();
+    expect(await navigate(t, runId)).toEqual({ status: 'idle' });
     expect(t.opened).toEqual([]);
   });
   it('does not name the address to the page', async () => {
@@ -219,6 +222,17 @@ describe('sign-in without a run', () => {
   });
 });
 
+describe('settled page', () => {
+  it('counts as a sign-in for this tab without a sign-out control', async () => {
+    const t = setup(); t.fill();
+    await t.send({ type: 'form', stage: 'login' }, t.at(SIGNIN));
+    await t.send({ type: 'settled', links: [HOME] }, t.at(HOME, 2));
+    expect(t.usage.loginAddress('console.aws.amazon.com')).toBeNull();
+    await t.send({ type: 'settled', links: [HOME] }, t.at(HOME));
+    expect(t.usage.loginAddress('console.aws.amazon.com')?.loginUrl).toBe(SIGNIN);
+  });
+});
+
 describe('one-click message guard', () => {
   const base = { channel: ONE_CLICK_CHANNEL, documentId: DOC };
   it('accepts only the exact vocabulary', () => {
@@ -228,7 +242,7 @@ describe('one-click message guard', () => {
     for (const bad of [null, {}, { ...base, type: 'resume', url: 'https://x' }, { ...base, type: 'step', runId: 'r', stage: 'register' },
       { ...base, type: 'signed-in', url: 'https://x' }, { ...base, type: 'form', stage: 'totp' }, { ...base, type: 'form', stage: 'login', url: 'https://x' },
       { ...base, type: 'links', links: ['https://x.com/login?next=1'] }, { ...base, type: 'links', links: Array(201).fill('https://x.com/') },
-      { ...base, type: 'navigate', runId: 'r' }, { ...base, type: 'navigate', runId: 'r', linkedHosts: [], url: 'https://x.com/' },
+      { ...base, type: 'navigate', runId: 'r', linkedHosts: [] }, { ...base, type: 'settled' }, { ...base, type: 'settled', links: ['https://x.com/login?next=1'] }, { ...base, type: 'navigate', runId: 'r', url: 'https://x.com/' },
       { ...base, type: 'address-missed', runId: 'r', reason: 'offline' },
       { ...base, type: 'start', vaultId: '', entryId: 'e' }, { ...base, documentId: 'short', type: 'resume' }, { ...base, channel: 'x', type: 'resume' }])
       expect(isOneClickCommand(bad)).toBe(false);

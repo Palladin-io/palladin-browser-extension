@@ -4,6 +4,7 @@ import { SealedProfiles, type ProfileStorage } from '../vault/sealed-profiles';
 export const LOGIN_ADDRESS_REPORTS_KEY = 'palladin.login-address-reports.v1';
 const DOCUMENT = 'login-address-reports/v1';
 const HOUR_MS = 60 * 60_000;
+const REPEAT_AFTER_MS = 7 * 24 * HOUR_MS;
 const MAX_WAITING = 50;
 const MAX_REPORTED = 500;
 
@@ -13,7 +14,8 @@ export interface LoginAddressReport {
   readonly outcome: 'worked' | 'failed';
 }
 interface WaitingReport extends LoginAddressReport { readonly dueAt: number }
-interface State { readonly waiting: readonly WaitingReport[]; readonly reported: readonly string[] }
+interface SentReport extends LoginAddressReport { readonly sentAt: number }
+interface State { readonly waiting: readonly WaitingReport[]; readonly reported: readonly SentReport[] }
 type Session = Pick<EntryUsageSession, 'profileId' | 'seal' | 'open'>;
 
 /** `later`: offline, over the daily limit or a server error. */
@@ -23,7 +25,8 @@ const EMPTY: State = { waiting: [], reported: [] };
 
 /**
  * Votes for the shared catalog. Each waits 1-24 hours, so the server does not learn when the user
- * signed in, and each address is reported at most once from this browser. Stored only sealed.
+ * signed in. The server keeps the latest vote per account and site, so only the newest one waits, and
+ * the same outcome for an address leaves this browser at most once in 7 days. Stored only sealed.
  */
 export class LoginAddressReports {
   private session: Session | null = null;
@@ -50,23 +53,24 @@ export class LoginAddressReports {
 
   schedule(report: LoginAddressReport): Promise<void> {
     return this.change((state) => {
-      const key = keyOf(report);
-      if (state.reported.includes(key) || state.waiting.some((item) => keyOf(item) === key)) return state;
-      return { ...state, waiting: [...state.waiting, { ...report, dueAt: this.dueAt() }].slice(-MAX_WAITING) };
+      if (state.waiting.some((item) => sameVote(item, report))) return state;
+      const waiting = state.waiting.filter((item) => item.siteHost !== report.siteHost);
+      const repeatAt = (state.reported.filter((item) => sameVote(item, report)).at(-1)?.sentAt ?? -Infinity) + REPEAT_AFTER_MS;
+      const current = lastSent(state, report.siteHost);
+      if (current && sameVote(current, report) && this.now() < repeatAt) return { ...state, waiting };
+      return { ...state, waiting: [...waiting, { ...report, dueAt: this.dueAt(Math.max(this.now(), repeatAt)) }].slice(-MAX_WAITING) };
     });
   }
 
-  /** The address failed before its report left this browser. */
-  cancel(address: Omit<LoginAddressReport, 'outcome'>): Promise<void> {
-    return this.change((state) => ({ ...state, waiting: state.waiting.filter((item) => keyOf(item) !== keyOf(address)) }));
-  }
-
-  /** Sends at most one report, so that several sites never leave together. */
+  /**
+   * Sends at most one report, so that several sites never leave together. `needed` says whether the
+   * catalog needs the vote; a correction of an earlier vote is always sent.
+   */
   sendDue(needed: (report: LoginAddressReport) => boolean, send: (report: LoginAddressReport) => Promise<ReportAnswer>): Promise<void> {
     return this.enqueue(async () => {
       const { session } = this;
       if (session === null) return;
-      const unneeded = this.state.waiting.filter((item) => item.dueAt <= this.now() && !needed(item));
+      const unneeded = this.state.waiting.filter((item) => item.dueAt <= this.now() && !needed(item) && !corrects(this.state, item));
       if (unneeded.length > 0) await this.save(session, { ...this.state, waiting: this.state.waiting.filter((item) => !unneeded.includes(item)) });
       const due = this.state.waiting.find((item) => item.dueAt <= this.now());
       if (due === undefined || this.session !== session) return;
@@ -75,11 +79,11 @@ export class LoginAddressReports {
       // Postponed before sending: a worker stopped now must not retry at once.
       await this.save(session, { ...this.state, waiting: [...others, { ...due, dueAt: this.dueAt() }] });
       if (this.session !== session || await send({ siteHost, loginUrl, outcome }).catch(() => 'later' as const) === 'later') return;
-      await this.save(session, { waiting: others, reported: [...this.state.reported, keyOf(due)].slice(-MAX_REPORTED) });
+      await this.save(session, { waiting: others, reported: [...this.state.reported, { siteHost, loginUrl, outcome, sentAt: this.now() }].slice(-MAX_REPORTED) });
     });
   }
 
-  private dueAt(): number { return this.now() + HOUR_MS + Math.floor(this.random() * 23 * HOUR_MS); }
+  private dueAt(from = this.now()): number { return from + HOUR_MS + Math.floor(this.random() * 23 * HOUR_MS); }
 
   private change(update: (state: State) => State): Promise<void> {
     const { session } = this;
@@ -103,7 +107,16 @@ export class LoginAddressReports {
   }
 }
 
-function keyOf({ siteHost, loginUrl }: Omit<LoginAddressReport, 'outcome'>): string { return `${siteHost} ${loginUrl}`; }
+function sameVote(a: LoginAddressReport, b: LoginAddressReport): boolean {
+  return a.siteHost === b.siteHost && a.loginUrl === b.loginUrl && a.outcome === b.outcome;
+}
+function lastSent({ reported }: State, siteHost: string): SentReport | undefined {
+  return reported.filter((item) => item.siteHost === siteHost).at(-1);
+}
+function corrects(state: State, report: LoginAddressReport): boolean {
+  const last = lastSent(state, report.siteHost);
+  return last !== undefined && last.loginUrl === report.loginUrl && last.outcome !== report.outcome;
+}
 
 function decode(plaintext: Uint8Array): State {
   try {

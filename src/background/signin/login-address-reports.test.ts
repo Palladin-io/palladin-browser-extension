@@ -27,7 +27,7 @@ describe('login address reports', () => {
     await reports.sendDue(t.always, t.send);
     expect(t.send).toHaveBeenCalledExactlyOnceWith(report());
   });
-  it('survives a restart sealed and reports an address only once', async () => {
+  it('survives a restart sealed and repeats an outcome only after 7 days', async () => {
     const t = setup();
     await t.create().schedule(report());
     expect(t.data[LOGIN_ADDRESS_REPORTS_KEY]).toEqual([{ profileId: 'api:user', payload: expect.stringMatching(/^sealed:/) }]);
@@ -35,9 +35,43 @@ describe('login address reports', () => {
     t.clock.now = HOUR;
     await t.create().sendDue(t.always, t.send);
     const later = t.create();
-    await later.schedule(report()); await later.schedule({ ...report(), outcome: 'failed' });
+    await later.schedule(report());
     t.clock.now = 100 * HOUR;
     await later.sendDue(t.always, t.send);
+    expect(t.send).toHaveBeenCalledTimes(1);
+    t.clock.now = HOUR + 7 * 24 * HOUR;
+    await later.schedule(report());
+    t.clock.now += HOUR;
+    await later.sendDue(t.always, t.send);
+    expect(t.send).toHaveBeenCalledTimes(2);
+  });
+  it('corrects an earlier vote in both directions, also when the catalog does not need it, without flapping', async () => {
+    const t = setup(), reports = t.create(), failed = { ...report(), outcome: 'failed' as const };
+    const next = async (item: LoginAddressReport, needed: boolean, wait = HOUR) => {
+      await reports.schedule(item); t.clock.now += wait; await reports.sendDue(() => needed, t.send);
+    };
+    await next(report(), true);
+    await next(failed, false);
+    expect(t.send.mock.calls).toEqual([[report()], [failed]]);
+    await next(report(), false, 24 * HOUR);
+    expect(t.send).toHaveBeenCalledTimes(2);
+    t.clock.now = HOUR + 7 * 24 * HOUR + HOUR;
+    await reports.sendDue(() => false, t.send);
+    expect(t.send).toHaveBeenLastCalledWith(report());
+    expect(t.send).toHaveBeenCalledTimes(3);
+  });
+  it('keeps one waiting vote per site: the newest', async () => {
+    const t = setup(), reports = t.create(), moved = { ...report(), loginUrl: 'https://www.example.com/new' };
+    await reports.schedule({ ...report(), outcome: 'failed' }); await reports.schedule(report()); await reports.schedule(moved);
+    t.clock.now = HOUR;
+    await reports.sendDue(t.always, t.send); await reports.sendDue(t.always, t.send);
+    expect(t.send).toHaveBeenCalledExactlyOnceWith(moved);
+  });
+  it('drops a waiting correction when the sent vote became true again', async () => {
+    const t = setup(), reports = t.create();
+    await reports.schedule(report()); t.clock.now = HOUR; await reports.sendDue(t.always, t.send);
+    await reports.schedule({ ...report(), outcome: 'failed' }); await reports.schedule(report());
+    t.clock.now = 100 * HOUR; await reports.sendDue(t.always, t.send);
     expect(t.send).toHaveBeenCalledTimes(1);
   });
   it('sends one report at a time', async () => {
@@ -66,9 +100,8 @@ describe('login address reports', () => {
     await reports.sendDue(t.always, t.send);
     expect(t.send).toHaveBeenCalledTimes(3);
   });
-  it('drops cancelled and unneeded reports', async () => {
+  it('drops unneeded reports', async () => {
     const t = setup(), reports = t.create();
-    await reports.schedule(report()); await reports.cancel(report());
     await reports.schedule(report('b.example.org'));
     t.clock.now = HOUR;
     await reports.sendDue(() => false, t.send); await reports.sendDue(t.always, t.send);
