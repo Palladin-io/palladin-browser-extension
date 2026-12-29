@@ -107,7 +107,7 @@ export function EntryRow({ client, entry, selected, onSelect, grouped = false, r
           <span className="entry-sub">
             {entry.type === ENTRY_UNSUPPORTED ? <span>{t("entry.unsupported")} · </span>
               : entry.type === ENTRY_PASSKEY ? <span>{[t("entry.typePasskey"), entry.username].filter(Boolean).join(" · ")} · </span>
-              : isBank ? <span>{[t("entry.typeBank"), entry.username].filter(Boolean).join(" · ")} · </span>
+              : isBank ? <span>{entry.username || t("entry.typeBank")} · </span>
               : username ? <span>{entry.name} · </span> : grouped ? null : entry.urlDomain ? <span>{entry.urlDomain} · </span> : null}
             <span>{t("vault.vaultName", { name: entry.vaultName })}</span>
           </span>
