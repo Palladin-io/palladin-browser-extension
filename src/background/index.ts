@@ -101,7 +101,8 @@ import { ensureActiveTabSessionLiveness } from "./session/active-tab-liveness";
 import { sessionAutoLock, sessionManager } from "./session/runtime";
 import { registerTopFrameDocument } from "./tab-documents";
 import { browserDocumentIdForTab, verifyLiveShareDocument } from './tab-documents';
-import { sharePageResponse, sharePopupCommand, SHARE_SAVE_CHANNEL } from '../shared/messaging/share-save';
+import { sharePageResponse, SHARE_SAVE_CHANNEL, SHARE_SAVE_FRAME_CHANNEL } from '../shared/messaging/share-save';
+import { dispatchShareFrame, matchesShareFrame, shareTarget } from './share-save/frame';
 import { ShareSaveCoordinator } from './share-save/coordinator';
 import { sharedCopySecret } from './vault/shared-copy';
 import { hasVaultManagePermission } from './capture/permissions';
@@ -148,11 +149,11 @@ const shareSave = new ShareSaveCoordinator({
   currentSource: (source) => verifyLiveShareDocument(source,
     () => chrome.tabs.sendMessage(source.tabId,
       { channel: TAB_URL_REQUEST_CHANNEL }, { documentId: source.documentId }), isTabUrlResponse),
-  onExpired: publishShareSaveChanged,
+  onExpired: source => inlineCaptureReview.revokeTab(source.tabId),
   vaults: () => vaultData.sharedCopyVaults(),
-  save: async (snapshot, vaultId, assertCurrent) => {
+  save: async (snapshot, vaultId, assertCurrent, onRequest) => {
     const secret = sharedCopySecret(snapshot);
-    const result = await vaultData.saveSharedCopy(secret, vaultId, assertCurrent);
+    const result = await vaultData.saveSharedCopy(secret, vaultId, assertCurrent, onRequest);
     if (result.status !== 'saved') return false;
     publishSurfaceState(vaultChanged());
     return true;
@@ -217,10 +218,6 @@ function publishSurfaceState(event: ReturnType<typeof sessionChanged> | ReturnTy
   }).catch(() => undefined);
 }
 
-function publishShareSaveChanged(): void {
-  void chrome.runtime.sendMessage({ type: 'share-save/changed' }).catch(() => undefined);
-}
-
 function runServerOperation(operation: () => Promise<void>, warning: string): void {
   const lease = serverOperations.tryAcquire();
   if (lease === null) return;
@@ -275,10 +272,13 @@ const inlineCaptureReview = createInlineCaptureReviewRuntime({
     && (await activePageTab())?.id === source.tabId && await currentSecretCaptureDocument(source),
   resolveSource: resolveCaptureSource,
   verifyFrameParent: (frame, source) => source.legacyRouteId ? currentCaptureDocument(source) : verifyInlineReviewFrame(frame, source),
-  candidate: matchesInlineCapture,
+  candidate: async (kind, id, source) => kind === 'share' ? matchesShareFrame(shareSave, id, source) : matchesInlineCapture(kind, id, source),
   refusal: async (kind, id) => kind === 'secret' ? secretCaptureCoordinator.refusal(id) : { status: 'stale' },
-  dispatch: dispatchInlineCapture,
-  navigateDraft: (kind, id, source) => kind === 'passkey' ? Promise.resolve(false) : openCaptureDestination(source, { ...emptyPopupView(), view: 'capture', pendingCapture: {kind,id} }),
+  dispatch: (command, source, id, authorized) => command.kind === 'share' && 'channel' in command.command && command.command.channel === SHARE_SAVE_FRAME_CHANNEL
+    ? dispatchShareFrame(shareSave, command.command, source, id, authorized) : dispatchInlineCapture(command, source, id, authorized),
+  // Closing the window without an answer cancels the handoff, so the page can offer the web-account save.
+  abandoned: (kind, id, source) => { const target = kind === 'share' ? shareTarget(source) : null; if (target) shareSave.cancel(id, target); },
+  navigateDraft: (kind, id, source) => kind === 'passkey' || kind === 'share' ? Promise.resolve(false) : openCaptureDestination(source, { ...emptyPopupView(), view: 'capture', pendingCapture: {kind,id} }),
   navigateSaved: (receipt, source) => openCaptureDestination(source, { ...emptyPopupView(), selected: {id:receipt.entryId,vaultId:receipt.vaultId} }),
   withOperation: withServerOperation,
   apiUrl: () => serverConfig.apiUrl,
@@ -439,11 +439,11 @@ chrome.runtime.onConnect.addListener((port) => {
     publishSecretCaptureInvalidation(candidateIds);
   });
   if (unregisterDocument !== null) {
-    if (shareSave.clearReplacedDocument(port.sender!.tab!.id!, port.sender!.documentId!)) publishShareSaveChanged();
+    shareSave.clearReplacedDocument(port.sender!.tab!.id!, port.sender!.documentId!);
     port.onDisconnect.addListener(() => {
       captureCoordinator.clearDocument(port.sender!.tab!.id!, port.sender!.documentId!);
       credentialCaptureCoordinator.documentDisconnected(port.sender!.tab!.id!, port.sender!.documentId!);
-      if (shareSave.clearDocument(port.sender!.tab!.id!, port.sender!.documentId!)) publishShareSaveChanged();
+      shareSave.clearDocument(port.sender!.tab!.id!, port.sender!.documentId!);
       unregisterDocument();
     });
     if (typeof port.sender?.url === "string") credentialCaptureCoordinator.documentConnected(
@@ -471,14 +471,18 @@ chrome.runtime.onConnect.addListener((port) => {
           ? await shareSave.status(source) : raw.request.type === 'reconcile'
             ? await shareSave.reconcile(source, raw.request.requestId)
             : await shareSave.prepare(source, raw.request.snapshot, raw.request.requestId);
-        if (status === 'pending') publishShareSaveChanged();
         port.postMessage({ type: 'share-save/response', response: sharePageResponse.parse({ channel: SHARE_SAVE_CHANNEL,
           type: 'response', requestId: raw.request.requestId, status }) });
-        if (status === 'pending') void chrome.action.openPopup?.().catch(() => undefined);
       })().catch(() => {
         try { port.postMessage({ type: 'share-save/response', response: { channel: SHARE_SAVE_CHANNEL,
           type: 'response', requestId: raw.request.requestId, status: 'unavailable' } }); } catch { /* closed Port */ }
       });
+      return;
+    }
+    if (raw.type === 'share-save/abandon') {
+      // A save window that never opened leaves nothing to confirm in; only the preparing document can cancel.
+      const source = shareSource(port.sender!, chrome.runtime.id, browserDocumentIdForTab, serverConfig.activeConnection);
+      if (source) shareSave.cancel(raw.requestId, { tabId: source.tabId, documentId: source.documentId, url: source.url });
       return;
     }
     if (raw.type === 'share-save/response' || raw.type === 'mcp-handover/response') return;
@@ -641,10 +645,10 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
   return true;
 }));
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (shareSave.clearTab(tabId)) publishShareSaveChanged();
+  shareSave.clearTab(tabId);
 });
 chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if ((change.url || change.status === 'loading') && shareSave.clearTab(tabId)) publishShareSaveChanged();
+  if (change.url || change.status === 'loading') shareSave.clearTab(tabId);
   if (change.url) captureCoordinator.clearTab(tabId);
   if (change.status) credentialCaptureCoordinator.navigationUpdated(tabId, change.status);
   if (change.url) credentialCaptureCoordinator.navigation(tabId, change.url);
@@ -824,22 +828,6 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
     void withServerOperation(() => handleTotpPopup(raw)).then(result => {
       sendResponse(result); if (result.status === 'saved') publishSurfaceState(vaultChanged());
     }).catch(() => sendResponse({ status: 'error' }));
-    return true;
-  }
-  const shareCommand = sharePopupCommand.safeParse(raw);
-  if (shareCommand.success) {
-    void (async () => {
-      if (shareCommand.data.type === 'share-save/get') return { ok: true, pending: await shareSave.view() };
-      if (shareCommand.data.type === 'share-save/cancel') {
-        shareSave.cancel(shareCommand.data.pendingId);
-        publishShareSaveChanged();
-        return { ok: true };
-      }
-      const lease = serverOperations.tryAcquire();
-      if (!lease) return { ok: false, status: 'failed' };
-      try { return { ok: true, status: await shareSave.confirm(shareCommand.data.pendingId, shareCommand.data.vaultId) }; }
-      finally { lease.release(); publishShareSaveChanged(); }
-    })().then(sendResponse, () => sendResponse({ ok: false, status: 'failed' }));
     return true;
   }
   if (isSharedUnlockLinkSettingsCommand(raw)) {

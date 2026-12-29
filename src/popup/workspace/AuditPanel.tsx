@@ -169,10 +169,12 @@ const loginKey = (entry: EntryMetadata, item: AuditLogItem): TranslationKey =>
 export const middleEllipsis = (value: string, max = 32) =>
   [...value].length > max ? `${[...value].slice(0, max - 13).join('')}…${[...value].slice(-12).join('')}` : value;
 
-const methodKeys: Record<string, { icon: 'eye' | 'terminal' | 'input'; label: TranslationKey }> = {
-  get: { icon: 'eye', label: 'audit.method.get' },
-  exec: { icon: 'terminal', label: 'audit.method.exec' },
+const methodKeys: Record<string, { icon: PopupIconName; label: TranslationKey }> = {
   inject: { icon: 'input', label: 'audit.method.inject' },
+  exec: { icon: 'terminal', label: 'audit.method.exec' },
+  hermes: { icon: 'agent', label: 'audit.method.hermes' },
+  playwright: { icon: 'external', label: 'audit.method.playwright' },
+  get: { icon: 'eye', label: 'audit.method.get' },
 };
 const reasonLabel = (item: AuditLogItem): TranslationKey =>
   item.eventType === 'credential.accessed' ? 'audit.reason.access' : 'audit.reason.request';

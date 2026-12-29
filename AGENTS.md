@@ -34,7 +34,8 @@ treat any violation below as a Critical (blocking) finding.
   unlock and secret reveal remain in the native popup or an input-free closed
   shadow-root surface. The product-owner-approved capture flow is the narrow
   exception: review and save/update stay in a capture-only extension-origin
-  iframe inside the notification. It must use private capability handoff,
+  iframe inside the notification. The same frame and gates carry the
+  owner-approved save of a received shared Entry (`docs/SHARED-ENTRY-SAVE.md`). It must use private capability handoff,
   browser-authenticated Ports, source/candidate/session binding and worker-side
   authorization immediately before mutation. Top-layer containment, strict
   ancestry/style checks and interference rejection mitigate page overlays;

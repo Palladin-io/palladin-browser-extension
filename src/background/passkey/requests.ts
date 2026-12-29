@@ -56,7 +56,7 @@ const LIFETIME_MS = 10 * 60_000;
 const FALLBACK: PasskeyPageResult = { status: 'fallback' };
 const key = (vaultId: string, entryId: string) => `${vaultId}\n${entryId}`;
 // The vector policy of the crypto contract: a passkey is used by the runtime, never read by an agent.
-const AGENT_FIELD_ACCESS = {
+export const PASSKEY_AGENT_FIELD_ACCESS = {
   memberLabel: 'never', agentLabel: 'discovery', description: 'never', icon: 'never', color: 'never', entryType: 'discovery',
   'passkey.credentialId': 'onGrantRuntime', 'passkey.rpId': 'discovery', 'passkey.rpName': 'onGrantRuntime',
   'passkey.userHandle': 'onGrantRuntime', 'passkey.username': 'discovery', 'passkey.userDisplayName': 'onGrantRuntime',
@@ -224,7 +224,7 @@ export class PasskeyRequests {
     } catch { return { status: 'failed' }; }
     const label = entryName(request, pending.scope);
     const secret: PasskeySecret = { schema: 'palladin.member-secret.v1', memberLabel: label, agentLabel: label, discoverable: true,
-      description: null, icon: null, color: null, agentFieldAccess: { ...AGENT_FIELD_ACCESS }, entryType: 'passkey', content: created.content };
+      description: null, icon: null, color: null, agentFieldAccess: { ...PASSKEY_AGENT_FIELD_ACCESS }, entryType: 'passkey', content: created.content };
     const clientData = clientDataJson('webauthn.create', request.challenge, pending.scope.origin);
     const credential = { kind: 'create' as const, id: created.content.credentialId, clientDataJSON: toBase64Url(clientData),
       attestationObject: toBase64Url(created.attestationObject), authenticatorData: toBase64Url(created.authenticatorData),

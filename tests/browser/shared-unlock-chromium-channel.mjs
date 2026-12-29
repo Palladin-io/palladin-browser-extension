@@ -25,6 +25,7 @@ const checks = []
 try {
   await rm(outputDirectory, { recursive: true, force: true })
   await mkdir(outputDirectory, { recursive: true })
+  await packagedPanelChecks()
   const allowed = await serve()
   const wrongPort = await serve()
   const build = spawnSync(process.execPath, ['scripts/run-vite-target.mjs', 'build', 'chromium'], {
@@ -194,6 +195,36 @@ try {
     for (const server of servers) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) }
     await rm(root, { recursive: true, force: true })
   }
+}
+
+// A fresh install of a build with an HTTPS pair, as shipped in the store. Pages are fulfilled locally.
+async function packagedPanelChecks() {
+  const api = 'https://api.packaged.example.test', panel = 'https://panel.packaged.example.test'
+  const build = spawnSync(process.execPath, ['scripts/run-vite-target.mjs', 'build', 'chromium'], {
+    env: { ...process.env, VITE_API_URL: api, VITE_WEB_APP_URL: panel, VITE_POSTHOG_KEY: '', VITE_SHARED_UNLOCK_ENVIRONMENTS: '[]' },
+    encoding: 'utf8', timeout: 120000,
+  })
+  await writeFile(path.join(outputDirectory, 'build-packaged.log'), (build.stdout ?? '') + (build.stderr ?? ''))
+  assert.equal(build.status, 0, 'Packaged artifact build must pass; inspect build-packaged.log')
+  const packaged = await chromium.launchPersistentContext(path.join(root, 'packaged-profile'), { channel: 'chromium', headless: true,
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] })
+  try {
+    await packaged.route('**/*', route => /^https?:/.test(route.request().url())
+      ? route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Packaged panel fixture</title>' }) : route.continue())
+    const worker = packaged.serviceWorkers()[0] ?? await packaged.waitForEvent('serviceworker', { timeout: 20000 })
+    const id = new URL(worker.url()).host
+    const page = await packaged.newPage()
+    await page.goto(panel)
+    const ready = await connect(page, id, { apiUrl: api })
+    assert.equal(ready.type, 'ready')
+    assert.equal(ready.apiUrl, api)
+    assert.equal(ready.webOrigin, panel)
+    checks.push('fresh-install-admits-packaged-panel')
+    const other = await packaged.newPage()
+    await other.goto('https://other.packaged.example.test')
+    assert.equal((await connect(other, id, { apiUrl: api })).type, 'disconnected')
+    checks.push('fresh-install-rejects-sibling-origin')
+  } finally { await packaged.close() }
 }
 
 async function serve() {
