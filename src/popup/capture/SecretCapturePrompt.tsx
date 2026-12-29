@@ -7,7 +7,8 @@ import type { SecretCaptureResult } from '../../background/capture/secret-coordi
 import type { ManualEntrySaveInput } from '../../background/vault/protocol2/service';
 import { CaptureReview } from './CaptureReview';
 import { FilterSelect } from '../components/FilterSelect';
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY } from '../../background/vault/entry-metadata';
+import { formatIban, maskIban } from '@shared/iban';
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY } from '../../background/vault/entry-metadata';
 import { AddEntryForm } from '../entries/AddEntryForm';
 import { useI18n } from '../i18n';
 import type { VaultClient } from '../vault/client';
@@ -46,15 +47,15 @@ export function useSecretCapture(revision: number): [Review | null, () => void] 
   return [review, () => setReview(null)];
 }
 export interface SavedSecretSummary {
-  name: string; detail: string; vault: string; origin: string; card: boolean; updated: boolean;
+  name: string; detail: string; vault: string; origin: string; card: boolean; bank?: boolean; updated: boolean;
   entryId?: string; vaultId?: string; icon?: string;
 }
 export function SavedSecretCapture({ saved, onOpenEntry, onDone }: { saved: SavedSecretSummary; onOpenEntry(entryId: string, vaultId: string): void; onDone(): void }) {
   const { t } = useI18n();
-  return <CaptureReview title={t(saved.card ? 'captureReview.saveCard' : 'captureReview.saveKey')}
+  return <CaptureReview title={t(saved.bank ? 'captureReview.saveBank' : saved.card ? 'captureReview.saveCard' : 'captureReview.saveKey')}
     updated={saved.updated} stage="saved"
     origin={saved.origin} name={saved.name} detail={saved.detail} vault={saved.vault}
-    identity={{ name: saved.name, type: saved.card ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_KEY, ...(saved.icon ? { icon: saved.icon } : {}) }}
+    identity={{ name: saved.name, type: saved.bank ? ENTRY_TYPE_BANK_ACCOUNT : saved.card ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_KEY, ...(saved.icon ? { icon: saved.icon } : {}) }}
     {...(saved.entryId && saved.vaultId ? { onIdentity: () => { onOpenEntry(saved.entryId!, saved.vaultId!); } } : {})}
     saveLabel="" onReview={() => {}} onSave={() => {}} onDismiss={onDone} onDone={onDone}>{null}</CaptureReview>;
 }
@@ -98,6 +99,8 @@ export function SecretCapturePrompt({ review, client, send = sendSecretCapture, 
   const target = selected?.cardTargets?.find(target => target.id === targetId);
   const capturedEntry: ManualEntrySaveInput = draftReview.candidate.kind === 'key'
     ? { entryType: 'key', label: new URL(draftReview.origin).hostname, value: draftReview.candidate.value }
+    : draftReview.candidate.kind === 'bankAccount'
+    ? { entryType: 'bankAccount', label: t('entry.typeBank'), iban: formatIban(draftReview.candidate.iban), ...(draftReview.candidate.accountHolder ? { accountHolder: draftReview.candidate.accountHolder } : {}) }
     : { entryType: 'creditCard', label: cardNetwork(draftReview.candidate.cardNumber) ?? t('entry.typeCard'), ...(draftReview.candidate.cvv ? { cvv: draftReview.candidate.cvv } : {}), cardNumber: draftReview.candidate.cardNumber,
       cardholderName: draftReview.candidate.cardholderName, expiryMonth: draftReview.candidate.expiryMonth.padStart(2,'0').replace('00',''),
       expiryYear: draftReview.candidate.expiryYear.length === 2 ? `20${draftReview.candidate.expiryYear}` : draftReview.candidate.expiryYear };
@@ -132,14 +135,15 @@ export function SecretCapturePrompt({ review, client, send = sendSecretCapture, 
     finally { setSelecting(false); }
   }
   const card = draftReview.candidate.kind === 'card';
+  const bank = draftReview.candidate.kind === 'bankAccount';
   const name = initialEntry.label;
-  const savedDetail = draftReview.candidate.kind === 'card' ? `•••• ${draftReview.candidate.cardNumber.slice(-4)}` : t('entry.typeKey');
-  const detail = saved ? savedDetail : draftReview.candidate.kind === 'card' ? `${savedDetail} · ${t('entry.typeCard')}` : t('captureReview.capturedKey');
-  return <CaptureReview title={t(card ? draftReview.cardTargets?.length ? 'captureReview.updateCardTitle' : 'captureReview.saveCard' : 'captureReview.saveKey')} updated={!!target}
-    origin={new URL(review.origin).hostname} name={name} detail={detail} identity={{ name, type: card ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_KEY, ...(initialEntry.icon ? { icon: initialEntry.icon } : {}) }}
+  const savedDetail = draftReview.candidate.kind === 'card' ? `•••• ${draftReview.candidate.cardNumber.slice(-4)}` : draftReview.candidate.kind === 'bankAccount' ? maskIban(draftReview.candidate.iban) : t('entry.typeKey');
+  const detail = saved || bank ? savedDetail : draftReview.candidate.kind === 'card' ? `${savedDetail} · ${t('entry.typeCard')}` : t('captureReview.capturedKey');
+  return <CaptureReview title={t(bank ? 'captureReview.saveBank' : card ? draftReview.cardTargets?.length ? 'captureReview.updateCardTitle' : 'captureReview.saveCard' : 'captureReview.saveKey')} updated={!!target}
+    origin={new URL(review.origin).hostname} name={name} detail={detail} identity={{ name, type: bank ? ENTRY_TYPE_BANK_ACCOUNT : card ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_KEY, ...(initialEntry.icon ? { icon: initialEntry.icon } : {}) }}
     {...(onOpenCapture && !terminal ? {onIdentity: () => onOpenCapture(saved,{kind:'secret',targetId,vaultId,form:formDraft.current})} : {})} stage={terminal ? 'failed' : saved ? 'saved' : selected ? 'review' : 'notice'}
-    {...(terminal ? { failure: t(terminal === 'duplicate' ? card ? 'secretCapture.duplicateCard' : 'secretCapture.duplicateKey' : terminal === 'locked' ? 'secretCapture.lockedBeforeSave' : `secretCapture.${terminal}`, { vault: review.vaults.find(vault => vault.id === vaultId)?.name ?? '' }) } : {})} vault={review.vaults.find(vault => vault.id === vaultId)?.name ?? ''}
-    saveLabel={t(target ? 'captureReview.updateCard' : card ? 'captureReview.saveCardAction' : 'captureReview.saveKeyAction')} saveForm={formId} busy={selecting || saving} disabled={!vaultId || !!selected?.cardTargets?.length && !target && !creatingCard}
+    {...(terminal ? { failure: t(terminal === 'duplicate' ? bank ? 'secretCapture.duplicateBank' : card ? 'secretCapture.duplicateCard' : 'secretCapture.duplicateKey' : terminal === 'locked' ? 'secretCapture.lockedBeforeSave' : `secretCapture.${terminal}`, { vault: review.vaults.find(vault => vault.id === vaultId)?.name ?? '' }) } : {})} vault={review.vaults.find(vault => vault.id === vaultId)?.name ?? ''}
+    saveLabel={t(target ? 'captureReview.updateCard' : bank ? 'captureReview.saveBankAction' : card ? 'captureReview.saveCardAction' : 'captureReview.saveKeyAction')} saveForm={formId} busy={selecting || saving} disabled={!vaultId || !!selected?.cardTargets?.length && !target && !creatingCard}
     {...(actionError ? { error: t('entry.error') } : {})} onReview={() => void beginReview()} onSave={() => {}} menuActions={selected ? [
       ...(selected.cardTargets ?? []).filter(item => item.id !== target?.id).map(item => ({
         label: t('captureReview.changeEntry', { name: item.name }), onSelect: () => { setCreatingCard(false); setTargetId(item.id); setVaultId(item.vaultId); } })),
@@ -163,7 +167,7 @@ export function SecretCapturePrompt({ review, client, send = sendSecretCapture, 
         if (result.status === 'saved') {
           formDraft.current=null;
           setSaved(true); setSelected(null);
-          onSaved?.({ name: entry.label, detail: savedDetail, card, updated: !!target, ...(entry.icon ? { icon: entry.icon } : {}), origin: new URL(review.origin).hostname,
+          onSaved?.({ name: entry.label, detail: savedDetail, card, bank, updated: !!target, ...(entry.icon ? { icon: entry.icon } : {}), origin: new URL(review.origin).hostname,
             vault: review.vaults.find(vault => vault.id === vaultId)?.name ?? '',
             ...('entryId' in result && typeof result.entryId === 'string' ? { entryId: result.entryId } : {}),
             ...('vaultId' in result && typeof result.vaultId === 'string' ? { vaultId: result.vaultId } : {}),

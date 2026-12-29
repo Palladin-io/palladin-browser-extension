@@ -202,6 +202,7 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
           <option value="key">{t('entry.typeKey')}</option>
           <option value="script">{t('entry.typeScript')}</option>
           <option value="creditCard">{t('entry.typeCard')}</option>
+          <option value="bankAccount">{t('entry.typeBank')}</option>
           <option value="mcp">{t('mcp.server')}</option>
         </FilterSelect>}
       </div>

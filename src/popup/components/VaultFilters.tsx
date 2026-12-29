@@ -1,6 +1,6 @@
 import { ListFilter } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { ENTRY_CREDENTIAL, ENTRY_CREDIT_CARD, ENTRY_KEY, ENTRY_MCP, ENTRY_PASSKEY, ENTRY_SCRIPT } from '../vault/entry-type';
+import { ENTRY_BANK_ACCOUNT, ENTRY_CREDENTIAL, ENTRY_CREDIT_CARD, ENTRY_KEY, ENTRY_MCP, ENTRY_PASSKEY, ENTRY_SCRIPT } from '../vault/entry-type';
 import { FilterSelect } from './FilterSelect';
 
 export interface VaultFiltersProps {
@@ -18,6 +18,7 @@ export function VaultFilters({ vaults, vaultIds, types, onVaultIds, onTypes }: V
     [String(ENTRY_PASSKEY), t('vault.typePasskeys')],
     [String(ENTRY_KEY), t('entry.typeKey')],
     [String(ENTRY_CREDIT_CARD), t('entry.typeCard')],
+    [String(ENTRY_BANK_ACCOUNT), t('entry.typeBank')],
     [String(ENTRY_SCRIPT), t('entry.typeScript')],
     [String(ENTRY_MCP), t('mcp.server')],
   ];

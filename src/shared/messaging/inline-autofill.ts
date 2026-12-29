@@ -42,7 +42,7 @@ export type InlineAutofillCommand =
 
 export interface InlineAutofillSuggestion {
   /** Absent for a password login. */
-  readonly kind?: "passkey";
+  readonly kind?: "passkey" | "bankAccount";
   readonly vaultId: string;
   readonly entryId: string;
   readonly name: string;
@@ -141,7 +141,7 @@ export function isInlineAutofillResult(value: unknown): value is InlineAutofillR
 function isSuggestion(value: unknown): value is InlineAutofillSuggestion {
   return isRecord(value)
     && hasOnlyKeys(value, ["kind", "vaultId", "entryId", "name", "username", "vaultName", "urlDomain", "updatedAt", "match", "iconDataUrl"])
-    && (value.kind === undefined || value.kind === "passkey")
+    && (value.kind === undefined || value.kind === "passkey" || value.kind === "bankAccount")
     && validOpaqueId(value.vaultId)
     && validOpaqueId(value.entryId)
     && (value.iconDataUrl === undefined || (typeof value.iconDataUrl === "string"

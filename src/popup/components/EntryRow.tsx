@@ -13,7 +13,7 @@ import palladinIconUrl from "../../../icons/icon-32.png?inline";
 
 import type { EntryMetadata } from "../../background/vault/entry-metadata";
 import type { VaultClient } from "../vault/client";
-import { ENTRY_CREDIT_CARD, ENTRY_CREDENTIAL, ENTRY_KEY, ENTRY_PASSKEY, ENTRY_UNSUPPORTED } from "../vault/entry-type";
+import { ENTRY_BANK_ACCOUNT, ENTRY_CREDIT_CARD, ENTRY_CREDENTIAL, ENTRY_KEY, ENTRY_PASSKEY, ENTRY_UNSUPPORTED } from "../vault/entry-type";
 import { configuredPanelUrl } from "@shared/config/web-app";
 import { fillMessage } from "../vault/messages";
 import { CopyButton } from "./CopyButton";
@@ -44,6 +44,7 @@ export function EntryRow({ client, entry, selected, onSelect, grouped = false, r
   const isCredential = entry.type === ENTRY_CREDENTIAL;
   const isKey = entry.type === ENTRY_KEY;
   const isCard = entry.type === ENTRY_CREDIT_CARD;
+  const isBank = entry.type === ENTRY_BANK_ACCOUNT;
 
   useEffect(() => {
     if ((!revealUsername && !open) || !isCredential) return;
@@ -106,6 +107,7 @@ export function EntryRow({ client, entry, selected, onSelect, grouped = false, r
           <span className="entry-sub">
             {entry.type === ENTRY_UNSUPPORTED ? <span>{t("entry.unsupported")} · </span>
               : entry.type === ENTRY_PASSKEY ? <span>{[t("entry.typePasskey"), entry.username].filter(Boolean).join(" · ")} · </span>
+              : isBank ? <span>{[t("entry.typeBank"), entry.username].filter(Boolean).join(" · ")} · </span>
               : username ? <span>{entry.name} · </span> : grouped ? null : entry.urlDomain ? <span>{entry.urlDomain} · </span> : null}
             <span>{t("vault.vaultName", { name: entry.vaultName })}</span>
           </span>
@@ -136,7 +138,7 @@ export function EntryRow({ client, entry, selected, onSelect, grouped = false, r
                 <CopyButton client={client} vaultId={entry.vaultId} entryId={entry.id} field="password" label={t("vault.copyPassword")} />
               </>
             ) : null}
-            {isCard ? (
+            {isCard || isBank ? (
               <button type="button" className="chip-btn chip-btn--accent" onClick={() => void fill()}>
                 {t("common.fill")}
               </button>

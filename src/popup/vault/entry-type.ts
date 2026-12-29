@@ -11,6 +11,7 @@ export const ENTRY_SCRIPT = 2;
 export const ENTRY_CREDIT_CARD = 3;
 export const ENTRY_PASSKEY = 4;
 export const ENTRY_MCP = 5;
+export const ENTRY_BANK_ACCOUNT = 6;
 export const ENTRY_UNSUPPORTED = -1;
 
 /** Whether the generic Entry flows apply: field view, reveal, copy, share and per-field grant. */

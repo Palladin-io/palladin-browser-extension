@@ -141,6 +141,16 @@ export type ManualEntrySaveInput = { readonly icon?: string; readonly color?: st
       readonly notes?: string
       readonly customFields?: readonly ManualCustomFieldInput[]
     }
+  | {
+      readonly entryType: 'bankAccount'
+      readonly label: string
+      readonly iban: string
+      readonly accountHolder?: string
+      readonly bankName?: string
+      readonly bic?: string
+      readonly notes?: string
+      readonly customFields?: readonly ManualCustomFieldInput[]
+    }
   | ({ readonly entryType: 'creditCard' } & CreditCardSaveInput))
 
 export interface Protocol2VaultDataServiceDeps {

@@ -5,7 +5,7 @@ import pl from "../../popup/locales/pl.json";
 import palladinIconUrl from "../../../icons/icon-32.png?inline";
 import brandGrainUrl from "../../popup/assets/brand-grain.svg?inline";
 import { createClosedSurface } from "./closed-surface";
-import { PASSKEY_GLYPH } from "./capture-notice-chrome";
+import { BANK_GLYPH, PASSKEY_GLYPH } from "./capture-notice-chrome";
 import {
   DEFAULT_UI_PREFERENCES,
   UI_PREFERENCES_STORAGE_KEY,
@@ -1150,7 +1150,8 @@ class InlineWidget {
       const passkey = entry.kind === "passkey";
       detail.textContent = passkey ? `${message(this.options.locale(), "entry.typePasskey")} · ${suggestionDetail(entry)}` : suggestionDetail(entry);
       text.append(detail);
-      const typeIcon = () => passkey ? createPasskeyIcon(this.options.doc) : createCredentialIcon(this.options.doc);
+      const bank = entry.kind === "bankAccount";
+      const typeIcon = () => bank ? createTypeIcon(this.options.doc, BANK_GLYPH) : passkey ? createPasskeyIcon(this.options.doc) : createCredentialIcon(this.options.doc);
       const icon = this.options.doc.createElement("span");
       icon.className = "entry-icon";
       icon.setAttribute("aria-hidden", "true");
@@ -1176,7 +1177,8 @@ class InlineWidget {
       };
       option.addEventListener("click", () => choose(false));
       submit.addEventListener("click", () => choose(true));
-      row.append(option, submit);
+      // A bank account is only filled; there is nothing to submit.
+      row.append(option, ...(bank ? [] : [submit]));
       list.append(row);
     }
     const from = this.panel.hidden ? 0 : this.panel.getBoundingClientRect().height;
@@ -1417,7 +1419,11 @@ function createCredentialIcon(doc: Document): SVGSVGElement {
 }
 
 function createPasskeyIcon(doc: Document): SVGSVGElement {
-  const icon = createIcon(doc, PASSKEY_GLYPH, "0 0 24 24");
+  return createTypeIcon(doc, PASSKEY_GLYPH);
+}
+
+function createTypeIcon(doc: Document, glyph: string): SVGSVGElement {
+  const icon = createIcon(doc, glyph, "0 0 24 24");
   icon.setAttribute("class", "credential-icon");
   return icon;
 }
@@ -1528,7 +1534,7 @@ function isAutomaticCandidate(
   continuation: { readonly vaultId: string; readonly entryId: string } | undefined,
 ): boolean {
   // A passkey is used only after a click.
-  if (entry.kind === "passkey") return false;
+  if (entry.kind !== undefined) return false;
   if (continuation !== undefined) return entry.vaultId === continuation.vaultId && entry.entryId === continuation.entryId;
   return entry.match === 'exact';
 }

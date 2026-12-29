@@ -12,7 +12,7 @@ import { fillMessage } from '../vault/messages';
 import { EntryIcon } from './EntryIcon';
 import { Button } from './Button';
 import { DeleteEntryAction } from './DeleteEntryAction';
-import { ENTRY_PASSKEY, isGenericEntryType } from '../vault/entry-type';
+import { ENTRY_BANK_ACCOUNT, ENTRY_PASSKEY, isGenericEntryType } from '../vault/entry-type';
 import { PopupIcon } from './PopupIcon';
 
 export function EntryDetail({
@@ -44,7 +44,7 @@ export function EntryDetail({
     try {
       setMessage(
         fillMessage(
-          await (entry.type === 3
+          await (entry.type === 3 || entry.type === ENTRY_BANK_ACCOUNT
             ? client.fill(entry.vaultId, entry.id)
             : client.login(entry.vaultId, entry.id)),
           t,
@@ -80,9 +80,9 @@ export function EntryDetail({
       </button>
       {!sharing ? <div className="detail-heading entry-identity-card">
         {identity}
-        {(entry.type === 1 && entry.urlDomain) || entry.type === 3 ? (
+        {(entry.type === 1 && entry.urlDomain) || entry.type === 3 || entry.type === ENTRY_BANK_ACCOUNT ? (
           <Button variant="contrast" loading={busy} onClick={() => void fill()}>
-            {t(entry.type === 3 ? 'common.fill' : 'vault.logIn')}
+            {t(entry.type === 3 || entry.type === ENTRY_BANK_ACCOUNT ? 'common.fill' : 'vault.logIn')}
           </Button>
         ) : null}
         {releasable ? <button className="toolbar-icon" aria-label={t('share.action')} title={t('share.action')} onClick={() => setSharing(true)}><PopupIcon name="share" /></button> : null}

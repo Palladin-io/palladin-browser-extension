@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePublicAssetImage } from "./PublicAssetImages";
 
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -48,6 +49,7 @@ function TypeIcon({ type }: { readonly type: EntryTypeCode }): React.JSX.Element
   const name = type === ENTRY_TYPE_CREDENTIAL ? 'key'
     : type === ENTRY_TYPE_KEY ? 'terminal'
     : type === ENTRY_TYPE_CREDIT_CARD ? 'card'
+    : type === ENTRY_TYPE_BANK_ACCOUNT ? 'bank'
     : type === ENTRY_TYPE_PASSKEY ? 'passkey'
     : type === ENTRY_TYPE_UNSUPPORTED ? 'unsupported' : 'script';
   return <PopupIcon name={name} />;

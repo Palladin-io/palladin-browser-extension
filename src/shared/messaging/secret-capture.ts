@@ -1,4 +1,5 @@
 export type SecretCandidate =
+  | { kind: 'bankAccount'; iban: string; accountHolder?: string }
   | { kind: 'key'; value: string; keyId?: string }
   | { kind: 'card'; cardNumber: string; cardholderName: string; expiryMonth: string; expiryYear: string; cvv?: string; scopeId?: string };
 

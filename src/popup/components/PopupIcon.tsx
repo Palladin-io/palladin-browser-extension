@@ -1,7 +1,7 @@
 import {
   QrCode, ListChecks, RefreshCw, Shield, Layers, Hourglass, CircleX, Trash2, UserPlus,
   ExternalLink, ArrowLeft, Share2, Bot, Check, ChevronDown, ChevronRight, CodeXml,
-  Copy, CreditCard, Dice5, Eye, EyeOff, History, KeyRound,
+  Copy, CreditCard, Landmark, Dice5, Eye, EyeOff, History, KeyRound,
   LockKeyhole, LogOut, MessageCircle, PanelRight, Pencil, Plus, Settings, TerminalSquare, TextCursorInput, UserRound,
   AtSign, CircleQuestionMark, Download, KeySquare, Link, UserCog, UserRoundKey, Info, TriangleAlert,
 } from 'lucide-react';
@@ -35,6 +35,7 @@ const icons = {
   chevron: ChevronRight,
   script: CodeXml,
   card: CreditCard,
+  bank: Landmark,
   terminal: TerminalSquare,
   panel: PanelRight,
   user: UserRound,

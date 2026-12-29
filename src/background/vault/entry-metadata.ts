@@ -18,6 +18,7 @@ export const ENTRY_TYPE_CREDIT_CARD = 3 as const;
 export const ENTRY_TYPE_PASSKEY = 4 as const;
 /** A remote MCP server: its own detail and grant flows, never the generic ones. */
 export const ENTRY_TYPE_MCP = 5 as const;
+export const ENTRY_TYPE_BANK_ACCOUNT = 6 as const;
 /** A type added after this version: only its label is shown, its content stays closed. */
 export const ENTRY_TYPE_UNSUPPORTED = -1 as const;
 export type EntryTypeCode =
@@ -27,6 +28,7 @@ export type EntryTypeCode =
   | typeof ENTRY_TYPE_CREDIT_CARD
   | typeof ENTRY_TYPE_PASSKEY
   | typeof ENTRY_TYPE_MCP
+  | typeof ENTRY_TYPE_BANK_ACCOUNT
   | typeof ENTRY_TYPE_UNSUPPORTED;
 
 /** One unlocked, memory-only projection. It never contains key material. */
