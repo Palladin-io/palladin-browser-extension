@@ -1,7 +1,7 @@
 import { deferUntilCryptoCore } from '../../shared/crypto/core';
 import { CAPTURE_DRAFT_CHANNEL } from '../../shared/messaging/capture-draft';
 import { isTrustedExtensionPage } from '../trusted-sender';
-import { captureTopDocumentKey } from './document-identity';
+import { captureTopDocumentKey, sameHttpsOrigin } from './document-identity';
 import { InlineCaptureReviewSessions, inlineDocumentLifecycle, type InlineCaptureReviewDependencies } from './inline-review';
 import { isInlineCaptureReviewCommand, type InlineCaptureKind, type InlineCaptureReviewResult } from '../../shared/messaging/inline-capture-review';
 import { isManualEntrySaveInput } from '../vault/commands';
@@ -152,8 +152,8 @@ export async function verifyInlineReviewFrame(frame: chrome.runtime.MessageSende
   try {
     const [top, tab] = await Promise.all([chrome.webNavigation.getFrame({ tabId: source.tabId, frameId: 0 }), chrome.tabs.get(source.tabId)]);
     return !!top && top.parentFrameId === -1 && !top.errorOccurred && top.documentId === source.topDocumentId
-      && inlineDocumentLifecycle(frame.url ?? '', top.documentLifecycle) && top.url === source.url
+      && inlineDocumentLifecycle(frame.url ?? '', top.documentLifecycle) && sameHttpsOrigin(top.url, source.url)
       && tab.id === source.tabId && tab.incognito === false && tab.status === 'complete' && !tab.discarded
-      && !(tab as chrome.tabs.Tab & {frozen?:boolean}).frozen && tab.pendingUrl === undefined && (tab.url === undefined || tab.url === source.url);
+      && !(tab as chrome.tabs.Tab & {frozen?:boolean}).frozen && tab.pendingUrl === undefined && (tab.url === undefined || sameHttpsOrigin(tab.url, source.url));
   } catch { return false; }
 }

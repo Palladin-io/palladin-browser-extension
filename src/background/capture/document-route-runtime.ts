@@ -1,5 +1,6 @@
 import { extensionBuildTarget } from '@shared/config/build-target';
 import { TAB_URL_REQUEST_CHANNEL, isTabUrlResponse } from '@shared/messaging';
+import { sameHttpsOrigin } from './document-identity';
 import { browserDocumentIdForTab } from '../tab-documents';
 import { CaptureDocumentRoutes } from './document-route';
 import { SecretCaptureFrames } from './secret-source';
@@ -43,22 +44,35 @@ export async function currentCaptureTop(tabId: number): Promise<SecretCaptureSou
         return null;
     }
 }
-export async function currentCaptureDocument(source: SecretCaptureSource): Promise<boolean> {
-    if (source.legacyRouteId)
-        return !source.browserDocumentId && !source.topDocumentId && await (captureDocumentRoutes?.current(source) ?? false);
+async function liveCaptureUrl(source: SecretCaptureSource): Promise<string | null> {
     if (!source.browserDocumentId || !source.topDocumentId || browserDocumentIdForTab(source.tabId) !== source.topDocumentId)
-        return false;
+        return null;
     const sender = { id: chrome.runtime.id, tab: { id: source.tabId }, frameId: source.frameId, documentId: source.browserDocumentId, url: source.url } as chrome.runtime.MessageSender;
     if (!secretCaptureFrames.source(sender, chrome.runtime.id, source.documentId))
-        return false;
+        return null;
     try {
         const response = await chrome.tabs.sendMessage(source.tabId, { channel: TAB_URL_REQUEST_CHANNEL }, { documentId: source.browserDocumentId });
         return secretCaptureFrames.source(sender, chrome.runtime.id, source.documentId) !== null && browserDocumentIdForTab(source.tabId) === source.topDocumentId
-            && isTabUrlResponse(response) && response.documentId === source.documentId && response.url === source.url;
+            && isTabUrlResponse(response) && response.documentId === source.documentId ? response.url : null;
     }
     catch {
-        return false;
+        return null;
     }
+}
+export async function currentCaptureDocument(source: SecretCaptureSource): Promise<boolean> {
+    if (source.legacyRouteId)
+        return !source.browserDocumentId && !source.topDocumentId && await (captureDocumentRoutes?.current(source) ?? false);
+    return await liveCaptureUrl(source) === source.url;
+}
+/**
+ * The same live document on the same HTTPS origin. Chrome keeps `sender.url` at the address the
+ * document loaded with, so an exact match would drop login notices on every client-side routed page.
+ */
+export async function currentCaptureSite(source: SecretCaptureSource): Promise<boolean> {
+    if (source.legacyRouteId)
+        return !source.browserDocumentId && !source.topDocumentId && currentLegacyCaptureLogin(source);
+    const url = await liveCaptureUrl(source);
+    return url !== null && sameHttpsOrigin(url, source.url);
 }
 export async function currentLegacyCaptureLogin(source: {
     tabId: number;

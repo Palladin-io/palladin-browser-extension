@@ -131,7 +131,12 @@ it.each(['chrome-extension:', 'moz-extension:', 'safari-web-extension:'])('check
     expect(await verifyInlineReviewFrame(child,source)).toBe(true);
     tab.url='https://different.example/';
     expect(await verifyInlineReviewFrame(child,source)).toBe(false);
-    tab.url=top.url;
+    const loadedUrl=top.url;
+    top.url=tab.url=new URL('/workspace/team',loadedUrl).href;
+    expect(await verifyInlineReviewFrame(child,source)).toBe(true);
+    top.url=tab.url='https://different.example/';
+    expect(await verifyInlineReviewFrame(child,source)).toBe(false);
+    top.url=tab.url=loadedUrl;
     top.documentId='navigated';
     expect(await verifyInlineReviewFrame(child,source)).toBe(false);
     top.documentId='top';tab.status='loading';

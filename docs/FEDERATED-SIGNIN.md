@@ -134,6 +134,9 @@ Google identifier does not prove which account Google finally authenticated.
    Each account choice is one (account, provider Credential) pair: Credentials with
    the same account stay separate and show their Entry name and Vault, and an
    account-only choice is never silently upgraded to an Entry reference.
+   The notice and its review stay bound to the browser document and HTTPS origin,
+   not the exact address: a service may rewrite its URL with client-side routing
+   right after the return, while Chrome keeps `sender.url` at the loaded address.
    A return to another host of the same registrable domain shows the prompt;
    the write stays bound to the start host.
 5. "Remember" performs one canonical encrypted Entry update/create with fresh
