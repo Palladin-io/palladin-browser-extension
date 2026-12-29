@@ -3,6 +3,7 @@ import { InlineCaptureReviewSessions } from './inline-review';
 import { INLINE_CAPTURE_REVIEW_CHANNEL as channel } from '../../shared/messaging/inline-capture-review';
 import { NATIVE_LOGIN_CAPTURE_CHANNEL } from '../../shared/messaging/native-login-capture';
 import { SECRET_CAPTURE_CHANNEL } from '../../shared/messaging/secret-capture';
+import { SHARE_SAVE_FRAME_CHANNEL } from '../../shared/messaging/share-save';
 const sourceSender = { id: 'ext', tab: { id: 1 }, frameId: 0, documentId: 'top', url: 'https://example.com/', documentLifecycle: 'active' } as chrome.runtime.MessageSender;
 const frame = { id: 'ext', tab: { id: 1 }, frameId: 2, documentId: 'frame', url: 'chrome-extension://ext/src/capture-review/index.html', documentLifecycle: 'active' } as chrome.runtime.MessageSender;
 function setup(overrides: Partial<ConstructorParameters<typeof InlineCaptureReviewSessions>[0]> = {}) {
@@ -144,4 +145,22 @@ it.each(['lock','navigation','expiry','source'] as const)('drops transferred dra
  await sessions.dispatch({channel,capability,kind:'totp',command:{type:'open-draft',draft:{kind:'totp',targetId:'target',label:'Edited draft',username:'',replace:false,confirmDomainMismatch:false}}},frame,port);
  if(invalidation==='lock'){generation++;sessions.clear();}else if(invalidation==='navigation')sessions.revokeTab(1);else if(invalidation==='expiry')now=180001;else current=false;
  expect(await sessions.takeDraft('totp','capture')).toBeNull();sessions.clear();
+});
+it('reports a share review closed without an answer, but not one that was saved', async () => {
+  const abandoned: string[] = [];
+  const f = setup({ abandoned: (kind, id) => abandoned.push(`${kind}:${id}`), dispatch: async () => ({ status: 'saved' }) });
+  const save = { channel: SHARE_SAVE_FRAME_CHANNEL, type: 'save', vaultId: '22222222-2222-4222-8222-222222222222' };
+  const open = async (captureId: string, owner: object, port: object) => {
+    const capability = await f.sessions.mint(sourceSender, { kind: 'share', captureId, documentId: 'isolated' }, owner);
+    expect(await f.sessions.connect(capability!, frame, port)).toBe(true);
+    return capability!;
+  };
+  const closedPort = {};
+  await open('closed', {}, closedPort);
+  f.sessions.revokeOwner(closedPort);
+  const savedPort = {};
+  const capability = await open('saved', {}, savedPort);
+  expect(await f.sessions.dispatch({ channel, capability, kind: 'share', command: save }, frame, savedPort)).toEqual({ status: 'saved' });
+  f.sessions.revokeOwner(savedPort);
+  expect(abandoned).toEqual(['share:closed']);
 });

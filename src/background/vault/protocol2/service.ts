@@ -775,10 +775,12 @@ export class Protocol2VaultDataService implements VaultDataSource {
     return options
   }
 
-  async saveSharedCopy(secret: currentVaultPlaintext.MemberSecretV1, vaultId: string, assertCurrent: () => Promise<void>): Promise<ManualEntrySaveResult> {
+  /** `onRequest` runs once every local check has passed, immediately before the create request is sent. */
+  async saveSharedCopy(secret: currentVaultPlaintext.MemberSecretV1, vaultId: string, assertCurrent: () => Promise<void>,
+    onRequest?: () => void): Promise<ManualEntrySaveResult> {
     if (this.currentVaults.size === 0) await this.refresh()
     if (!this.currentVaults.has(vaultId)) throw new VaultDataError('network', 'Destination Vault is unavailable')
-    const result = await this.createCanonicalEntry({ kind: 'current', secret }, vaultId, assertCurrent)
+    const result = await this.createCanonicalEntry({ kind: 'current', secret }, vaultId, assertCurrent, undefined, undefined, onRequest)
     return result.status === 'created'
       ? { status: 'saved' }
       : { status: 'blocked', reason: 'grant-refresh-required' }
@@ -811,6 +813,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
     assertCurrent?: () => Promise<void>,
     isCurrent?: () => boolean,
     catalogAssetId?: string,
+    onRequest?: () => void,
   ): Promise<{ status: 'created'; entryId: string; vaultId: string } | Extract<GeneratedPasswordSaveResult, { status: 'blocked' }>> {
     // An MCP server is created only together with its state, catalog and policy, through its own route.
     if (entry.secret.entryType === 'mcp') throw new VaultDataError('unsupported-type', 'Entry type is not supported')
@@ -861,6 +864,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
           const currentUserId = await this.deps.session.getUserId()
           if (this.deps.session.getMemberKey() !== memberKey || currentUserId !== userId || isCurrent?.() === false) throw new VaultDataError('locked', 'Session changed while preparing Entry')
           this.deps.keyEpochFloor.assertCurrent(userId, vault)
+          onRequest?.()
           return this.deps.client.createEntry(token, {
             vaultId: vault.id,
             entryId,

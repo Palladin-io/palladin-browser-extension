@@ -144,7 +144,7 @@ it('keeps both ends of a long Entry name or login and leaves short values intact
 it('orders chips by type and keeps the Reason chip last', async () => {
   const { container } = renderRows([accessRow()]);
   await waitFor(() => expect(container.querySelector('.audit-primary p')?.textContent).toBe('Synthetic agent used Example'));
-  expect(chipTexts(container)).toEqual(['Synthetic agent', 'Example', 'synthetic_user', 'Personal', 'Inject', 'Reason']);
+  expect(chipTexts(container)).toEqual(['Synthetic agent', 'Example', 'synthetic_user', 'Personal', 'Palladin extension', 'Reason']);
 });
 
 it('folds chips that do not fit, including the Reason chip, behind "+N"', async () => {
@@ -268,7 +268,7 @@ it('opens the agent, Entry and Vault a chip names and leaves attribute chips ine
   expect(onOpenEntry).toHaveBeenCalledWith(syntheticEntry);
   fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
   expect(onOpenVault).toHaveBeenCalledWith('vault');
-  expect(screen.queryByRole('button', { name: 'Inject' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Palladin extension' })).toBeNull();
 });
 
 it('mounts event details only for the opened row', async () => {

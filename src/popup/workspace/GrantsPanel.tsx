@@ -3,6 +3,10 @@ import { RelativeTime } from '../components/RelativeTime';
 import { useWorkspaceListRevision } from './useWorkspaceListRevision';
 import { EntryScopeHeader, ScopeHeader } from '../components/EntryScopeHeader';
 import { EntryIcon } from '../components/EntryIcon';
+import { WarningZone } from '../components/WarningZone';
+import { GrantMethodsSelect } from './GrantMethodsSelect';
+import { GRANT_CREDENTIAL_DELIVERY_METHODS } from '@palladin/crypto';
+import { BROWSER_CHANNELS } from '../../shared/workspace/grant-methods';
 import { PopupIcon } from '../components/PopupIcon';
 import { FilterSelect } from '../components/FilterSelect';
 import { RefreshButton } from '../components/RefreshButton';
@@ -38,6 +42,14 @@ const states: Record<string, TranslationKey> = {
   superseded: 'grant.superseded',
 };
 const shortId = (value: string) => `${value.slice(0, 8)}…${value.slice(-6)}`;
+// A Script request is approved only as requested; other requests may be widened to any channel the Entry can take.
+const approvableMethods = (review: GrantReview): number =>
+  review.grant.type === 'scriptExecution'
+    ? review.methods
+    : review.browserChannels
+      ? GRANT_CREDENTIAL_DELIVERY_METHODS
+      : GRANT_CREDENTIAL_DELIVERY_METHODS & ~BROWSER_CHANNELS;
+
 export function GrantsPanel({
   client,
   revision,
@@ -103,8 +115,6 @@ export function GrantsPanel({
   const [customDate, setCustomDate] = useState('');
   const [uses, setUses] = useState(1);
   const [methods, setMethods] = useState(0);
-  const [fields, setFields] = useState<string[]>([]);
-  const [allFields, setAllFields] = useState(true);
   const [reason, setReason] = useState('');
   const generation = useRef(0);
   const mounted = useRef(true);
@@ -186,9 +196,7 @@ export function GrantsPanel({
       });
       if (!mounted.current || run !== reasonRun.current) return;
       setReview(data);
-      setMethods(data.methods);
-      setFields(data.fields.map((field) => field.id));
-      setAllFields(true);
+      setMethods(data.methods & approvableMethods(data));
     } catch (error) {
       if (mounted.current) setError(error);
     } finally {
@@ -223,8 +231,9 @@ export function GrantsPanel({
           entryId: review.entryId,
           revision: review.revision,
           methods,
-          fields: allFields ? review.fields.map((field) => field.id) : fields,
-          selection: allFields ? 'all' : 'selected',
+          // Agents always receive every grantable field (product decision).
+          fields: review.fields.map((field) => field.id),
+          selection: 'all',
           policy: selectedPolicy,
         });
       } else
@@ -439,87 +448,17 @@ export function GrantsPanel({
                       )}
                       </div>
                       <div className="grant-control-section">
-                      <p className="field-label">{t('grant.methods')}</p>
-                      {([1, 2, 4] as const)
-                        .filter((bit) => review.methods & bit)
-                        .map((bit) => (
-                          <label key={bit} className="workspace-check">
-                            <input
-                              type="checkbox"
-                              checked={!!(methods & bit)}
-                              onChange={(event) =>
-                                setMethods((mask) =>
-                                  event.target.checked
-                                    ? mask | bit
-                                    : mask & ~bit,
-                                )
-                              }
-                            />
-                            {t(
-                              bit === 1
-                                ? 'grant.get'
-                                : bit === 2
-                                  ? 'grant.exec'
-                                  : 'grant.inject',
-                            )}
-                          </label>
-                        ))}
-                      {([1, 2, 4] as const).some(bit => !(review.methods & bit)) ? (
-                        <details className="grant-other-methods">
-                          <summary>{t('grant.otherMethods')}<PopupIcon name="chevron" /></summary>
-                          <div className="grant-other-method-options">
-                            <p>{t('grant.unrequestedMethods')}</p>
-                            {([1, 2, 4] as const).filter(bit => !(review.methods & bit)).map(bit => (
-                              <label key={bit} className="workspace-check">
-                                <input type="checkbox" checked={false} disabled />
-                                {t(bit === 1 ? 'grant.get' : bit === 2 ? 'grant.exec' : 'grant.inject')}
-                              </label>
-                            ))}
-                          </div>
-                        </details>
-                      ) : null}
+                      <p className="field-label grant-methods-label">
+                        {t('grant.methods')}
+                        <span className="grant-methods-hint" tabIndex={0} title={t('grant.methodsHint')} aria-label={t('grant.methodsHint')}>
+                          <PopupIcon name="info" />
+                        </span>
+                      </p>
+                      <GrantMethodsSelect requested={review.methods} allowed={approvableMethods(review)} value={methods} disabled={busy} onChange={setMethods} />
                       {methods & 1 ? (
-                        <p className="grant-reason">{t('grant.getWarning')}</p>
+                        <WarningZone title={t('grant.getWarningTitle')}>{t('grant.getWarning')}</WarningZone>
                       ) : null}
                       </div>
-                      {review.grant.type === 'granular' ? (
-                        <div className="grant-control-section">
-                          <p className="field-label">{t('grant.fieldsLabel')}</p>
-                          <label className="workspace-check">
-                            <input
-                              type="checkbox"
-                              checked={allFields}
-                              onChange={(event) =>
-                                setAllFields(event.target.checked)
-                              }
-                            />
-                            {t('grant.allFields')}
-                          </label>
-                          {!allFields
-                            ? review.fields.map((field) => (
-                                <label
-                                  className="workspace-check"
-                                  key={field.id}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={fields.includes(field.id)}
-                                    onChange={(event) =>
-                                      setFields((previous) =>
-                                        event.target.checked
-                                          ? [...previous, field.id]
-                                          : previous.filter(
-                                              (id) => id !== field.id,
-                                            ),
-                                      )
-                                    }
-                                  />
-                                  {field.label}
-                                </label>
-                              ))
-                            : null}
-                        </div>
-                      ) : null}
                     </fieldset>
                   </>
                 ) : entry && !isGenericEntryType(entry.type) ? (
@@ -545,7 +484,6 @@ export function GrantsPanel({
               </form>
             ) : null}
             <dl className="grant-metadata">
-              {selected.agentKeyProtection ? <div className="detail-field"><dt>{t('grant.keyProtection')}</dt><dd><span title={t(`grant.keyProtection.${selected.agentKeyProtection}Hint`)} tabIndex={0}>{t(`grant.keyProtection.${selected.agentKeyProtection}`)}</span></dd></div> : null}
               <div className="detail-field"><dt>{t('grant.expiresAt')}</dt><dd>{selected.expiresAt ? <RelativeTime value={selected.expiresAt} /> : t(selected.status === 'pending' ? 'grant.expiryOnApproval' : 'grant.noExpiry')}</dd></div>
               <div className="detail-field"><dt>{t('grant.requestedAt')}</dt><dd><RelativeTime value={selected.createdAt} /></dd></div>
               {selected.createdBy ? <>
@@ -566,7 +504,7 @@ export function GrantsPanel({
                   form={`grant-approval-${selected.id}`}
                   variant="positive"
                   loading={busy}
-                  disabled={!review || !methods || (review.grant.type === 'granular' && !allFields && !fields.length)}
+                  disabled={!review || !methods}
                 >
                   {t('grant.approve')}
                 </Button>}

@@ -77,12 +77,10 @@ export function EntryFields({
     setBusy(field.id);
     setError(false);
     try {
-      const result = await client.send({
-        type: 'workspace/field',
-        vaultId,
-        entryId,
-        fieldId: field.id,
-      });
+      // A copied passkey is the whole passkey as an importable CXF file; showing it reveals only the key.
+      const result = copy && field.id === PASSKEY_KEY_FIELD
+        ? await client.send({ type: 'workspace/passkey-cxf', vaultId, entryId })
+        : await client.send({ type: 'workspace/field', vaultId, entryId, fieldId: field.id });
       if (!active.current) return;
       if (copy) {
         await navigator.clipboard.writeText(result.value);
@@ -155,7 +153,9 @@ export function EntryFields({
                 <button
                   className="toolbar-icon"
                   aria-label={
-                    field.id === 'credential.password'
+                    field.id === PASSKEY_KEY_FIELD
+                      ? t('passkey.copy')
+                      : field.id === 'credential.password'
                       ? t('vault.copyPassword')
                       : field.id === 'credential.username'
                         ? t('vault.copyUsername')

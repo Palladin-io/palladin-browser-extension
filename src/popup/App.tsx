@@ -74,19 +74,13 @@ export function App({
   }, [session.phase]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [vaultViewRevision, setVaultViewRevision] = useState(0);
-  const [shareViewRevision, setShareViewRevision] = useState(0);
 
   useEffect(() => {
     if (typeof chrome === "undefined" || !chrome.runtime?.onMessage) return;
     const onMessage = (raw: unknown): void => {
-      if (raw && typeof raw === 'object' && 'type' in raw && raw.type === 'share-save/changed') {
-        setShareViewRevision((revision) => revision + 1);
-        return;
-      }
       if (!isSurfaceStateEvent(raw)) return;
       if (raw.type === "surface/session-changed") {
         session.synchronize(raw.status);
-        setShareViewRevision((revision) => revision + 1);
       }
       setVaultViewRevision((revision) => revision + 1);
     };
@@ -107,7 +101,6 @@ export function App({
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
         setVaultViewRevision((revision) => revision + 1);
-        setShareViewRevision((revision) => revision + 1);
       }, 120);
     };
     const onUpdated = (
@@ -197,7 +190,6 @@ export function App({
             <UnlockedScreen
               settings={<SettingsScreen split onServerChanged={session.retryInit} onRemoveAccount={session.removeAccount} />}
               viewRevision={vaultViewRevision}
-              shareRevision={shareViewRevision}
               onLock={session.lock}
               onSignOut={session.signOut}
             />

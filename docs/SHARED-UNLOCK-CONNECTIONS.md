@@ -11,9 +11,17 @@ API/panel retires the previous account session and clears its encrypted cache.
 This is not simultaneous multi-account support. No key or token is stored in a
 connection configuration.
 
-The user explicitly saves the pair; an arbitrary page cannot propose or install
-it. Legacy API-only settings and build environment lists do not authorize a
-panel for shared unlock. The configured panel origin (scheme, host and port) is
+While the user has saved no connection and the API address is the packaged one,
+the active connection is the API/panel pair packaged with the build
+(`VITE_API_URL`, `VITE_WEB_APP_URL`), with shared unlock enabled. This is the same
+pair Extension Connect already trusts on a fresh install. Settings shows it, and
+saving it with shared unlock off is durable. The packaged pair never applies when
+any connection is saved, when the API address differs, when stored connection
+metadata is unreadable, or when either packaged address uses HTTP.
+
+For every other server the user explicitly saves the pair; an arbitrary page
+cannot propose or install it. API-only settings for another server and
+`VITE_SHARED_UNLOCK_ENVIRONMENTS` do not authorize a panel for shared unlock. The configured panel origin (scheme, host and port) is
 the boundary; a path prefix controls links, not isolation from other scripts on
 the same origin. The panel must independently configure the expected distributed
 extension ID. A matching domain with the wrong installed extension ID still fails.

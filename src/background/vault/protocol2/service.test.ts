@@ -292,7 +292,9 @@ describe('received Entry copy through the current writer', () => {
       { id: 'key.value', label: '', type: 'concealed', value: 'synthetic-key' },
       { id: 'key.url', label: '', type: 'text', value: 'https://example.test/key' },
     ] })
-    await expect(service.saveSharedCopy(secret, VAULT_ID, async () => undefined)).resolves.toEqual({ status: 'saved' })
+    const onRequest = vi.fn(() => expect(client.createEntry).not.toHaveBeenCalled())
+    await expect(service.saveSharedCopy(secret, VAULT_ID, async () => undefined, onRequest)).resolves.toEqual({ status: 'saved' })
+    expect(onRequest).toHaveBeenCalledOnce()
     expect(cryptoMocks.sealCurrentCanonicalEntry.mock.calls[0]?.[1]).toMatchObject({
       entryType: 'key', content: { value: 'synthetic-key', url: 'https://example.test/key' },
       agentFieldAccess: { 'key.url': 'onGrantValue' },
