@@ -1,5 +1,5 @@
 import type { CaptureDraft } from '../../shared/messaging/capture-draft';
-import { captureDocumentKey, captureTopDocumentKey } from './document-identity';
+import { captureDocumentKey, captureTopDocumentKey, sameHttpsOrigin } from './document-identity';
 import { isInlineCaptureReviewCommand, type InlineCaptureKind, type InlineCaptureReviewCommand, type InlineCaptureReviewResult } from '../../shared/messaging/inline-capture-review';
 import { isManualEntrySaveInput } from '../vault/commands';
 import type { SecretCaptureSource } from './secret-coordinator';
@@ -51,6 +51,11 @@ export class InlineCaptureReviewSessions {
   }
   private abandon(session: Session): void { if (!session.terminal) this.deps.abandoned?.(session.kind, session.captureId, session.source); }
   revokeTab(tabId: number): void { this.epoch++; for(const [key,value] of this.drafts)if(value.session.source.tabId===tabId)this.dropDraft(key); for (const [key, session] of this.sessions) if (session.source.tabId === tabId) this.sessions.delete(key); }
+  /** Client-side routing keeps an open login review; a replaced document still revokes it by disconnecting its owner Port. */
+  survivesRouting(tabId: number, url: string): boolean {
+    const open = [...this.sessions.values()].filter(session => session.source.tabId === tabId);
+    return open.length > 0 && open.every(session => session.kind === 'login' && sameHttpsOrigin(session.source.url, url));
+  }
   private live(key: string, session: Session): boolean {
     return this.sessions.get(key) === session && session.generation === this.deps.sessionGeneration() && session.expires > this.now();
   }

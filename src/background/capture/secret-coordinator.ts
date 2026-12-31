@@ -3,6 +3,7 @@ import { cardNetwork } from '@shared/card-network';
 import type { CaptureNoticeIdentity } from '@shared/messaging/capture-notice';
 import { Protocol2MutationConflictError } from '../vault/protocol2/client';
 import { registrableDomain } from '@shared/security/domain';
+import { maskIban } from '@shared/iban';
 import type { SecretCandidate } from '@shared/messaging/secret-capture';
 import type { ManualEntrySaveInput, ManualEntrySaveResult } from '../vault/protocol2/service';
 
@@ -101,6 +102,7 @@ export class SecretCaptureCoordinator {
       && captureDocumentKey(item.source) === captureDocumentKey(source) && item.source.documentId === source.documentId
       && (candidate.kind === 'card' && item.candidate.kind === 'card' && candidate.scopeId !== undefined
         ? item.candidate.scopeId === candidate.scopeId && item.candidate.cardNumber === candidate.cardNumber
+        : candidate.kind === 'bankAccount' && item.candidate.kind === 'bankAccount' ? item.candidate.iban === candidate.iban
         : JSON.stringify(item.candidate) === JSON.stringify(candidate)));
     if (existing && !existing.reviewed && !existing.dismissed) existing.candidate = { ...candidate };
     if (existing) return existing.dismissed ? { status: 'muted' } : { status: 'accepted', id: existing.id, notice: this.notice(existing) };
@@ -128,6 +130,7 @@ export class SecretCaptureCoordinator {
   private notice(item: Pending): CaptureNoticeIdentity {
     const site = new URL(item.source.url).hostname;
     if (item.candidate.kind === 'key') return { kind: 'key', site, name: site, detail: '' };
+    if (item.candidate.kind === 'bankAccount') return { kind: 'bankAccount', site, name: '', detail: maskIban(item.candidate.iban) };
     const brand = cardNetwork(item.candidate.cardNumber);
     return { kind: 'card', site, name: brand ?? '', detail: `•••• ${item.candidate.cardNumber.slice(-4)}`, ...(brand ? { cardBrand: brand } : {}) };
   }
@@ -220,7 +223,7 @@ export class SecretCaptureCoordinator {
     const lost = async (): Promise<SecretCaptureResult> => ({ status: item.expires <= this.now() ? 'expired' : (await this.deps.session())?.unlocked ? 'stale' : 'locked' });
     try {
       if (!await authorized()) return await lost();
-      if (entry.entryType !== (item.candidate.kind === 'key' ? 'key' : 'creditCard')) return await lost();
+      if (entry.entryType !== (item.candidate.kind === 'card' ? 'creditCard' : item.candidate.kind)) return await lost();
       if (!(await this.deps.vaults()).some(vault => vault.id === vaultId) || !await authorized()) return await lost();
       if (await this.deps.duplicate(entry, vaultId)) {
         if (!await authorized()) return await lost();

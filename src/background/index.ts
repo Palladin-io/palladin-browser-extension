@@ -3,7 +3,7 @@ import { UPDATE_READY_KEY } from "@shared/config/extension-update";
 import { restoreContentScripts } from './restore-content-scripts';
 import { isCaptureDetectedMessage } from '@shared/messaging/capture';
 import { CAPTURE_DOCUMENT_PORT } from '@shared/messaging/capture-document';
-import { captureDocumentRoutes, resolveCaptureSource, currentCaptureDocument, onCaptureRouteConnected, onCaptureRouteRetired } from './capture/document-route-runtime';
+import { captureDocumentRoutes, resolveCaptureSource, currentCaptureDocument, currentCaptureSite, onCaptureRouteConnected, onCaptureRouteRetired } from './capture/document-route-runtime';
 import { captureDocumentKey } from './capture/document-identity';
 import { emptyPopupView, type PopupViewState } from '@shared/messaging/popup-view';
 import type { SecretCaptureSource } from './capture/secret-coordinator';
@@ -263,7 +263,7 @@ function unavailableDuringServerChange(raw: unknown): unknown {
 const popupView = new PopupViewStore();
 async function openCaptureDestination(source: SecretCaptureSource, state: PopupViewState): Promise<boolean> {
   const tab = await activePageTab();
-  if (tab?.id !== source.tabId || tab.windowId === undefined || !await currentSecretCaptureDocument(source)) return false;
+  if (tab?.id !== source.tabId || tab.windowId === undefined || !await currentCaptureSite(source)) return false;
   const snapshot = popupView.handle({ type: 'popup/view/get' });
   if (!snapshot) return false;
   if (!popupView.handle({ type: 'popup/view/set', generation: snapshot.generation, state })) return false;
@@ -276,9 +276,9 @@ const inlineCaptureReview = createInlineCaptureReviewRuntime({
   frameUrl: chrome.runtime.getURL('src/capture-review/index.html'),
   sessionGeneration: totpSessionGeneration,
   current: async source => !!sessionManager.getKeys()
-    && (await activePageTab())?.id === source.tabId && await currentSecretCaptureDocument(source),
+    && (await activePageTab())?.id === source.tabId && await currentCaptureSite(source),
   resolveSource: resolveCaptureSource,
-  verifyFrameParent: (frame, source) => source.legacyRouteId ? currentCaptureDocument(source) : verifyInlineReviewFrame(frame, source),
+  verifyFrameParent: (frame, source) => source.legacyRouteId ? currentCaptureSite(source) : verifyInlineReviewFrame(frame, source),
   candidate: async (kind, id, source) => kind === 'share' ? matchesShareFrame(shareSave, id, source) : matchesInlineCapture(kind, id, source),
   refusal: async (kind, id) => kind === 'secret' ? secretCaptureCoordinator.refusal(id) : { status: 'stale' },
   dispatch: (command, source, id, authorized) => command.kind === 'share' && 'channel' in command.command && command.command.channel === SHARE_SAVE_FRAME_CHANNEL
@@ -319,7 +319,7 @@ sessionManager.hooks.onTerminating(() => passkeyRequests.clear());
 sessionManager.hooks.onLocked(() => passkeyRequests.clear());
 chrome.tabs.onRemoved.addListener(tabId => passkeyRequests.clearTab(tabId));
 chrome.tabs.onRemoved.addListener(tabId => inlineCaptureReview.revokeTab(tabId));
-chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.url) inlineCaptureReview.revokeTab(tabId); });
+chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.url) inlineCaptureReview.routed(tabId, change.url); });
 function publishLoginCaptureInvalidation(tabId?: number): void {
   void chrome.runtime.sendMessage({ type: 'login-capture/invalidated', ...(tabId === undefined ? {} : { tabId }) }).catch(() => undefined);
 }
@@ -573,7 +573,7 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
       let result = await federatedSignIn.dispatch(raw, source);
       if (result.status === 'prompt' && result.prompt?.notice) {
         const notice = await resolveCaptureNoticeIcon(result.prompt.notice, url => credentialWriter.captureIcon(url), icon => loadInlineIcon(serverConfig.apiUrl, icon));
-        if (!await currentCaptureDocument({ ...source, frameId: 0, ...(source.browserDocumentId ? { topDocumentId: source.browserDocumentId } : source.legacyRouteId ? { legacyTopRouteId: source.legacyRouteId } : {}) }) || !sessionManager.getKeys()) { sendResponse({status:'stale'}); return; }
+        if (!await currentCaptureSite({ ...source, frameId: 0, ...(source.browserDocumentId ? { topDocumentId: source.browserDocumentId } : source.legacyRouteId ? { legacyTopRouteId: source.legacyRouteId } : {}) }) || !sessionManager.getKeys()) { sendResponse({status:'stale'}); return; }
         result = { ...result, prompt: { ...result.prompt, notice } };
       }
       sendResponse(result);
@@ -680,7 +680,7 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
       let result = await credentialCaptureCoordinator.dispatch(raw, source);
       if (result.status === 'prompt' && result.prompt?.notice) {
         const notice = await resolveCaptureNoticeIcon(result.prompt.notice, url => credentialWriter.captureIcon(url), icon => loadInlineIcon(serverConfig.apiUrl, icon));
-        if (!await currentCaptureDocument({ ...source, frameId: 0, ...(source.browserDocumentId ? { topDocumentId: source.browserDocumentId } : source.legacyRouteId ? { legacyTopRouteId: source.legacyRouteId } : {}) }) || !sessionManager.getKeys()) { sendResponse({status:'stale'}); return; }
+        if (!await currentCaptureSite({ ...source, frameId: 0, ...(source.browserDocumentId ? { topDocumentId: source.browserDocumentId } : source.legacyRouteId ? { legacyTopRouteId: source.legacyRouteId } : {}) }) || !sessionManager.getKeys()) { sendResponse({status:'stale'}); return; }
         result = { ...result, prompt: { ...result.prompt, notice } };
       }
       sendResponse(result);

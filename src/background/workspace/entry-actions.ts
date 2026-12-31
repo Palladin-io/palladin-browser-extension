@@ -392,7 +392,7 @@ export class EntryActions {
       operation,
       command.type === 'workspace/approve-grant' ? 'write' : 'read',
       async ({ vault, detail, secret, vaultKey, assertEpoch }) => {
-        if (secret.entryType === 'passkey') throw new WorkspaceError('invalid');
+        if (secret.entryType === 'passkey' || secret.entryType === 'bankAccount') throw new WorkspaceError('invalid');
         const requestedMethods = requestedGrantMethods(grant.methods);
         const fieldIds = listCanonicalGrantableFieldIds(secret);
         if (

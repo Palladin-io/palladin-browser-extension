@@ -1,6 +1,6 @@
-# API key and payment card capture
+# API key, payment card and bank account capture
 
-The extension offers explicit creation of a new encrypted Key or Credit Card Entry
+The extension offers explicit creation of a new encrypted Key, Credit Card or Bank Account Entry
 from a visible HTTPS page. Detection uses HTML structure and standards first,
 local context and recognizable provider formats second. A match is a heuristic;
 it does not prove that a key is new or usable, or that a card is valid.
@@ -35,6 +35,12 @@ authorize a match. Existing unrelated fields and delivery policy are preserved.
   standard `cc-csc` field in the same local card group supplies a 3–4 digit CVV.
   Ambiguous, hidden, unrelated and malformed security-code fields are excluded.
   CVV is initially populated and concealed in the capture review editor.
+- Bank accounts: a complete IBAN the user has just typed into one visible text
+  field of an HTTPS page. The country must be in the IBAN registry, and its length
+  and checksum must match, so no label is needed. Only a trusted `input` event on
+  that field starts the check. A value written by the page or filled by Palladin is
+  never offered. The one account holder field of the same form is included.
+  Partial numbers, wrong checksums, password and payment fields are ignored.
 - Accessible frame documents and discovered open Shadow DOM. Frames remain
   independent. A standalone `cc-number` field can offer a partial PAN for trusted
   completion without collecting unrelated document-level fields. Explicit HTML
@@ -48,6 +54,12 @@ to receive updates without selecting it. The explicit action obtains the latest
 authorized candidate and freezes that draft, so further page changes cannot replace
 the user's choice. Different forms or PANs remain separate candidates. Nothing is
 assembled across unrelated forms or frames.
+
+The same IBAN in one document is one pending candidate, whatever its holder.
+Dismissing it also covers later edits of the holder. The notice shows only the
+shortened number, and neither the notice nor the review shows a bank it guessed
+from the site. If the chosen Vault already holds that IBAN, the save changes nothing
+and says so.
 
 ## Review presentation
 

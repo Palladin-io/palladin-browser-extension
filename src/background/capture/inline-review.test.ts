@@ -39,6 +39,16 @@ describe('inline capture capability', () => {
     const f = await opened(); f[action]();
     expect(await f.sessions.dispatch(f.command, frame, f.port)).toEqual({ status: 'stale' });
   });
+  it('keeps only a login review open while its own document routes within the same HTTPS origin', async () => {
+    const f = await opened();
+    expect(f.sessions.survivesRouting(1, 'https://example.com/workspace')).toBe(true);
+    expect(f.sessions.survivesRouting(1, 'https://other.example/')).toBe(false);
+    expect(f.sessions.survivesRouting(1, 'http://example.com/')).toBe(false);
+    expect(f.sessions.survivesRouting(2, 'https://example.com/workspace')).toBe(false);
+    const secret = setup();
+    await secret.sessions.mint(sourceSender, { kind: 'secret', captureId: 'capture', documentId: 'isolated' }, secret.owner);
+    expect(secret.sessions.survivesRouting(1, 'https://example.com/workspace')).toBe(false);
+  });
   it('tells the frame why a capture it can no longer reach was refused', async () => {
     let reachable = true;
     const f = setup({ candidate: async () => reachable, refusal: async () => ({ status: 'expired' }) });

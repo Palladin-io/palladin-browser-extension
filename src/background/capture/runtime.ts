@@ -1,5 +1,5 @@
 import { activePageTab } from '../active-page-tab';
-import { captureDocumentKey } from './document-identity';
+import { captureDocumentKey, sameHttpsOrigin } from './document-identity';
 import { captureDocumentRoutes, currentCaptureTop, resolveCaptureSource } from './document-route-runtime';
 /** Chrome adapters for the pure capture coordinator. */
 
@@ -47,20 +47,6 @@ export const captureCoordinator = new CaptureCoordinator({
   },
   savePassword: (input) => vaultData.saveGeneratedPassword(input),
 });
-
-function sameHttpsOrigin(left: string, right: string): boolean {
-  try {
-    const first = new URL(left);
-    const second = new URL(right);
-    return (
-      first.protocol === "https:" &&
-      second.protocol === "https:" &&
-      first.origin === second.origin
-    );
-  } catch {
-    return false;
-  }
-}
 
 export function captureSourceFromSender(
   sender: chrome.runtime.MessageSender,

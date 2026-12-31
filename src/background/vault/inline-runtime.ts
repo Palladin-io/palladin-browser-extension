@@ -8,6 +8,7 @@ import {
 import type { SessionStatus } from "../session/types";
 import type { ActiveTab, FillResult } from "./commands";
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   entriesForTab,
   relatedEntriesForTab,
@@ -28,7 +29,7 @@ export interface InlineAutofillDeps {
     scope: "exact" | "related" | "tab-continuation",
     loginTargetId: string,
     intent: "automatic" | "manual",
-    purpose?: "totp",
+    purpose?: "totp" | "iban",
     assertCurrent?: () => void,
   ): Promise<FillResult>;
   readonly recency?: InlineAutofillRecency;
@@ -148,6 +149,7 @@ export async function handleInlineAutofillContentMessage(
     const source = inlineAutofillSource(raw, sender, extensionId)
       ?? (sender.documentId == null ? await deps.resolveLegacySource?.(raw.documentId, sender) : null);
     if (!source || (raw.type === "inline/fill" && raw.purpose === "totp" && sender.frameId !== 0)) return { ok: false, code: "unavailable" };
+    if (raw.purpose === "iban") return sender.frameId === 0 ? await bankAccountResult(deps, raw, source) : { ok: false, code: "unavailable" };
     const pendingNative = deps.recency?.pendingNative?.(source.id, source.url);
     if (pendingNative && (raw.type === "inline/list" || raw.intent === "automatic")) {
       if (!await pendingNative) return { ok: false, code: "unavailable" };
@@ -251,18 +253,44 @@ export async function handleInlineAutofillContentMessage(
         deps.signIn.filled(source.id, source.url, filled, raw.intent);
       }
     }
-    return {
-      ok: true,
-      kind: "fill",
-      status: fill.status === "filled"
-        ? "filled"
-        : fill.status === "no-form"
-          ? "no-form"
-          : fill.reason === "network" ? "unavailable" : "blocked",
-    };
+    return fillReply(fill);
   } catch {
     return { ok: false, code: "unavailable" };
   }
+}
+
+/** Saved accounts for an IBAN field. They belong to no site, so nothing is preferred, remembered or filled on its own. */
+async function bankAccountResult(
+  deps: InlineAutofillDeps,
+  command: Extract<InlineAutofillCommand, { type: "inline/list" | "inline/fill" }>,
+  source: ActiveTab,
+): Promise<InlineAutofillResult> {
+  const status = await deps.getStatus();
+  if (command.type === "inline/fill") {
+    if (status !== "unlocked") return { ok: true, kind: "fill", status: "blocked" };
+    return fillReply(await deps.fill(source, command.vaultId, command.entryId, "exact", command.loginTargetId, "manual", "iban"));
+  }
+  if (status !== "unlocked") return { ok: true, kind: "suggestions", status, entries: [] };
+  const urlDomain = new URL(source.url).hostname;
+  const entries = searchEntries(await deps.getMetadata(), "")
+    .filter((entry) => entry.type === ENTRY_TYPE_BANK_ACCOUNT)
+    .slice(0, 100)
+    .map((entry) => ({ kind: "bankAccount" as const, vaultId: entry.vaultId, entryId: entry.id, name: entry.name,
+      username: entry.username ?? "", vaultName: entry.vaultName, urlDomain, updatedAt: entry.updatedAt, match: "exact" as const }));
+  const current = await deps.getStatus();
+  return { ok: true, kind: "suggestions", ...(current === "unlocked" ? { status: "ready", entries } : { status: current, entries: [] }) };
+}
+
+function fillReply(fill: FillResult): InlineAutofillResult {
+  return {
+    ok: true,
+    kind: "fill",
+    status: fill.status === "filled"
+      ? "filled"
+      : fill.status === "no-form"
+        ? "no-form"
+        : fill.reason === "network" ? "unavailable" : "blocked",
+  };
 }
 
 export function inlineAutofillSource(
