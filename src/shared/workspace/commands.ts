@@ -10,6 +10,7 @@ import type {
   OrgGrant,
   Page,
 } from './contracts';
+import type { ManualEntrySaveInput } from '../../background/vault/protocol2/service';
 import type { McpAddView } from './mcp-add';
 import { isMcpHeaderName } from './mcp-source';
 import {
@@ -102,6 +103,12 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('workspace/detail'), ...scope }).strict(),
+  z.object({ type: z.literal('workspace/entry-edit-load'), ...scope }).strict(),
+  z.object({
+    type: z.literal('workspace/entry-edit-save'), ...scope, revision,
+    /** The worker checks the fields with the same rules as for a new Entry. */
+    entry: z.custom<ManualEntrySaveInput>(value => typeof value === 'object' && value !== null),
+  }).strict(),
   z
     .object({
       type: z.literal('workspace/sign-in'),
@@ -331,6 +338,9 @@ export interface WorkspaceResults {
   'workspace/review-grant': GrantReview;
   'workspace/approve-grant': null;
   'workspace/detail': { fields: EntryFieldView[]; signIn?: EntrySignInView };
+  /** Every value of one Entry, for the form the member opened; `revision` names what the save may replace. */
+  'workspace/entry-edit-load': { revision: string; entry: ManualEntrySaveInput };
+  'workspace/entry-edit-save': null;
   'workspace/sign-in': null;
   'workspace/field': { value: string; expiresIn?: number };
   'workspace/passkey-cxf': { value: string };
@@ -366,7 +376,7 @@ export interface WorkspaceResults {
 export type WorkspaceErrorCode =
   'reason-contract' | 'reason-key' | 'reason-proof'
   | 'approver-keys' | 'unverified' | 'stale-target' | 'type-mismatch' | 'secret-not-nfc' | 'submission-decided' | 'agent-has-access'
-  | 'recipient-changed' | 'older-data' | 'used-by-mcp' | 'access-needed' | 'auth-not-required' | 'account-mismatch'
+  | 'recipient-changed' | 'older-data' | 'used-by-mcp' | 'access-needed' | 'auth-not-required' | 'account-mismatch' | 'edit-in-panel'
   | 'locked' | 'network' | 'forbidden' | 'conflict' | 'invalid' | 'transport' | 'response' | 'session' | 'refresh' | 'internal';
 export type WorkspaceReply =
   | { ok: true; data: WorkspaceResults[keyof WorkspaceResults] }

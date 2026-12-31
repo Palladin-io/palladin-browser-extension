@@ -8,6 +8,7 @@ import { handleMcpAdd } from './add-actions';
 import { McpAddFlow } from './add-flow';
 import { McpConnections } from './connections';
 import { handleMcpEdit } from './edit-actions';
+import { handleEntryEdit } from '../workspace/entry-edit-actions';
 import type { McpPlatform } from './platform';
 import { newKeySecret } from './vault';
 import { generateMcpKeys, type McpObjectEnvelope, type sealMcpAccessPackage } from '@palladin/crypto';
@@ -33,7 +34,8 @@ beforeEach(() => {
   };
   vault = new FakeMcpVault({
     handle: async (command, operation) => await handleMcpAdd(flow, vault.vaults, command, operation)
-      ?? handleMcpEdit({ vaults: vault.vaults, flow, data: vault.data, accessToken: () => vault.session.getAccessToken(), changed: () => undefined }, command, operation),
+      ?? await handleMcpEdit({ vaults: vault.vaults, flow, data: vault.data, accessToken: () => vault.session.getAccessToken(), changed: () => undefined }, command, operation)
+      ?? handleEntryEdit({ vaults: vault.vaults, data: vault.data, accessToken: () => vault.session.getAccessToken(), changed: () => undefined }, command, operation),
     clear: () => flow.discard(),
   });
   const run = (work: Parameters<typeof vault.service.run<void>>[0]) => vault.service.run(work);
@@ -505,5 +507,37 @@ describe('changing the tool scope of an access', () => {
     grant.agent = generateAgentKeyPair();
     await expect(change(entryId, grant.grantId, { kind: 'all' })).resolves.toEqual({ ok: false, code: 'recipient-changed', agentId: grant.agentId });
     expect(vault.sent('PUT', `/grants/${grant.grantId}/scope`)).toEqual([]);
+  });
+});
+
+describe('editing the Key of a server', () => {
+  const scope = (entryId: string) => ({ vaultId: VAULT, entryId });
+  const saveKey = (entryId: string, value: string, revision = '1') =>
+    reply({ type: 'workspace/entry-edit-save', ...scope(entryId), revision, entry: { entryType: 'key', label: 'New key', value } });
+
+  it('gives every Agent of the server a package with the new value and the same tools', async () => {
+    const serverId = await add('header');
+    const keyId = await keyOf(serverId);
+    const [first, second] = [await vault.addGrant(serverId), await vault.addGrant(serverId)];
+    await expect(saveKey(keyId, 'rotated-value')).resolves.toEqual({ ok: true, data: null });
+    for (const grant of [first, second]) {
+      const { scope: tools, payload } = await vault.openPackage(grant);
+      expect(tools).toMatchObject({ kind: 'readOnly', recipient: { agentId: grant.agentId } });
+      expect(JSON.stringify(payload)).toContain('rotated-value');
+      expect(JSON.stringify(payload)).not.toContain(KEY);
+    }
+  });
+
+  it('gives a revoked access nothing, even when the server still lists it, and reports a changed Agent key', async () => {
+    const serverId = await add('header');
+    const keyId = await keyOf(serverId);
+    const [kept, ended] = [await vault.addGrant(serverId), await vault.addGrant(serverId)];
+    await send({ type: 'workspace/revoke-grant', vaultId: VAULT, grantId: ended.grantId, mcpEntryId: serverId });
+    vault.listsRevoked = true;
+    await expect(saveKey(keyId, 'rotated-value')).resolves.toMatchObject({ ok: true });
+    expect(ended.package).toBeNull();
+    kept.agent = generateAgentKeyPair();
+    await expect(saveKey(keyId, 'third-value', '2')).resolves.toEqual({ ok: false, code: 'recipient-changed', agentId: kept.agentId });
+    expect(vault.sent('PUT', keyId)).toHaveLength(1);
   });
 });

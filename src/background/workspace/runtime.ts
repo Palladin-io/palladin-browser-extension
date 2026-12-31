@@ -1,6 +1,7 @@
 import { credentialWriter, keyEpochFloor, vaultData } from '../vault/runtime';
 import { webAppUrl } from '../../shared/config/web-app';
 import { Protocol2VaultClient } from '../vault/protocol2/client';
+import { handleEntryEdit } from './entry-edit-actions';
 import { EntryActions } from './entry-actions';
 import { McpActions } from './mcp-actions';
 import { handleMcpAdd } from '../mcp/add-actions';
@@ -86,6 +87,7 @@ export const workspaceService: WorkspaceService = new WorkspaceService({
       (await submissionActions.handle(command, operation)) ?? (await mcpActions.handle(command, operation))
         ?? (await handleMcpAdd(mcpAdd, mcpVaults, command, operation))
         ?? (await handleMcpEdit({ vaults: mcpVaults, flow: mcpAdd, data: vaultData, accessToken: session.getAccessToken, changed: publishVaultChanged }, command, operation))
+        ?? (await handleEntryEdit({ vaults: mcpVaults, data: vaultData, accessToken: session.getAccessToken, changed: publishVaultChanged }, command, operation))
         ?? entryActions.handle(command, operation),
     attachAuditReasons: (page, operation) => entryActions.attachAuditReasons(page, operation),
     clear: () => {
