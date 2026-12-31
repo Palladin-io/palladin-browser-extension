@@ -12,7 +12,7 @@ import { fillMessage } from '../vault/messages';
 import { EntryIcon } from './EntryIcon';
 import { Button } from './Button';
 import { DeleteEntryAction } from './DeleteEntryAction';
-import { ENTRY_BANK_ACCOUNT, ENTRY_PASSKEY, isGenericEntryType } from '../vault/entry-type';
+import { ENTRY_BANK_ACCOUNT, isGenericEntryType, isGrantableEntryType, isReleasableEntryType } from '../vault/entry-type';
 import { PopupIcon } from './PopupIcon';
 
 export function EntryDetail({
@@ -58,7 +58,7 @@ export function EntryDetail({
   }
   if (deleted) return <p className="entry-status" role="status">{t('vault.deleted')}</p>;
   const supported = isGenericEntryType(entry.type);
-  const releasable = supported && entry.type !== ENTRY_PASSKEY;
+  const releasable = isReleasableEntryType(entry.type);
   const identity = <>
         {sharing ? <button className="toolbar-icon" aria-label={t('common.back')} title={t('common.back')} onClick={() => setSharing(false)}><PopupIcon name="back" /></button> : null}
         <EntryIcon
@@ -99,11 +99,11 @@ export function EntryDetail({
       {supported ? <>
       {entry.type === 1 ? <TotpCaptureSurface revision={revision} entry={entry} /> : null}
       {releasable ? <>
-      <button className="detail-link" onClick={onGrants}>
+      {isGrantableEntryType(entry.type) ? <button className="detail-link" onClick={onGrants}>
         <PopupIcon name="agent" />
         {t('workspace.grants')}
         <PopupIcon name="chevron" />
-      </button>
+      </button> : null}
       <button className="detail-link" onClick={() => setSharing(true)}>
         <PopupIcon name="share" />
         {t('share.action')}

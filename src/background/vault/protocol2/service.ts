@@ -20,10 +20,13 @@ import {
 import { assertMcpSuccessor } from './mcp-successor'
 
 import { openMemberVaultProjection, type MemberKey } from '@shared/crypto/member-key'
+import { isBic, isIban, normalizeIban } from '@shared/iban'
 import { matchesTab, registrableDomain } from '@shared/security/domain'
 
+import { bankAccountMemberSecret } from '../bank-account'
 import type { VaultDataSource } from '../data-source'
 import {
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDENTIAL,
   ENTRY_TYPE_CREDIT_CARD,
   ENTRY_TYPE_KEY,
@@ -759,6 +762,9 @@ export class Protocol2VaultDataService implements VaultDataSource {
         secret = creditCardSecret({ ...input, cardNumber })
         break
       }
+      case 'bankAccount':
+        secret = bankAccountSecret(input)
+        break
     }
     if (input.icon && !input.icon.startsWith('public-asset:')) secret.icon = { kind: 'glyph', value: input.icon }
     if (input.color) secret.color = input.color
@@ -879,7 +885,7 @@ export class Protocol2VaultDataService implements VaultDataSource {
             vaultId: vault.id,
             entryId,
             ...material,
-            deliveryPolicy: ['creditCard', 'passkey'].includes(entry.secret.entryType) ? 'injectOnly' : 'standard',
+            deliveryPolicy: ['creditCard', 'passkey', 'bankAccount'].includes(entry.secret.entryType) ? 'injectOnly' : 'standard',
           })
         })
       } catch (error) {
@@ -1834,6 +1840,27 @@ function creditCardSecret(input: CreditCardSaveInput): MemberSecretV1 {
   }
 }
 
+function bankAccountSecret(input: Extract<ManualEntrySaveInput, { entryType: 'bankAccount' }>): MemberSecretV1 {
+  const iban = normalizeIban(input.iban)
+  const bic = input.bic?.trim().toUpperCase() || null
+  if (!isIban(iban) || (bic !== null && !isBic(bic))) throw new VaultDataError('network', 'Bank account is invalid')
+  return bankAccountMemberSecret({
+    schema: 'palladin.member-secret.v1',
+    memberLabel: input.label.trim(),
+    description: null,
+    icon: null,
+    color: null,
+    content: {
+      iban,
+      accountHolder: input.accountHolder?.trim() || null,
+      bankName: input.bankName?.trim() || null,
+      bic,
+      notes: input.notes?.trim() || null,
+      customFields: manualCustomFields(input.customFields),
+    },
+  })
+}
+
 function manualCustomFields(fields: readonly ManualCustomFieldInput[] | undefined) {
   return (fields ?? []).map((field) => ({
     id: field.id,
@@ -1862,6 +1889,7 @@ const ENTRY_TYPE_CODES: Record<ReadVaultEntryTypeName, EntryTypeCode> = {
   creditCard: ENTRY_TYPE_CREDIT_CARD,
   passkey: ENTRY_TYPE_PASSKEY,
   mcp: ENTRY_TYPE_MCP,
+  bankAccount: ENTRY_TYPE_BANK_ACCOUNT,
   unsupported: ENTRY_TYPE_UNSUPPORTED,
 }
 

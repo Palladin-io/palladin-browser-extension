@@ -314,6 +314,22 @@ preference promotion and lock reset, existing-value protection, no repeat fill,
 related-host exclusion without an explicit tab choice, related continuation only
 in the same tab and host, and no automatic submit.
 
+## Bank accounts
+
+A Bank Account Entry has no website, so no page can match it. A field whose name or
+label says IBAN offers the saved accounts by name and shortened number. This happens
+only in a top-level HTTPS document. An account is filled only after an explicit choice
+in the closed inline surface or with Fill in the popup:
+
+- the worker accepts only the `manual` intent, only a Bank Account Entry and only the
+  current exact live host; it never records a preference for the site;
+- the write is bound to the one field the choice was made at, or, from the popup, to
+  the only empty IBAN field;
+- a field that already has a value is never overwritten and the form is never submitted;
+- child frames and HTTP pages get no list, and a fill for them is refused.
+
+Agents never receive a Bank Account Entry or learn that one exists.
+
 ## Card verification codes
 
 The explicit extension-owned card Fill action may include optional CVV/CVC from encrypted MemberSecret. Only the standard `cc-csc` autocomplete token selects its target. The same top-frame HTTPS, current document and exact live-host checks apply; card fills never submit. Labels and neutral custom fields do not authorize CVV filling.

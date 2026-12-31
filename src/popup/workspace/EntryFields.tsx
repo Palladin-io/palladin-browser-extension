@@ -6,6 +6,7 @@ import { PopupIcon } from '../components/PopupIcon';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { EntryFieldView, EntrySignInView } from '../../shared/workspace/commands';
 import { SignInMethodField } from './SignInMethodField';
+import { formatIban } from '@shared/iban';
 import type { WorkspaceClient } from './client';
 import type { VaultClient } from '../vault/client';
 import { useI18n, type TranslationKey } from '../i18n';
@@ -131,7 +132,7 @@ export function EntryFields({
                 <span className="detail-field-value">
                   {field.id === 'passkey.createdAt' && field.value ? <RelativeTime value={field.value} />
                     : field.id === 'passkey.algorithm' && field.value ? t(field.value.startsWith('ML-DSA') ? 'passkey.postQuantum' : 'passkey.standard', { algorithm: field.value })
-                    : revealed[field.id] ?? field.value ?? '••••••••••••'}
+                    : revealed[field.id] ?? (field.id === 'bankAccount.iban' && field.value ? formatIban(field.value) : field.value) ?? '••••••••••••'}
                 </span>
               </span>
               {informational.has(field.id) ? null : <div className="field-actions">

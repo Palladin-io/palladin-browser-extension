@@ -22,7 +22,7 @@ import type {
 } from '../../shared/workspace/commands';
 import { WorkspaceClientError, type WorkspaceClient } from './client';
 import { Button } from '../components/Button';
-import { ENTRY_PASSKEY, isGenericEntryType, isReleasableEntryType } from '../vault/entry-type';
+import { isGenericEntryType, isGrantableEntryType } from '../vault/entry-type';
 import { McpGrantScopeForm } from '../mcp/McpGrantScopeForm';
 import { useI18n, type TranslationKey } from '../i18n';
 import { AgentIcon } from '../components/AgentIcon';
@@ -186,7 +186,7 @@ export function GrantsPanel({
       .catch(error => { if (mounted.current && run === reasonRun.current) setReasonFailure(error instanceof WorkspaceClientError ? error.code : 'worker'); })
       .finally(() => { if (mounted.current && run === reasonRun.current) setReasonLoading(false); });
     const requested = requestedEntry(grant);
-    if (grant.status !== 'pending' || (requested && !isReleasableEntryType(requested.type))) return;
+    if (grant.status !== 'pending' || (requested && !isGrantableEntryType(requested.type))) return;
     setBusy(true);
     try {
       const data = await client.send({
@@ -267,7 +267,7 @@ export function GrantsPanel({
   }
   const entry = selected ? requestedEntry(selected) : null;
   // Agent access to a passkey is not available yet: such a request can only be denied.
-  const denyOnly = entry?.type === ENTRY_PASSKEY;
+  const denyOnly = !!entry && isGenericEntryType(entry.type) && !isGrantableEntryType(entry.type);
   const selectedVaultName = entry?.vaultName ?? entries.find(item => item.vaultId === selected?.vaultId)?.vaultName ?? selected?.vaultName;
   return (
     <section

@@ -1,6 +1,8 @@
 import { secretCaptureFrames, currentCaptureDocument, resolveCaptureSource } from './document-route-runtime';
 import { activePageTab } from '../active-page-tab';
 import { cardNetworkDomain } from '@shared/card-network';
+import { maskIban } from '@shared/iban';
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY } from '../vault/entry-metadata';
 import { isExactCapturedSecret } from './secret-duplicate';
 import type { SecretCaptureContentCommand, SecretCapturePopupCommand, SecretCaptureInvalidation } from '@shared/messaging/secret-capture';
 import { initializeServerConfig, serverConfig } from '../config/server-runtime';
@@ -27,6 +29,7 @@ export const secretCaptureCoordinator = new SecretCaptureCoordinator({
   mute: (profile, host) => capturePreferences.mute(profile, host),
   vaults: async () => hasVaultManagePermission(await sessionManager.getAccessToken()) ? vaultData.sharedCopyVaults() : [],
   resolveIcon: async (candidate, origin) => {
+    if (candidate.kind === 'bankAccount') return undefined;
     const domain = candidate.kind === 'card' ? cardNetworkDomain(candidate.cardNumber) : new URL(origin).hostname;
     return domain ? credentialWriter.captureIcon(`https://${domain}`) : undefined;
   },
@@ -34,7 +37,9 @@ export const secretCaptureCoordinator = new SecretCaptureCoordinator({
   update: (target, entry, pan, authorized) => credentialWriter.updateCard(target, entry, pan, authorized),
   duplicate: async (entry, vaultId) => {
     const metadata = await vaultData.getMetadata();
-    for (const item of metadata.filter(item => item.vaultId === vaultId && item.type === (entry.entryType === 'key' ? 0 : 3))) {
+    const type = entry.entryType === 'key' ? ENTRY_TYPE_KEY : entry.entryType === 'bankAccount' ? ENTRY_TYPE_BANK_ACCOUNT : ENTRY_TYPE_CREDIT_CARD;
+    const mask = entry.entryType === 'bankAccount' ? maskIban(entry.iban) : null;
+    for (const item of metadata.filter(item => item.vaultId === vaultId && item.type === type && (mask === null || item.username === mask))) {
       const previous = await vaultData.revealEntry(vaultId, item.id);
       if (isExactCapturedSecret(entry, previous)) return true;
     }

@@ -2,6 +2,8 @@ import { isCaptureNoticeIdentity, type CaptureNoticeIdentity } from '@shared/mes
 import { SECRET_CAPTURE_CHANNEL, type SecretCaptureContentCommand } from '@shared/messaging/secret-capture';
 import type { SecretCandidate } from '@shared/messaging/secret-capture';
 import { detectSecretCandidates, type SecretDetectionOptions } from './secret-detection';
+import { composedForm } from './open-dom';
+import { startsLikeIban, typedBankAccount } from './iban-target';
 import { SecretCaptureNotice } from './secret-notice';
 interface Options {
   send?(command: SecretCaptureContentCommand): Promise<unknown>;
@@ -15,6 +17,9 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
   let stopped = false, enabled = false, locked = false, revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let cardTimer: ReturnType<typeof setTimeout> | undefined;
+  let ibanTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The field the user is typing an IBAN into. A number placed there by the page or by Palladin is never offered. */
+  let ibanField: HTMLInputElement | null = null;
   let touched = new WeakSet<Element>();
   const cardScopes = new WeakMap<Element, string>();
   const cardScopeId = (group: Element): string => {
@@ -53,15 +58,40 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
     // Candidate values survive only this observation send; no page-side raw-value suppression cache.
     for (const candidate of detect(doc, { ...(scope ? { scope } : {}), ...(generated ? { trustedGeneratedResult: true } : {}), ...(cards ? { cardScopeId } : {}) })) {
       if (candidate.kind === 'card' && !cards) continue;
-      if (stopped || !enabled || epoch !== revision) break;
-      try {
-        const result: unknown = await send({ channel: SECRET_CAPTURE_CHANNEL, type: 'observe', documentId, candidate });
-        if (stopped || epoch !== revision) break;
-        if (status(result) === 'accepted' && result && typeof result === 'object' && 'id' in result && typeof result.id === 'string') {
-          noticeId = result.id; showNotice(false, 'notice' in result && isCaptureNoticeIdentity(result.notice) ? result.notice : undefined);
-        } else if (status(result) === 'locked') { enabled = false; locked = true; showNotice(true); break; }
-      } catch { break; }
+      if (!await observe(candidate, epoch)) break;
     }
+  }
+  /** Whether further candidates of the same scan may still be sent. */
+  async function observe(candidate: SecretCandidate, epoch: number): Promise<boolean> {
+    if (stopped || !enabled || epoch !== revision) return false;
+    try {
+      const result: unknown = await send({ channel: SECRET_CAPTURE_CHANNEL, type: 'observe', documentId, candidate });
+      if (stopped || epoch !== revision) return false;
+      if (status(result) === 'accepted' && result && typeof result === 'object' && 'id' in result && typeof result.id === 'string') {
+        noticeId = result.id; showNotice(false, 'notice' in result && isCaptureNoticeIdentity(result.notice) ? result.notice : undefined);
+      } else if (status(result) === 'locked') { enabled = false; locked = true; showNotice(true); return false; }
+      return true;
+    } catch { return false; }
+  }
+  function trackIban(event: Event, target: EventTarget | null): void {
+    if (event.type !== 'input' || !(target instanceof HTMLInputElement)) return;
+    if (!event.isTrusted) {
+      // A mask may re-dispatch input while the user types; a later synthetic write replaces what they typed.
+      if (target === ibanField && ibanTimer === undefined) ibanField = null;
+      return;
+    }
+    if (startsLikeIban(target.value)) ibanField = target;
+    else if (target === ibanField) ibanField = null;
+    const field = ibanField;
+    if (!field || field !== target && (composedForm(field) === null || composedForm(field) !== composedForm(target))) return;
+    if (ibanTimer !== undefined) clearTimeout(ibanTimer);
+    ibanTimer = setTimeout(() => {
+      ibanTimer = undefined;
+      if (stopped || field !== ibanField || new URL(url()).protocol !== 'https:') return;
+      const candidate = typedBankAccount(field);
+      if (!candidate) return;
+      if (locked) showNotice(true); else void observe(candidate, revision);
+    }, 350);
   }
   function schedule(scope?: Element, cards = false, generated = false): void {
     if (cards) {
@@ -86,6 +116,7 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
   }
   function trusted(event: Event): void {
     const target = event.composedPath?.()[0] ?? event.target;
+    if (enabled || locked) trackIban(event, target);
     if (!event.isTrusted || !enabled && !locked || !(target instanceof Element) || notice.isOwnedSurface(target)) return;
     discoverRoots(target.getRootNode());
     const scope = local(target);
@@ -138,6 +169,7 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
   for (const type of ['input','change','blur','click']) doc.addEventListener(type, trusted, true);
   async function refresh(unlocked?: boolean): Promise<void> {
     const epoch = ++revision; action = null; generatedScopes.clear(); touched = new WeakSet();
+    ibanField = null; if (ibanTimer !== undefined) clearTimeout(ibanTimer); ibanTimer = undefined;
     if (cardTimer !== undefined) clearTimeout(cardTimer);
     if (timer !== undefined) clearTimeout(timer);
     const wasLocked = locked; enabled = false; locked = false;
@@ -158,6 +190,7 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
     isOwnedSurface: (element: Element) => notice.isOwnedSurface(element),
     stop() {
       stopped = true; revision++; enabled = false; locked = false; action = null; generatedScopes.clear(); noticeId = undefined;
+      ibanField = null; if (ibanTimer !== undefined) clearTimeout(ibanTimer);
       observer.disconnect(); if (cardTimer !== undefined) clearTimeout(cardTimer); if (timer !== undefined) clearTimeout(timer);
       for (const type of ['input','change','blur','click']) doc.removeEventListener(type, trusted, true);
       notice.stop();
