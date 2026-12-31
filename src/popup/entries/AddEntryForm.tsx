@@ -225,7 +225,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
         <EntryTextArea label={t('entry.notes')} value={draft.notes} onChange={value => update('notes', value)} maxLength={4096} />
       </details><details className="capture-custom-fields"><summary>{t('entry.customFields')}</summary><CustomFieldsEditor floating fields={customFields} onChange={setCustomFields} /></details></> : <>
         <EntryTextArea label={t('entry.notes')} value={draft.notes} onChange={value => update('notes', value)} maxLength={4096} />
-        <CustomFieldsEditor fields={customFields} onChange={setCustomFields} />
+        <CustomFieldsEditor revealable={editing} fields={customFields} onChange={setCustomFields} />
       </>}
       {!captureFormId && entryType === 'credential' ? <SignInMethodsEditor methods={methods} disabled={status === 'saving'} onSave={async (id, value) => {
         setMethods(current => value === null ? current.filter(method => method.id !== id)
@@ -287,13 +287,19 @@ function CustomFieldsEditor({
   fields,
   onChange,
   floating,
+  revealable,
 }: {
   readonly fields: readonly CustomFieldDraft[];
   readonly floating?: boolean;
+  /** Lets the member read a stored hidden value without changing its type. */
+  readonly revealable?: boolean;
   onChange(next: CustomFieldDraft[]): void;
 }): React.JSX.Element {
   const { t } = useI18n();
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+  const isHidden = (field: CustomFieldDraft): boolean => isSecret(field) && !revealed.has(field.id);
+  const toggle = (id: string): void => setRevealed(ids => new Set(ids.has(id) ? [...ids].filter(other => other !== id) : [...ids, id]));
   // Decided once: a single-line input would drop the line breaks of a stored key on the first edit.
   const [multilineIds] = useState(() => new Set(fields.filter(field => field.type === 'concealed' && hasLineBreak(field.value)).map(field => field.id)));
 
@@ -381,28 +387,31 @@ function CustomFieldsEditor({
             required
             autoComplete="off"
           />
-          {field.type === "multiline" || (field.type === "concealed" && multilineIds.has(field.id)) ? (
-            <textarea
-              className={`field-input entry-form-textarea${field.type === "concealed" ? " entry-form-textarea--concealed" : ""}`}
-              value={field.value}
-              onChange={(event) => update(field.id, { value: event.target.value })}
-              aria-label={t("entry.customValueNumber", { number: index + 1 })}
-              placeholder={t("entry.customValue")}
-              maxLength={16_384}
-              autoComplete="off"
-            />
-          ) : (
-            <input
-              className="field-input"
-              type={field.type === "concealed" || field.type === "totp" ? "password" : "text"}
-              value={field.value}
-              onChange={(event) => update(field.id, { value: event.target.value })}
-              aria-label={t("entry.customValueNumber", { number: index + 1 })}
-              placeholder={t(floating && field.type === "totp" ? "captureReview.totpSetup" : "entry.customValue")}
-              maxLength={16_384}
-              autoComplete="off"
-            />
-          )}
+          <RevealField label={t("entry.customValueNumber", { number: index + 1 })} enabled={!!revealable && isSecret(field)}
+            revealed={revealed.has(field.id)} onToggle={() => toggle(field.id)}>
+            {field.type === "multiline" || (field.type === "concealed" && multilineIds.has(field.id)) ? (
+              <textarea
+                className={`field-input entry-form-textarea${isHidden(field) ? " entry-form-textarea--concealed" : ""}`}
+                value={field.value}
+                onChange={(event) => update(field.id, { value: event.target.value })}
+                aria-label={t("entry.customValueNumber", { number: index + 1 })}
+                placeholder={t("entry.customValue")}
+                maxLength={16_384}
+                autoComplete="off"
+              />
+            ) : (
+              <input
+                className="field-input"
+                type={isHidden(field) ? "password" : "text"}
+                value={field.value}
+                onChange={(event) => update(field.id, { value: event.target.value })}
+                aria-label={t("entry.customValueNumber", { number: index + 1 })}
+                placeholder={t(floating && field.type === "totp" ? "captureReview.totpSetup" : "entry.customValue")}
+                maxLength={16_384}
+                autoComplete="off"
+              />
+            )}
+          </RevealField>
           {floating && field.type === "totp" ? <p className="capture-field-hint">{t("captureReview.totpHint")}</p> : null}
         </div>
       ))}
@@ -447,7 +456,6 @@ interface EntryFieldProps {
 
 export function EntryField(props: EntryFieldProps): React.JSX.Element {
   const id = useId();
-  const { t } = useI18n();
   const [revealed, setRevealed] = useState(false);
   const control = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   useLayoutEffect(() => { control.current?.setCustomValidity(props.invalid ?? ''); }, [props.invalid]);
@@ -463,10 +471,19 @@ export function EntryField(props: EntryFieldProps): React.JSX.Element {
   />;
   return <label htmlFor={id}>
     <span className="field-label">{props.label}</span>
-    {props.revealable ? <span className="entry-reveal-field">{input}<button type="button" className="toolbar-icon"
-      aria-label={`${t(revealed ? 'field.hide' : 'field.show')} ${props.label}`} aria-pressed={revealed}
-      onClick={() => setRevealed(value => !value)}><PopupIcon name={revealed ? 'eye-off' : 'eye'} /></button></span> : input}
+    <RevealField label={props.label} enabled={!!props.revealable} revealed={revealed} onToggle={() => setRevealed(value => !value)}>{input}</RevealField>
   </label>;
+}
+
+/** A hidden value with the eye button that shows it. */
+function RevealField({ label, enabled, revealed, onToggle, children }: {
+  readonly label: string; readonly enabled: boolean; readonly revealed: boolean; readonly onToggle: () => void; readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const { t } = useI18n();
+  if (!enabled) return <>{children}</>;
+  return <span className="entry-reveal-field">{children}<button type="button" className="toolbar-icon"
+    aria-label={`${t(revealed ? 'field.hide' : 'field.show')} ${label}`} aria-pressed={revealed}
+    onClick={onToggle}><PopupIcon name={revealed ? 'eye-off' : 'eye'} /></button></span>;
 }
 
 export function EntryTextArea(props: {
@@ -494,6 +511,7 @@ export function EntryTextArea(props: {
   );
 }
 
+const isSecret = (field: CustomFieldDraft): boolean => field.type === "concealed" || field.type === "totp";
 const hasLineBreak = (value: string): boolean => /[\r\n]/.test(value);
 
 function statusMessage(status: SaveStatus, t: Translate): string {
