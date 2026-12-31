@@ -106,6 +106,32 @@ describe("UnlockedScreen", () => {
     await waitFor(() => expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: commandType === 'workspace/shares' ? 'workspace/my-shares' : commandType }));
   });
 
+  it.each([['the Inbox', false], ["an Entry's access list", true]])('opens an Agent from %s and Back returns there', async (_name, scoped) => {
+    const transport = vi.mocked(chrome.runtime.sendMessage).getMockImplementation()!;
+    const agentId = '77777777-7777-4777-8777-777777777777';
+    vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (...args) => {
+      const command = args[0] as { type?: string };
+      if (command.type === 'workspace/agents') return { ok: true, data: { items: [{ agentId, name: 'Code assistant' }] } };
+      if (command.type === 'workspace/grants') return { ok: true, data: { items: [{ id: 'grant', vaultId: KEY.vaultId, entryId: KEY.id, agentId,
+        agentName: 'Code assistant', status: 'active', type: 'granular', createdAt: '2026-12-01T00:00:00Z' }], nextCursor: null } };
+      return transport(...args);
+    });
+    const user = userEvent.setup();
+    render(<UnlockedScreen onLock={noop} onSignOut={noop} vaultClient={makeClient()} captureClient={makeCaptureClient()} />);
+    if (scoped) {
+      await user.click(await screen.findByText('API token'));
+      await user.click(await screen.findByRole('button', { name: 'Agent access' }));
+    } else await user.click(await screen.findByRole('tab', { name: 'Inbox' }));
+    await user.click(await screen.findByRole('button', { name: /Code assistant/ }));
+    await user.click(await screen.findByRole('button', { name: 'Code assistant' }));
+    await waitFor(() => expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'workspace/grants', agentId }));
+    expect(screen.queryByRole('combobox', { name: 'Grant status' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    if (scoped) expect((await screen.findAllByText('API token')).some(name => name.closest('.entry-scope-header'))).toBe(true);
+    else expect(await screen.findByRole('combobox', { name: 'Grant status' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('clears the toolbar Inbox attention only after the Inbox tab is opened', async () => {
     const user = userEvent.setup();
     render(<UnlockedScreen onLock={noop} onSignOut={noop} vaultClient={makeClient()} captureClient={makeCaptureClient()} />);

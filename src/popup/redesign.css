@@ -1839,3 +1839,7 @@ html:has(.popup[data-phase='locked']), html:has(.popup[data-phase='locked']) bod
 .warning-zone-label { color: var(--cv-pending); }
 .warning-zone-separator { color: var(--cv-t3); }
 .warning-zone p { margin: 8px 0 0; color: var(--cv-t2); font-size: 12px; line-height: 1.5; }
+
+.name-link { display: block; max-width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.name-link:hover { color: var(--cv-primary); }
+.name-link:focus-visible { outline: 2px solid var(--cv-t1); outline-offset: -2px; }

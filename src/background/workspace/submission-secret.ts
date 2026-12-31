@@ -9,8 +9,12 @@ import {
 
 type MemberSecretV1 = currentVaultPlaintext.MemberSecretV1;
 
-// Frozen by palladin-protocol contracts/agent-submission; payload v2 adds typed custom fields.
-const SUBMISSION_PAYLOAD_V2_SCHEMA = 'palladin.agent-submission-payload.v2';
+// Frozen by palladin-protocol contracts/agent-submission; v2 adds typed custom fields, v4 is v2 with any address as the URL.
+const SUBMISSION_PAYLOAD_V1_SCHEMA = 'palladin.agent-submission-payload.v1';
+const TYPED_FIELD_SCHEMAS: ReadonlySet<string> = new Set([
+  'palladin.agent-submission-payload.v2',
+  'palladin.agent-submission-payload.v4',
+]);
 
 export const SUBMISSION_KIND = { new: 1, update: 2 } as const;
 export const SUBMISSION_ENTRY_TYPE = { key: 0, credential: 1 } as const;
@@ -37,6 +41,13 @@ export interface AgentSubmissionPayload {
 
 function fail(code: AgentSubmissionErrorCode): never {
   throw new AgentSubmissionCryptoError(code);
+}
+
+/** Any other schema, e.g. an MCP server proposal, cannot become a Credential or Key here. */
+function hasTypedFields(payload: AgentSubmissionPayload): boolean {
+  if (TYPED_FIELD_SCHEMAS.has(payload.schema)) return true;
+  if (payload.schema === SUBMISSION_PAYLOAD_V1_SCHEMA) return false;
+  fail('unsupported-version');
 }
 
 export function submissionEntryTypeName(entryType: unknown): 'key' | 'credential' | null {
@@ -137,8 +148,8 @@ function mergeV1SubmissionUpdate(current: MemberSecretV1, payload: AgentSubmissi
   fail('entry-type-mismatch');
 }
 
-/** Additive payload v2: stable-ID upserts, no deletion and no permission widening. */
-function applyV2Fields(secret: MemberSecretV1, payload: AgentSubmissionPayload): MemberSecretV1 {
+/** Additive typed fields: stable-ID upserts, no deletion and no permission widening. */
+function applyTypedFields(secret: MemberSecretV1, payload: AgentSubmissionPayload): MemberSecretV1 {
   const fields = secret.content.customFields.map(field => ({ ...field }));
   const access = { ...secret.agentFieldAccess };
   if (secret.entryType === 'key' && typeof secret.content.url === 'string') access['key.url'] ??= 'never';
@@ -158,24 +169,24 @@ function applyV2Fields(secret: MemberSecretV1, payload: AgentSubmissionPayload):
 
 /** Sparse updates can only be saved as new when all required values and labels exist. */
 export function submissionCanCreateEntry(payload: AgentSubmissionPayload): boolean {
-  if (payload.schema !== SUBMISSION_PAYLOAD_V2_SCHEMA) return true;
+  if (!TYPED_FIELD_SCHEMAS.has(payload.schema)) return payload.schema === SUBMISSION_PAYLOAD_V1_SCHEMA;
   return Boolean(payload.identity.entryType === SUBMISSION_ENTRY_TYPE.credential
     ? payload.content.username && payload.content.password : payload.content.value)
     && (payload.content.customFields ?? []).every(field => Boolean(field.label));
 }
 
 export function newEntrySecretFromSubmission(payload: AgentSubmissionPayload, label: string): MemberSecretV1 {
-  if (payload.schema !== SUBMISSION_PAYLOAD_V2_SCHEMA) return newEntrySecretFromV1Submission(payload, label);
+  if (!hasTypedFields(payload)) return newEntrySecretFromV1Submission(payload, label);
   if (!submissionCanCreateEntry(payload)) fail('missing-field');
-  return applyV2Fields(newEntrySecretFromV1Submission(payload, label), payload);
+  return applyTypedFields(newEntrySecretFromV1Submission(payload, label), payload);
 }
 
 export function mergeSubmissionUpdate(current: MemberSecretV1, payload: AgentSubmissionPayload, label?: string): MemberSecretV1 {
-  if (payload.schema !== SUBMISSION_PAYLOAD_V2_SCHEMA) return mergeV1SubmissionUpdate(current, payload, label);
-  return applyV2Fields(mergeV1SubmissionUpdate(current, payload, label), payload);
+  if (!hasTypedFields(payload)) return mergeV1SubmissionUpdate(current, payload, label);
+  return applyTypedFields(mergeV1SubmissionUpdate(current, payload, label), payload);
 }
 
 /** Whether an update proposal replaces a secret that the Agent has probably already changed on the site. */
 export function submissionReplacesSecret(payload: AgentSubmissionPayload): boolean {
-  return payload.schema !== SUBMISSION_PAYLOAD_V2_SCHEMA || payload.content.password !== undefined;
+  return !TYPED_FIELD_SCHEMAS.has(payload.schema) || payload.content.password !== undefined;
 }

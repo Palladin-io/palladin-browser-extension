@@ -51,7 +51,7 @@ const mcpEdit = {
 export const workspaceCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('workspace/my-shares'), cursor }).strict(),
   z.object({ type: z.literal('workspace/grant-summary') }).strict(),
-  z.object({ type: z.literal('workspace/submissions'), state: z.enum(['pending', 'trashed']) }).strict(),
+  z.object({ type: z.literal('workspace/submissions'), state: z.enum(['pending', 'approved', 'trashed']) }).strict(),
   z.object({ type: z.literal('workspace/review-submission'), submissionId: id }).strict(),
   z
     .object({
@@ -275,6 +275,11 @@ export interface SubmissionListItem {
   target: { kind: string; vaultId?: string; entryId?: string; suggestedVaultId?: string; expectedEntryRevision?: string };
   state: string;
   createdAt: string;
+  /** Who decided and when, and the Entry an approval wrote; absent until decided. */
+  decidedAt?: string | null;
+  decidedBy?: string | null;
+  decisionVaultId?: string | null;
+  decisionEntryId?: string | null;
 }
 export interface SubmissionFieldView {
   id: string;
