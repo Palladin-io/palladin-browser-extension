@@ -300,6 +300,21 @@ it('narrows the list to the agent opened from the log and returns through Back',
   expect(onBack).toHaveBeenCalled();
 });
 
+it('keeps an approved submission under the Active filter', async () => {
+  const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => ({ ok: true, data: {
+    items: command.type === 'workspace/submissions' && command.state === 'approved'
+      ? [{ submissionId: 'approved', agentId: 'agent', agentName: 'Weekly reports', submissionKind: 1, entryType: 1,
+        target: { kind: 'new' }, state: 'approved', createdAt: '2026-10-02T10:00:00Z' }] : [], nextCursor: null } }) as WorkspaceReply);
+  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  await screen.findByRole('button', { name: /Weekly reports/ });
+  fireEvent.click(screen.getByRole('combobox', { name: 'Grant status' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Active' }));
+  expect(screen.getByRole('button', { name: /Weekly reports/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('option', { name: 'Active' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Denied' }));
+  expect(screen.queryByRole('button', { name: /Weekly reports/ })).toBeNull();
+});
+
 it('lists pending submissions above history and filters them with the same status', async () => {
   const submission = (submissionId: string, agentName: string, state: string) => ({ submissionId, agentId: 'agent', agentName,
     submissionKind: 1, entryType: 1, target: { kind: 'new' }, state, createdAt: '2026-10-02T10:00:00Z' });

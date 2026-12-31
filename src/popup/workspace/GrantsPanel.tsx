@@ -33,6 +33,8 @@ import { PinnedActions } from '../components/PinnedActions';
 
 const MCP_ACCESS = 'mcpAccess';
 type Approval = Extract<WorkspaceCommand, { type: 'workspace/approve-grant' }>;
+// Submissions share the grant status filter and its colors.
+const submissionStatus = (state: string): string => ({ approved: 'active', trashed: 'denied' })[state] ?? 'pending';
 const states: Record<string, TranslationKey> = {
   pending: 'grant.pending',
   active: 'grant.active',
@@ -180,7 +182,7 @@ export function GrantsPanel({
     void loadSubmissions();
   }, [client, status, agentId, entryId, vaultId, revision, listRevision]);
   const visibleSubmissions = submissions.filter(item => !status.length
-    || status.includes(item.state === 'trashed' ? 'denied' : item.state));
+    || status.includes(submissionStatus(item.state)));
   const requestedEntry = (grant: OrgGrant) => entries.find(entry =>
     entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId);
   async function select(grant: OrgGrant) {
@@ -299,7 +301,7 @@ export function GrantsPanel({
           <strong title={submission.agentName}>{submission.agentName}</strong>
           <span className="grant-list-resource">
             <small title={resource}>{resource}</small>
-            <span className="grant-status" data-status={{ approved: 'active', trashed: 'denied' }[submission.state] ?? 'pending'}
+            <span className="grant-status" data-status={submissionStatus(submission.state)}
               data-pending={submission.state === 'pending'}>
               {t(submission.state === 'trashed' ? 'submission.denied' : submission.state === 'approved' ? 'submission.approved' : 'grant.pending')}
             </span>
