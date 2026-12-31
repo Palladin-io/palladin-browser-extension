@@ -13,6 +13,8 @@ import brandLogoUrl from '../../../icons/icon-128.png?inline';
 import brandHeaderStyles from '../../shared/ui/brand-header.css?inline';
 import actionRowStyles from '../../shared/ui/action-row.css?inline';
 
+export const LOGIN_NOTICE_LIFETIME_MS = 60_000;
+
 /** Lucide UserRoundKey, the popup's passkey type icon. */
 export const PASSKEY_GLYPH = 'M19 11v6M19 13h2M2 21a8 8 0 0 1 12.868-6.349M15 8A5 5 0 1 1 5 8a5 5 0 0 1 10 0ZM21 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z';
 

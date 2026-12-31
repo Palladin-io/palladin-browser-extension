@@ -175,6 +175,14 @@ describe('federated sign-in surface', () => {
     expect(ui().queryAllByRole('radio')).toHaveLength(0);
   });
 
+  it('removes an unanswered prompt after one minute', async () => {
+    surface.showResult({ status: 'prompt', prompt });
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(document.querySelector('palladin-capture')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(document.querySelector('palladin-capture')).toBeNull();
+  });
+
   it('localizes the prompt', () => {
     surface.setAppearance('pl', 'dark');
     surface.showResult({ status: 'prompt', prompt });
