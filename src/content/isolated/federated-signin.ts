@@ -3,7 +3,7 @@ import { createCaptureDismiss } from './capture-dismiss';
 import { openInlineCaptureReview } from './capture-review-host';
 import en from '../../popup/locales/en.json';
 import pl from '../../popup/locales/pl.json';
-import { captureNoticeCountdown, captureNoticeIdentity, captureNoticeHeader, CAPTURE_NOTICE_STYLES } from './capture-notice-chrome';
+import { captureNoticeCountdown, captureNoticeIdentity, captureNoticeHeader, CAPTURE_NOTICE_STYLES, LOGIN_NOTICE_LIFETIME_MS } from './capture-notice-chrome';
 import {
   DEFAULT_UI_PREFERENCES, UI_PREFERENCES_STORAGE_KEY, parseUiPreferences, resolveUiLocale,
   type ThemePreference, type UiLocale,
@@ -105,7 +105,7 @@ export class FederatedSignInSurface {
       if (this.prompt?.id !== result.prompt.id) {
         this.manualOpen = false;
         if (this.closeTimer !== null) clearTimeout(this.closeTimer);
-        this.closeTimer = setTimeout(() => this.hide(), 3 * 60_000);
+        this.closeTimer = setTimeout(() => this.hide(), LOGIN_NOTICE_LIFETIME_MS);
       }
       if (this.prompt?.id !== result.prompt.id) this.armedAt = Date.now() + ARMING_DELAY_MS;
       this.prompt = result.prompt;
