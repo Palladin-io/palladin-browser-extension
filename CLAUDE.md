@@ -326,6 +326,20 @@ GitHub Actions on pull requests to `main`:
 
 **All changes go through PRs** - CI must pass before merge.
 
+## Review guidelines
+
+Report only defects worth changing this pull request for. Every finding must state a realistic trigger and its lasting harm; omit it if you cannot name both. No findings is a good result.
+
+Do not report:
+
+- rare timing or concurrency cases, or chains of independent failures, whose effect a retry, reload or later run repairs;
+- hypothetical configurations, future uses or misuse by a trusted operator;
+- extra hardening, abstractions, fallbacks, locks or tests without a concrete defect behind them.
+
+Low likelihood never excuses exposed secrets or plaintext, a broken zero-knowledge or authorization boundary, permanent data loss, or a case an attacker can trigger on purpose for a real gain. Report those.
+
+Suggest the smallest fix. If it costs more complexity than the defect justifies, do not report the finding.
+
 ## Compatibility file
 
 `AGENTS.md` and `CLAUDE.md` are maintained as complete, byte-for-byte identical
