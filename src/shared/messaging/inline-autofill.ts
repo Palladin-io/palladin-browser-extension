@@ -5,13 +5,14 @@ export type InlineAutofillCommand =
       readonly channel: typeof INLINE_AUTOFILL_CHANNEL;
       readonly type: "inline/list";
       readonly documentId: string;
-      readonly purpose?: "totp";
+      readonly purpose?: "totp" | "iban";
     }
   | {
       readonly channel: typeof INLINE_AUTOFILL_CHANNEL;
       readonly type: "inline/fill";
       readonly intent: "automatic" | "manual";
-      readonly purpose?: "totp";
+      /** `iban` is only ever an explicit choice. */
+      readonly purpose?: "totp" | "iban";
       readonly documentId: string;
       readonly vaultId: string;
       readonly entryId: string;
@@ -42,7 +43,7 @@ export type InlineAutofillCommand =
 
 export interface InlineAutofillSuggestion {
   /** Absent for a password login. */
-  readonly kind?: "passkey";
+  readonly kind?: "passkey" | "bankAccount";
   readonly vaultId: string;
   readonly entryId: string;
   readonly name: string;
@@ -81,7 +82,7 @@ export function isInlineAutofillCommand(value: unknown): value is InlineAutofill
   }
   if (value.type === "inline/list") {
     return hasOnlyKeys(value, ["channel", "type", "documentId", "purpose"])
-      && (value.purpose === undefined || value.purpose === "totp");
+      && (value.purpose === undefined || value.purpose === "totp" || value.purpose === "iban");
   }
   if (value.type === "inline/open-palladin" || value.type === "inline/submit-unavailable") {
     return hasOnlyKeys(value, ["channel", "type", "documentId"]);
@@ -102,7 +103,8 @@ export function isInlineAutofillCommand(value: unknown): value is InlineAutofill
       "intent",
       "purpose",
     ])
-      && (value.purpose === undefined || value.purpose === "totp")
+      && (value.purpose === undefined || value.purpose === "totp"
+        || (value.purpose === "iban" && value.intent === "manual" && value.scope === "exact"))
       && validOpaqueId(value.vaultId)
       && validOpaqueId(value.entryId)
       && validOpaqueId(value.loginTargetId)
@@ -141,7 +143,7 @@ export function isInlineAutofillResult(value: unknown): value is InlineAutofillR
 function isSuggestion(value: unknown): value is InlineAutofillSuggestion {
   return isRecord(value)
     && hasOnlyKeys(value, ["kind", "vaultId", "entryId", "name", "username", "vaultName", "urlDomain", "updatedAt", "match", "iconDataUrl"])
-    && (value.kind === undefined || value.kind === "passkey")
+    && (value.kind === undefined || value.kind === "passkey" || value.kind === "bankAccount")
     && validOpaqueId(value.vaultId)
     && validOpaqueId(value.entryId)
     && (value.iconDataUrl === undefined || (typeof value.iconDataUrl === "string"

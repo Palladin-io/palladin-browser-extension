@@ -330,10 +330,10 @@ it.each([['unsupported type', -1], ['MCP server', 5]] as const)('lets an Agent r
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'workspace/deny', grantId: 'pending' }));
 });
 
-it('lets an Agent request for a passkey only be denied', async () => {
+it.each([['passkey', 4], ['bank account', 7]] as const)('lets an Agent request for a %s only be denied', async (_name, type) => {
   const grant = { id: 'pending', vaultId: 'vault', entryId: 'entry', agentName: 'Pending agent', status: 'pending', type: 'granular', createdAt: '2026-12-10T10:00:00Z' };
   const send = vi.fn().mockImplementation(async command => ({ ok: true, data: command.type === 'workspace/deny' ? null : { items: [grant], nextCursor: null } }));
-  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'GitHub', vaultName: 'Work', type: 4, username: 'alice-dev', updatedAt: '' }]} />);
+  render(<GrantsPanel client={grantsClient(send)} revision={0} entries={[{ id: 'entry', vaultId: 'vault', name: 'GitHub', vaultName: 'Work', type, username: 'alice-dev', updatedAt: '' }]} />);
   fireEvent.click(await screen.findByRole('button', { name: /Pending agent/ }));
   const deny = await screen.findByRole('button', { name: 'Deny' });
   for (const name of ['Approve access', 'Review again']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();

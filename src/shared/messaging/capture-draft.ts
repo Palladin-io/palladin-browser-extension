@@ -12,7 +12,7 @@ export type CaptureDraft =
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const string=(value:unknown,max=512):value is string=>typeof value==='string'&&value.length<=max;
 const keys=(value:Record<string,unknown>,allowed:string[])=>Object.keys(value).every(key=>allowed.includes(key));
-const fields=['label','username','password','url','value','source','interpreter','cardholderName','cardNumber','cvv','expiryMonth','expiryYear','billingAddress','notes'];
+const fields=['label','username','password','url','value','source','interpreter','cardholderName','cardNumber','cvv','expiryMonth','expiryYear','billingAddress','iban','accountHolder','bankName','bic','notes'];
 function form(value:unknown):value is CaptureFormDraft|null {
  if(value===null)return true;
  if(!record(value)||!keys(value,['fields','customFields','methods','presentation'])||!record(value.fields)||!keys(value.fields,fields)||!Object.values(value.fields).every(item=>string(item,65536)))return false;

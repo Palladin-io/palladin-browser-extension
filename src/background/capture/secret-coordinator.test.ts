@@ -248,3 +248,26 @@ it('binds a content mute to the exact originating document and suppresses future
   expect(await f.coordinator.observe({ ...candidate, value: 'another-synthetic-capture-value' }, source)).toEqual({ status: 'muted' });
   f.coordinator.clear();
 });
+
+describe('bank account capture', () => {
+  const account = { kind: 'bankAccount', iban: 'PL61109010140000071219812874' } as const;
+  it('shows only the shortened number and keeps one pending item per IBAN', async () => {
+    const f = fixture();
+    const first = await f.coordinator.observe(account, source);
+    expect(first).toMatchObject({ status: 'accepted', notice: { kind: 'bankAccount', site: 'pay.example.test', name: '', detail: 'PL61 •••• 2874' } });
+    expect(JSON.stringify(first)).not.toContain(account.iban);
+    expect(await f.coordinator.observe({ ...account, accountHolder: 'Ada' }, source)).toEqual(first);
+    expect(await f.coordinator.review()).toMatchObject({ candidate: { accountHolder: 'Ada' } });
+  });
+  it('does not ask again for a dismissed number, even with another holder', async () => {
+    const f = fixture(); const first = await f.coordinator.observe(account, source);
+    await f.coordinator.dismiss('id' in first ? first.id : '');
+    expect(await f.coordinator.observe({ ...account, accountHolder: 'Ada' }, source)).toEqual({ status: 'muted' });
+    expect(f.writes()).toBe(0);
+  });
+  it('saves only as a bank account', async () => {
+    const f = fixture(); const first = await f.coordinator.observe(account, source); const id = 'id' in first ? first.id : '';
+    expect(await f.coordinator.save(id, 'v', entry)).toEqual({ status: 'stale' }); expect(f.writes()).toBe(0);
+    expect(await f.coordinator.save(id, 'v', { entryType: 'bankAccount', label: 'Main', iban: account.iban })).toEqual({ status: 'saved' });
+  });
+});

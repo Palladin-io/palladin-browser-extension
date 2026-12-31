@@ -1,3 +1,4 @@
+import { isBic, isIban, normalizeIban } from "@shared/iban";
 import { isSignInMethodInputs } from '@shared/signin/binding';
 import type { InlineAutofillRecency } from './inline-runtime';
 import { validEntryPresentation } from "@shared/entry-icons";
@@ -32,6 +33,7 @@ import { isSecurePage, matchesTab, registrableDomain } from "./domain";
 import type { VaultDataSource } from "./data-source";
 import {
   ENTRY_TYPE_CREDENTIAL,
+  ENTRY_TYPE_BANK_ACCOUNT,
   ENTRY_TYPE_CREDIT_CARD,
   popupEntriesForTab,
   searchEntries,
@@ -314,7 +316,7 @@ export async function fillInlineSelectedEntry(
   scope: "exact" | "related" | "tab-continuation",
   loginTargetId: string,
   intent: "automatic" | "manual",
-  purpose?: "totp",
+  purpose?: "totp" | "iban",
   assertOperationCurrent?: () => void,
 ): Promise<FillResult> {
   if (!isSecurePage(tab.url)) return { status: "blocked", reason: "insecure-page" };
@@ -322,6 +324,10 @@ export async function fillInlineSelectedEntry(
     (entry) => entry.id === entryId && entry.vaultId === vaultId,
   );
   if (!meta) return { status: "blocked", reason: "not-found" };
+  if (purpose === "iban") {
+    if (meta.type !== ENTRY_TYPE_BANK_ACCOUNT || intent !== "manual") return { status: "blocked", reason: "not-fillable" };
+    return fillPreparedEntry(deps, meta, tab, false, false, loginTargetId, intent, purpose, assertOperationCurrent);
+  }
   if (meta.type !== ENTRY_TYPE_CREDENTIAL || !meta.urlDomain) {
     return { status: "blocked", reason: "not-fillable" };
   }
@@ -427,7 +433,7 @@ async function fillPreparedEntry(
   submit = false,
   loginTargetId?: string,
   intent?: "automatic" | "manual",
-  purpose?: "totp",
+  purpose?: "totp" | "iban",
   assertOperationCurrent?: () => void,
 ): Promise<FillResult> {
   // Re-check the origin gate at click time, not just when the list was drawn.
@@ -438,20 +444,20 @@ async function fillPreparedEntry(
   )) {
     return { status: "blocked", reason: "domain-mismatch" };
   }
-  if (meta.type !== ENTRY_TYPE_CREDENTIAL && meta.type !== ENTRY_TYPE_CREDIT_CARD) {
+  // Cards and bank accounts carry no website: the explicit action binds them to this exact live host.
+  const siteless = meta.type === ENTRY_TYPE_CREDIT_CARD || meta.type === ENTRY_TYPE_BANK_ACCOUNT;
+  if (meta.type !== ENTRY_TYPE_CREDENTIAL && !siteless) {
     return { status: "blocked", reason: "not-fillable" };
   }
-  const cardTargetHost = meta.type === ENTRY_TYPE_CREDIT_CARD
-    ? exactHttpsHost(tab.url)
-    : null;
-  if (meta.type === ENTRY_TYPE_CREDIT_CARD && cardTargetHost === null) {
+  const explicitHost = siteless ? exactHttpsHost(tab.url) : null;
+  if (siteless && explicitHost === null) {
     return { status: "blocked", reason: "domain-mismatch" };
   }
 
   let plaintext: MemberSecretV1;
   let assertSessionCurrent: (() => void) | undefined = assertOperationCurrent;
   try {
-    if (purpose === "totp" || tab.documentTransport === "legacy-firefox-port") {
+    if (purpose !== undefined || tab.documentTransport === "legacy-firefox-port") {
       const assertSession = deps.captureFillSession?.();
       if (!assertSession) throw new VaultDataError("locked", "Fill session unavailable");
       assertSessionCurrent = () => { assertOperationCurrent?.(); assertSession(); };
@@ -460,6 +466,10 @@ async function fillPreparedEntry(
     assertSessionCurrent?.();
   } catch (error) {
     return { status: "blocked", reason: fillReasonFor(error) };
+  }
+  if (plaintext.entryType === "bankAccount") {
+    return fillResult(await deps.sendFill(tab, explicitHost, [{ kind: "iban", value: plaintext.content.iban }], false,
+      loginTargetId, assertSessionCurrent, intent));
   }
   if (plaintext.entryType === "creditCard") {
     const card = plaintext.content;
@@ -477,8 +487,8 @@ async function fillPreparedEntry(
     // Cards do not carry a persistent website association. The explicit popup
     // action is therefore bound to this one exact, live HTTPS host and document.
     const outcome = assertSessionCurrent
-      ? await deps.sendFill(tab, cardTargetHost, fields, false, undefined, assertSessionCurrent)
-      : await deps.sendFill(tab, cardTargetHost, fields, false);
+      ? await deps.sendFill(tab, explicitHost, fields, false, undefined, assertSessionCurrent)
+      : await deps.sendFill(tab, explicitHost, fields, false);
     return fillResult(outcome);
   }
   if (!isCredential(plaintext)) return { status: "blocked", reason: "not-fillable" };
@@ -732,6 +742,14 @@ export function isManualEntrySaveInput(value: unknown): value is ManualEntrySave
       ]) && isCreditCardSaveInput(Object.fromEntries(
         Object.entries(entry).filter(([key]) => !["entryType", "icon", "color"].includes(key)),
       ));
+    case "bankAccount": {
+      const optional = (key: string, max: number) => entry[key] === undefined
+        || (typeof entry[key] === "string" && entry[key].length <= max);
+      return hasOnlyKeys(entry, ["entryType", "label", "iban", "accountHolder", "bankName", "bic", "notes", "customFields", "icon", "color"])
+        && typeof entry.iban === "string" && isIban(normalizeIban(entry.iban))
+        && optional("accountHolder", 256) && optional("bankName", 256)
+        && (entry.bic === undefined || (typeof entry.bic === "string" && isBic(entry.bic)));
+    }
     default:
       return false;
   }

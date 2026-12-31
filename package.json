@@ -42,11 +42,12 @@
     "test:browser:form-corpus": "node tests/browser/form-corpus.mjs",
     "test:browser:workspace": "node tests/browser/workspace.mjs",
     "test:browser:totp-capture": "node tests/browser/totp-capture.mjs",
-    "test:browser:totp-autofill": "node tests/browser/totp-autofill.mjs"
+    "test:browser:totp-autofill": "node tests/browser/totp-autofill.mjs",
+    "test:browser:bank-account": "node tests/browser/bank-account.mjs"
   },
   "dependencies": {
     "@microsoft/signalr": "10.0.0",
-    "@palladin/crypto": "0.26.0",
+    "@palladin/crypto": "0.30.0",
     "jsqr": "1.4.0",
     "lucide-react": "1.28.0",
     "qr": "0.7.2",
@@ -57,7 +58,7 @@
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.2.0",
-    "@palladin/crypto-testing": "0.26.0",
+    "@palladin/crypto-testing": "0.30.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",

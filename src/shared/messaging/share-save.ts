@@ -18,12 +18,13 @@ const nativeTypes: Readonly<Record<string, z.infer<typeof field>['type']>> = {
   'passkey.credentialId': 'text', 'passkey.rpId': 'text', 'passkey.rpName': 'text', 'passkey.userHandle': 'text',
   'passkey.username': 'text', 'passkey.userDisplayName': 'text', 'passkey.algorithm': 'text',
   'passkey.privateKey': 'concealed', 'passkey.createdAt': 'text', 'passkey.fido2Extensions': 'multiline',
+  'bankAccount.iban': 'text', 'bankAccount.accountHolder': 'text', 'bankAccount.bankName': 'text', 'bankAccount.bic': 'text',
   notes: 'multiline', description: 'multiline',
 };
 export const shareSnapshot = z.strictObject({
   schema: z.literal('palladin.entry-share.v1'),
   title: z.string().min(1).max(512),
-  entryType: z.enum(['key', 'credential', 'script', 'creditCard', 'passkey']),
+  entryType: z.enum(['key', 'credential', 'script', 'creditCard', 'passkey', 'bankAccount']),
   fields: z.array(field).min(1).max(256),
 }).refine(value => new Set(value.fields.map(item => item.id)).size === value.fields.length)
   .refine(value => value.fields.every(item => item.id.startsWith('custom:') && item.id.length > 7
@@ -39,6 +40,7 @@ export const shareSnapshot = z.strictObject({
         : value.entryType === 'script' ? ['script.source', 'script.interpreter']
           : value.entryType === 'passkey'
             ? ['passkey.credentialId', 'passkey.rpId', 'passkey.username', 'passkey.algorithm', 'passkey.privateKey']
+            : value.entryType === 'bankAccount' ? ['bankAccount.iban']
             : ['creditCard.cardholderName', 'creditCard.cardNumber', 'creditCard.expiryMonth', 'creditCard.expiryYear'];
     return required.every(id => ids.has(id));
   });
@@ -48,10 +50,10 @@ export const SHARE_SAVE_CHANNEL = 'palladin.entry-share.extension-save.v1';
 const requestId = z.string().uuid();
 export const isSharePageRequestId = (value: unknown): value is string => requestId.safeParse(value).success;
 export const sharePageRequest = z.discriminatedUnion('type', [
-  // A page asks with `entryType: 'passkey'` before offering a passkey: an extension without
-  // passkey support rejects the unknown member, so the page falls back to saving on the web.
+  // A page names a type added after the first release before offering it: an extension without
+  // support for that type rejects the unknown member, so the page falls back to saving on the web.
   z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('status'), requestId,
-    entryType: z.literal('passkey').optional() }),
+    entryType: z.enum(['passkey', 'bankAccount']).optional() }),
   z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('prepare'), requestId,
     snapshot: shareSnapshot }),
   z.strictObject({ channel: z.literal(SHARE_SAVE_CHANNEL), type: z.literal('reconcile'), requestId }),

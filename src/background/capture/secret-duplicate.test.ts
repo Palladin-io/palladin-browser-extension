@@ -9,6 +9,13 @@ describe('local capture duplicate comparison', () => {
     expect(isExactCapturedSecret({ ...card, expiryYear: '2031' }, previous)).toBe(false);
     expect(isExactCapturedSecret({ ...card, cvv: '123' }, previous)).toBe(false);
   });
+  it('matches a bank account by its number alone', () => {
+    const stored = { entryType: 'bankAccount', content: { iban: 'PL61109010140000071219812874', accountHolder: 'Ada' } } as MemberSecretV1;
+    const typed = { entryType: 'bankAccount', label: 'Other', iban: 'pl61 1090 1014 0000 0712 1981 2874' } as const;
+    expect(isExactCapturedSecret(typed, stored)).toBe(true);
+    expect(isExactCapturedSecret({ ...typed, iban: 'DE89370400440532013000' }, stored)).toBe(false);
+    expect(isExactCapturedSecret(typed, previous)).toBe(false);
+  });
   it('preserves key bytes and does not deduplicate unrelated types', () => {
     const key = { entryType: 'key', label: 'Key', value: 'synthetic-key' } as const;
     expect(isExactCapturedSecret(key, { entryType: 'key', content: { value: 'synthetic-key' } } as MemberSecretV1)).toBe(true);

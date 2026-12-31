@@ -80,7 +80,7 @@ describe("AddEntryForm", () => {
     await userEvent.setup().click(screen.getByRole("combobox", { name: "Entry type" }));
     const options = screen.getAllByRole("option");
     expect([...options].map((option) => option.textContent)).toEqual([
-      "Login", "API key", "Script", "Payment card",
+      "Login", "API key", "Script", "Payment card", "Bank account",
     ]);
   });
 
@@ -279,4 +279,25 @@ it('reveals only the captured card field selected by the user', () => {
   expect(cvv).toHaveAttribute('type','password');
   fireEvent.click(screen.getByRole('button',{name:'Hide Card number'}));
   expect(number).toHaveAttribute('type','password');
+});
+
+it('blocks a wrong IBAN or BIC at its field and saves the electronic form of a correct one', async () => {
+  const saveEntry = vi.fn(async (_entry: unknown) => ({ status: 'saved' }) as const);
+  render(<AddEntryForm client={client(saveEntry)} captureFormId="bank" initialEntry={{ entryType: 'bankAccount', label: 'Main', iban: 'PL61109010140000071219812874', accountHolder: 'Ada' }} />);
+  const iban = screen.getByLabelText<HTMLInputElement>('IBAN'); const bic = screen.getByLabelText<HTMLInputElement>('BIC / SWIFT');
+  const submit = () => document.querySelector<HTMLFormElement>('form#bank')!.requestSubmit();
+  expect(iban).toHaveValue('PL61 1090 1014 0000 0712 1981 2874');
+  fireEvent.change(iban, { target: { value: 'PL61 1090 1014 0000 0712 1981 2875' } });
+  expect(iban.validationMessage).toBe('Check the IBAN.');
+  submit(); expect(saveEntry).not.toHaveBeenCalled();
+  fireEvent.change(iban, { target: { value: 'pl61-1090-1014-0000-0712-1981-2874' } });
+  expect(iban.validity.valid).toBe(true);
+  fireEvent.change(bic, { target: { value: 'WBK' } });
+  expect(bic.validationMessage).toBe('Check the BIC / SWIFT code.');
+  submit(); expect(saveEntry).not.toHaveBeenCalled();
+  fireEvent.change(bic, { target: { value: 'wbkp plpp' } });
+  submit();
+  await waitFor(() => expect(saveEntry).toHaveBeenCalledOnce());
+  expect(saveEntry.mock.calls[0]![0]).toMatchObject({ entryType: 'bankAccount', iban: 'PL61109010140000071219812874', bic: 'WBKPPLPP', accountHolder: 'Ada' });
+  expect(isManualEntrySaveInput(saveEntry.mock.calls[0]![0])).toBe(true);
 });

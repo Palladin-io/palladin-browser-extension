@@ -28,7 +28,8 @@ export type FillFieldKind =
   | "card-expiry-month"
   | "card-expiry-year"
   | "card-expiry"
-  | "billing-address";
+  | "billing-address"
+  | "iban";
 
 /** One ready-to-write value. The content script maps `kind` to a detected input. */
 export interface FillField {
@@ -76,6 +77,7 @@ function isFillField(value: unknown): value is FillField {
     && typeof field.username === "string" && field.username.length <= 4096
     && typeof field.expiresAt === "number" && Number.isSafeInteger(field.expiresAt) && field.expiresAt > 0;
   if (!hasOnlyKeys(value as Record<string, unknown>, ["kind", "value"])) return false;
+  if (field.kind === "iban") return typeof field.value === "string" && /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(field.value);
   return (
     (field.kind === "username"
       || field.kind === "password"
@@ -148,9 +150,12 @@ export function isFillRequestMessage(value: unknown): value is FillRequestMessag
       ((message.fields.some((field) => field.kind === "password") &&
         message.fields.every((field) => field.kind === "username" || field.kind === "password"))
         || (message.expectedDomain !== null && message.intent !== undefined
-          && message.fields.length === 1 && message.fields[0].kind === "totp"))
+          && message.fields.length === 1 && (message.fields[0].kind === "totp"
+            || (message.fields[0].kind === "iban" && message.intent === "manual"))))
     )) &&
     (!message.fields.some(field => field.kind === "totp") || message.loginTargetId !== null) &&
+    (!message.fields.some(field => field.kind === "iban")
+      || (message.fields.length === 1 && message.expectedDomain !== null && message.submit === false)) &&
     (!message.submit || (
       message.fields.some((field) => field.kind === "password") &&
       message.fields.every((field) => field.kind === "username" || field.kind === "password")

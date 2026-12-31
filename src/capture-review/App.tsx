@@ -12,7 +12,7 @@ import { ShareSaveCapturePrompt } from '../popup/capture/ShareSaveCapturePrompt'
 import { SHARE_SAVE_FRAME_CHANNEL, type ShareSaveReview } from '../shared/messaging/share-save';
 import { createVaultClient } from '../popup/vault/client';
 import { useI18n } from '../popup/i18n';
-import { ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY } from '../background/vault/entry-metadata';
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY } from '../background/vault/entry-metadata';
 import { NATIVE_LOGIN_CAPTURE_CHANNEL } from '../shared/messaging/native-login-capture';
 import { SECRET_CAPTURE_CHANNEL } from '../shared/messaging/secret-capture';
 import { TOTP_CAPTURE_CHANNEL } from '../shared/messaging/totp-capture';
@@ -103,7 +103,7 @@ export function CaptureFrameApp({ connection }: { connection: CaptureFrameConnec
       onDone={connection.close} /> : null}
     {savedSecret ? <CaptureReview title="" updated={savedSecret.updated}
       stage="saved" origin={savedSecret.origin} name={savedSecret.name} detail={savedSecret.detail} vault={savedSecret.vault}
-      identity={{ name: savedSecret.name, type: savedSecret.card ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_KEY, ...(savedSecret.icon ? { icon: savedSecret.icon } : {}) }}
+      identity={{ name: savedSecret.name, type: savedSecret.bank ? ENTRY_TYPE_BANK_ACCOUNT : savedSecret.card ? ENTRY_TYPE_CREDIT_CARD : ENTRY_TYPE_KEY, ...(savedSecret.icon ? { icon: savedSecret.icon } : {}) }}
       saveLabel="" onIdentity={() => openCapture(true)} onReview={() => {}} onSave={() => {}} onDismiss={connection.close} onDone={connection.close}>{null}</CaptureReview> : null}
   </div></ApiUrlContext.Provider>;
 }
