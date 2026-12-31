@@ -328,7 +328,9 @@ in the closed inline surface or with Fill in the popup:
 - a field that already has a value is never overwritten and the form is never submitted;
 - child frames and HTTP pages get no list, and a fill for them is refused.
 
-Agents never receive a Bank Account Entry or learn that one exists.
+A Bank Account Entry cannot be granted to an Agent on its own and is not part of Agent
+discovery. A FULL grant carries the Vault key, so it covers a Bank Account Entry like
+every other Entry in that Vault.
 
 ## Card verification codes
 
