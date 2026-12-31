@@ -2,9 +2,10 @@ import type { CaptureFormDraft } from '../../shared/messaging/capture-draft';
 import { SignInMethodsEditor, type MethodDraft } from '../workspace/SignInMethodField';
 import { formatOtpauthUri } from '@palladin/crypto';
 import { parseCapturedTotp } from '@shared/totp-capture';
-import { ENTRY_CREDENTIAL, ENTRY_KEY, ENTRY_SCRIPT, ENTRY_CREDIT_CARD, ENTRY_BANK_ACCOUNT } from '../vault/entry-type';
 import { EntryIconPicker } from '../components/EntryIconPicker';
 import { FilterSelect } from '../components/FilterSelect';
+import { EntryCreateHeader } from './EntryCreateHeader';
+import { ENTRY_TYPE_CHOICES } from './entry-type-picker';
 import { PopupIcon } from '../components/PopupIcon';
 import { useId, useRef, useState, useLayoutEffect, type RefObject } from "react";
 
@@ -62,7 +63,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
   readonly onBack?: (() => void) | undefined;
   readonly initialEntry?: ManualEntrySaveInput;
   readonly onSave?: (entry: ManualEntrySaveInput) => Promise<ManualEntrySaveResult>;
-  readonly onSaved?: () => void;
+  readonly onSaved?: (saved: { readonly vaultId?: string; readonly entryId?: string }) => void;
 }): React.JSX.Element {
   const { t } = useI18n();
   const compactCapture = !!captureFormId && !!compact && (initialEntry?.entryType === 'credential' && !capturePasswordUpdate
@@ -120,7 +121,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
       setCustomFields([]);
       setMethods([]);
       setStatus("saved");
-      onSaved?.();
+      onSaved?.(result);
     } catch {
       setStatus("error");
     } finally { onBusyChange?.(false); }
@@ -147,17 +148,8 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
       </>;
   return (
     <form id={captureFormId} className={`entry-form${captureFormId ? " entry-form--capture" : ""}`} onSubmit={(event) => void submit(event)}>
-      {!captureFormId ? <div className="entry-create-header">
-        {onBack ? <button type="button" className="link-btn" disabled={status === 'saving'} onClick={onBack}><PopupIcon name="back" />{t('common.back')}</button> : null}
-        <FilterSelect aria-label={t('entry.type')} value={entryType} disabled={status === 'saving' || initialEntry !== undefined} onValueChange={value => value === 'mcp' ? onSelectMcp?.() : changeType(value as EntryType)}>
-          <option value="credential">{t('entry.typeCredential')}</option>
-          <option value="key">{t('entry.typeKey')}</option>
-          <option value="script">{t('entry.typeScript')}</option>
-          <option value="creditCard">{t('entry.typeCard')}</option>
-          <option value="bankAccount">{t('entry.typeBank')}</option>
-          {onSelectMcp ? <option value="mcp">{t('mcp.server')}</option> : null}
-        </FilterSelect>
-      </div> : null}
+      {!captureFormId ? <EntryCreateHeader type={entryType} mcp={onSelectMcp !== undefined} disabled={status === 'saving'} backDisabled={status === 'saving'}
+        onBack={onBack} onTypeChange={value => value === 'mcp' ? onSelectMcp?.() : changeType(value)} /> : null}
       <div className="entry-create-scroll"><div className="entry-create-fields">
       {compactCapture ? <>
         {compactFields}
@@ -165,7 +157,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
       </> : null}
       <div className={compactCapture ? 'capture-more-panel' : 'capture-more-contents'} data-open={compactCapture ? compact?.open : undefined} inert={compactCapture && !compact?.open}><div>
       <div className="entry-create-name">
-      {!captureFormId ? <EntryIconPicker value={presentation} onChange={setPresentation} disabled={status === "saving"} type={entryType === 'credential' ? ENTRY_CREDENTIAL : entryType === 'key' ? ENTRY_KEY : entryType === 'script' ? ENTRY_SCRIPT : entryType === 'bankAccount' ? ENTRY_BANK_ACCOUNT : ENTRY_CREDIT_CARD} /> : null}
+      {!captureFormId ? <EntryIconPicker value={presentation} onChange={setPresentation} disabled={status === "saving"} type={ENTRY_TYPE_CHOICES[entryType].code} /> : null}
       {compactCapture && entryType === 'bankAccount' ? null : nameField}
       </div>
 
@@ -188,22 +180,22 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
       ) : null}
 
       {entryType === "script" ? <>
-        <label>
+        <div className="capture-username-choice">
           <span className="field-label">{t("entry.interpreter")}</span>
-          <select className="field-input entry-form-select" value={draft.interpreter} onChange={(event) => update("interpreter", event.target.value as typeof draft.interpreter)}>
+          <FilterSelect floating aria-label={t("entry.interpreter")} value={draft.interpreter} onValueChange={(value: string) => update("interpreter", value as typeof draft.interpreter)}>
             <option value="bash">Bash</option>
             <option value="sh">Shell</option>
             <option value="node">Node.js</option>
             <option value="python">Python</option>
-          </select>
-        </label>
+          </FilterSelect>
+        </div>
         <EntryTextArea label={t("entry.source")} value={draft.source} onChange={(value) => update("source", value)} required maxLength={65_536} monospace />
       </> : null}
 
       {entryType === "creditCard" ? <>
         {compactCapture ? null : <EntryField label={t("card.cardholder")} value={draft.cardholderName} onChange={(value) => update("cardholderName", value)} required autoComplete={captureFormId ? "off" : "cc-name"} />}
         <EntryField revealable={!!captureFormId} label={t("card.number")} value={draft.cardNumber} onChange={(value) => update("cardNumber", value)} required autoComplete={initialEntry ? "off" : "cc-number"} type={initialEntry ? "password" : "text"} inputMode="numeric" pattern="[0-9 \-]{8,32}" maxLength={32} />
-        {!captureFormId ? <EntryField revealable={!!captureFormId} label={t("card.cvv")} value={draft.cvv} onChange={(value) => update("cvv", value)} autoComplete="off" type="password" inputMode="numeric" pattern="[0-9]{3,4}" maxLength={4} /> : null}
+        {!captureFormId ? <EntryField label={t("card.cvv")} value={draft.cvv} onChange={(value) => update("cvv", value)} autoComplete="off" type="password" inputMode="numeric" pattern="[0-9]{3,4}" maxLength={4} /> : null}
         {compactCapture ? null : <div className="entry-form-expiry">
           <EntryField label={t("card.expiryMonth")} value={draft.expiryMonth} onChange={(value) => update("expiryMonth", value)} required autoComplete={captureFormId ? "off" : "cc-exp-month"} inputMode="numeric" pattern="(0[1-9]|1[0-2])" placeholder={t("card.expiryMonthPlaceholder")} />
           <EntryField label={t("card.expiryYear")} value={draft.expiryYear} onChange={(value) => update("expiryYear", value)} required autoComplete={captureFormId ? "off" : "cc-exp-year"} inputMode="numeric" pattern="[0-9]{4}" placeholder={t("card.expiryYearPlaceholder")} />
@@ -238,7 +230,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
       </div></div>
       </div></div>
       {!captureFormId ? <div className="entry-create-footer">
-      {onBack ? <Button variant="subtle" disabled={status === 'saving'} onClick={onBack}>{t('common.cancel')}</Button> : null}
+      {onBack ? <Button variant="secondary" disabled={status === 'saving'} onClick={onBack}>{t('common.cancel')}</Button> : null}
       <Button type="submit" loading={status === "saving"} disabled={status === "saving"}>
         {t("entry.save")}
       </Button>
@@ -427,6 +419,7 @@ function ReorderIcon({ direction }: { readonly direction: "up" | "down" }): Reac
   );
 }
 
+// An empty `title` on required fields keeps the browser's own "Please fill out this field" hover hint away.
 interface EntryFieldProps {
   readonly revealable?: boolean;
   readonly label: string;
@@ -452,7 +445,7 @@ export function EntryField(props: EntryFieldProps): React.JSX.Element {
   const input = <input
     ref={control} id={id} className="field-input" type={props.revealable && revealed ? 'text' : props.type ?? 'text'}
     maxLength={props.maxLength ?? 256} value={props.value}
-    onChange={event => props.onChange(event.target.value)} required={props.required}
+    onChange={event => props.onChange(event.target.value)} required={props.required} title=""
     autoComplete={props.autoComplete} inputMode={props.inputMode} pattern={props.pattern} placeholder={props.placeholder}
   />;
   return <label htmlFor={id}>
@@ -481,6 +474,7 @@ export function EntryTextArea(props: {
         onChange={(event) => props.onChange(event.target.value)}
         required={props.required}
         maxLength={props.maxLength}
+        title=""
         autoComplete={props.autoComplete ?? "off"}
       />
     </label>

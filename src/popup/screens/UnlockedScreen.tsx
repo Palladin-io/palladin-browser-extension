@@ -18,7 +18,7 @@ import { Header } from '../components/Header';
 import { PopupIcon } from '../components/PopupIcon';
 import { EntryDetail } from '../components/EntryDetail';
 import { McpServerDetail } from '../mcp/McpServerDetail';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AddEntryForm, type EntryType } from '../entries/AddEntryForm';
 import { McpAddForm } from '../mcp/McpAddForm';
@@ -93,6 +93,15 @@ function UnlockedContent({
   const { query, vaultFilter, view, selected, scope } = navigation.state;
   const [addType, setAddType] = useState<EntryType | 'mcp'>('credential');
   const [mcpResume, setMcpResume] = useState<McpAddView | null>(null);
+  const formOpen = view === 'add-entry';
+  const wasFormOpen = useRef(formOpen);
+  // Cleared when the bar has arrived: changing the type mounts another form, which must not slide in again.
+  const [navMotion, setNavMotion] = useState<'form' | 'tabs' | null>(null);
+  useLayoutEffect(() => {
+    if (wasFormOpen.current === formOpen) return;
+    wasFormOpen.current = formOpen;
+    setNavMotion(formOpen ? 'form' : 'tabs');
+  }, [formOpen]);
   useEffect(() => {
     if (view !== 'add-entry') { setAddType('credential'); setMcpResume(null); return; }
     let active = true;
@@ -130,6 +139,7 @@ function UnlockedContent({
   };
   const entryRef = (entry: PopupEntryRef | null) => entry ? { id: entry.id, vaultId: entry.vaultId } : null;
   const setSelected = (entry: PopupEntryRef | null) => navigation.update({ selected: entryRef(entry) });
+  const openSaved = ({ vaultId, entryId: id }: { vaultId?: string; entryId?: string }) => navigation.update({ view: 'vault', query: '', selected: id && vaultId ? { id, vaultId } : null });
   const setScope = (entry: PopupEntryRef | null) => navigation.update({ scope: entryRef(entry) });
   const restoreScroll = useCallback((node: HTMLDivElement | null) => {
     if (node) node.scrollTop = navigation.state.scrollTop;
@@ -153,7 +163,7 @@ function UnlockedContent({
   );
 
   return (
-    <section className="vault" onPointerDown={() => navigation.update({})} onKeyDown={() => navigation.update({})}>
+    <section className="vault" data-nav-motion={navMotion ?? undefined} onAnimationEnd={event => { if (event.animationName.startsWith('vault-nav-')) setNavMotion(null); }} onPointerDown={() => navigation.update({})} onKeyDown={() => navigation.update({})}>
       <Header>
         <SearchBar
           value={query}
@@ -184,7 +194,7 @@ function UnlockedContent({
       <SecretCaptureSurface revision={viewRevision} client={client} onOpenEntry={(id, vaultId) => navigation.update({ selected: { id, vaultId }, view: 'vault' })} />
       </div> : null}
       <h2 className="sr-only">{t('vault.title')}</h2>
-      <ScrollableTabs label={t('vault.popupView')} activeKey={view}>
+      {formOpen ? null : <ScrollableTabs label={t('vault.popupView')} activeKey={view}>
         <button
           type="button"
           role="tab"
@@ -227,7 +237,7 @@ function UnlockedContent({
           {t('workspace.logs')}
         </button>
         {settings ? <button type="button" role="tab" aria-selected={view === 'settings'} onClick={() => setView('settings')}>{t('common.settings')}</button> : null}
-      </ScrollableTabs>
+      </ScrollableTabs>}
 
       <div className="vault-content">
         {view === 'capture' && navigation.state.pendingCapture ? <PendingCaptureView onOpenEntry={(id,vaultId) => navigation.update({selected:{id,vaultId},view:'vault',pendingCapture:undefined})} capture={navigation.state.pendingCapture} client={client} onDone={() => navigation.update({view:'vault',pendingCapture:undefined})} /> : view === 'settings' ? <OneClickSiteEntries.Provider value={list.all}>{settings}</OneClickSiteEntries.Provider> : view === 'grants' ? (
@@ -273,9 +283,9 @@ function UnlockedContent({
         ) : view === 'add-entry' ? (
           addType === 'mcp' ? (
             <McpAddForm key={mcpResume?.flowId ?? 'new'} client={workspaceClient} resume={mcpResume} entries={list.all} onBack={() => setView('vault')} onTypeChange={setAddType}
-              onSaved={saved => navigation.update({ view: 'vault', query: '', selected: { id: saved.entryId, vaultId: saved.vaultId } })} />
+              onSaved={openSaved} />
           ) : (
-            <AddEntryForm key={addType} client={client} initialType={addType} onSelectMcp={() => { setMcpResume(null); setAddType('mcp'); }} onBack={() => setView('vault')} />
+            <AddEntryForm key={addType} client={client} initialType={addType} onSelectMcp={() => { setMcpResume(null); setAddType('mcp'); }} onBack={() => setView('vault')} onSaved={openSaved} />
           )
         ) : view === 'generator' ? (
           capture.prompt === null ? (
