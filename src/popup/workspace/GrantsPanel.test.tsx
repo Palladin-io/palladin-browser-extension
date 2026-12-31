@@ -315,6 +315,24 @@ it('keeps an approved submission under the Active filter', async () => {
   expect(screen.queryByRole('button', { name: /Weekly reports/ })).toBeNull();
 });
 
+it('shows every status of an Agent opened from a filtered Inbox and restores the filter on return', async () => {
+  const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => ({ ok: true, data: {
+    items: command.type === 'workspace/submissions' && command.state === 'pending'
+      ? [{ submissionId: 'pending', agentId: 'agent', agentName: 'Weekly reports', submissionKind: 1, entryType: 1,
+        target: { kind: 'new' }, state: 'pending', createdAt: '2026-10-02T10:00:00Z' }] : [], nextCursor: null } }) as WorkspaceReply);
+  const client = createWorkspaceClient(send);
+  const { rerender } = render(<GrantsPanel client={client} revision={0} entries={[]} />);
+  await screen.findByRole('button', { name: /Weekly reports/ });
+  fireEvent.click(screen.getByRole('combobox', { name: 'Grant status' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Active' }));
+  const grantQueries = () => send.mock.calls.map(([command]) => command).filter(command => command.type === 'workspace/grants');
+  await waitFor(() => expect(grantQueries().at(-1)).toEqual({ type: 'workspace/grants', status: 'active' }));
+  rerender(<GrantsPanel client={client} revision={0} entries={[]} agent={{ agentId: 'agent', name: 'Weekly reports' } as never} />);
+  await waitFor(() => expect(grantQueries().at(-1)).toEqual({ type: 'workspace/grants', agentId: 'agent' }));
+  rerender(<GrantsPanel client={client} revision={0} entries={[]} />);
+  expect(await screen.findByRole('combobox', { name: 'Grant status' })).toHaveTextContent('Active');
+});
+
 it('lists pending submissions above history and filters them with the same status', async () => {
   const submission = (submissionId: string, agentName: string, state: string) => ({ submissionId, agentId: 'agent', agentName,
     submissionKind: 1, entryType: 1, target: { kind: 'new' }, state, createdAt: '2026-10-02T10:00:00Z' });

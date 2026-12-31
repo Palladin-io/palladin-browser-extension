@@ -33,6 +33,7 @@ import { PinnedActions } from '../components/PinnedActions';
 
 const MCP_ACCESS = 'mcpAccess';
 type Approval = Extract<WorkspaceCommand, { type: 'workspace/approve-grant' }>;
+const NO_STATUS_FILTER: string[] = [];
 // Submissions share the grant status filter and its colors.
 const submissionStatus = (state: string): string => ({ approved: 'active', trashed: 'denied' })[state] ?? 'pending';
 const states: Record<string, TranslationKey> = {
@@ -78,7 +79,9 @@ export function GrantsPanel({
   const agentId = agent?.agentId;
   const listRevision = useWorkspaceListRevision(client, 'workspace/grants');
   const [items, setItems] = useState<OrgGrant[]>([]);
-  const [status, setStatus] = useState<string[]>([]);
+  const [statusFilter, setStatus] = useState<string[]>([]);
+  // An Agent or Entry scope shows no filter, so the Inbox filter waits there for the return.
+  const status = agentId || entryId ? NO_STATUS_FILTER : statusFilter;
   const [cursor, setCursor] = useState<Record<string, string> | null>(null);
   const [selected, setSelectedGrant] = useState<OrgGrant | null>(null);
   const [submissions, setSubmissions] = useState<SubmissionListItem[]>([]);
