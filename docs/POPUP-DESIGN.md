@@ -212,3 +212,9 @@ not a bordered button; it opens the dedicated Logs view for the same scope.
 Audit rows use the web panel's 3px semantic left border, colored with the existing
 event token in full Logs and embedded previews. Footer icon, label and version
 are vertically centered together; the label and version retain equal line-height.
+
+While an Entry is being added, the "Back" and "Add entry" bar replaces the tabs at
+the same 50px height and the tabs return on Back or Cancel. The type list stands
+beside the form (`EntryTypeRail`); a new Entry type must be added to it, see
+`ADDING-ENTRY-TYPE.md`. Labels sit 6px above their controls and the Entry icon has
+its own label in line with the name. After saving, the saved Entry opens.

@@ -129,6 +129,26 @@ describe("UnlockedScreen", () => {
     expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
   });
 
+  it('gives the place of the tabs to the add-entry bar, returns it on Back and opens the saved Entry', async () => {
+    const user = userEvent.setup();
+    render(<UnlockedScreen onLock={noop} onSignOut={noop} captureClient={makeCaptureClient()}
+      vaultClient={makeClient({ saveEntry: vi.fn(async () => ({ status: 'saved', entryId: KEY.id, vaultId: KEY.vaultId }) as const) })} />);
+    await screen.findByText('API token');
+    await user.click(screen.getByRole('button', { name: 'Add entry' }));
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Add entry' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('tab', { name: 'Vault' })).toHaveAttribute('aria-selected', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Add entry' }));
+    await user.click(screen.getByRole('button', { name: 'API key' }));
+    await user.type(screen.getByLabelText('Name'), 'API token');
+    await user.type(screen.getByLabelText('Secret value'), 'synthetic');
+    await user.click(screen.getByRole('button', { name: 'Save entry' }));
+    expect(await screen.findByRole('heading', { name: 'API token' })).toBeVisible();
+    expect(screen.getByRole('tablist')).toBeVisible();
+  });
+
   it("renders matching entries first in one list without duplicate sections", async () => {
     const { container } = render(<UnlockedScreen onLock={noop} onSignOut={noop} vaultClient={makeClient()} />);
 
