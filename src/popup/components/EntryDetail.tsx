@@ -9,6 +9,7 @@ import type { VaultClient } from '../vault/client';
 import { useI18n } from '../i18n';
 import { configuredPanelUrl } from '@shared/config/web-app';
 import { fillMessage } from '../vault/messages';
+import { EntryEditError } from '../entries/EntryEditError';
 import { EntryIcon } from './EntryIcon';
 import { Button } from './Button';
 import { DeleteEntryAction } from './DeleteEntryAction';
@@ -23,6 +24,7 @@ export function EntryDetail({
   onGrants,
   onLogs,
   onShares,
+  onEdit,
   revision = 0,
 }: {
   entry: EntryMetadata;
@@ -31,6 +33,8 @@ export function EntryDetail({
   onGrants(): void;
   onLogs(): void;
   onShares?(): void;
+  /** Opens the edit form; it rejects when the Entry cannot be edited here. */
+  onEdit(): Promise<void>;
   client: VaultClient;
   onBack(): void;
 }): React.JSX.Element {
@@ -38,6 +42,8 @@ export function EntryDetail({
   const [deleted, setDeleted] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [editError, setEditError] = useState<unknown>(null);
   const [message, setMessage] = useState<string | null>(null);
   async function fill() {
     setBusy(true);
@@ -55,6 +61,11 @@ export function EntryDetail({
     } finally {
       setBusy(false);
     }
+  }
+  async function edit() {
+    setOpening(true);
+    setEditError(null);
+    try { await onEdit(); } catch (error) { setEditError(error); setOpening(false); }
   }
   if (deleted) return <p className="entry-status" role="status">{t('vault.deleted')}</p>;
   const supported = isGenericEntryType(entry.type);
@@ -85,8 +96,10 @@ export function EntryDetail({
             {t(entry.type === 3 || entry.type === ENTRY_BANK_ACCOUNT ? 'common.fill' : 'vault.logIn')}
           </Button>
         ) : null}
+        {releasable ? <button className="toolbar-icon" aria-label={t('entry.edit')} title={t('entry.edit')} disabled={opening} onClick={() => void edit()}><PopupIcon name="edit" /></button> : null}
         {releasable ? <button className="toolbar-icon" aria-label={t('share.action')} title={t('share.action')} onClick={() => setSharing(true)}><PopupIcon name="share" /></button> : null}
       </div> : null}
+      {editError ? <EntryEditError client={workspaceClient} error={editError} fallback="workspace.error" /> : null}
       {sharing ? <SharingPanel client={workspaceClient} vaultClient={client} entries={[entry]} initialEntry={entry} initialCreate embedded heading={identity} onClose={() => setSharing(false)} /> : null}
       <div hidden={sharing}>
       {supported ? <EntryFields

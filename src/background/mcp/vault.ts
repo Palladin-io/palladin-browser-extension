@@ -113,7 +113,8 @@ export class McpVault {
     return { revision: detail.currentRevision, secret };
   }
 
-  private async read(entryId: string): Promise<{ detail: EntryDetail; secret: MemberSecret }> {
+  /** Any Entry at the revision this device verified. */
+  async read(entryId: string): Promise<{ detail: EntryDetail; secret: MemberSecret }> {
     const detail = await authenticated(this.deps.session, this.operation, token => this.deps.client.getEntry(token, this.vault.id, entryId, this.operation.signal));
     if (detail.vaultId !== this.vault.id || detail.id !== entryId || detail.organizationId !== this.vault.organizationId) throw new WorkspaceError('invalid');
     await this.assertRevision(entryId, detail.currentRevision);
@@ -139,7 +140,7 @@ export class McpVault {
   }
 
   /** The replaced revision must not come back. */
-  noteSaved({ detail }: McpEntry): Promise<void> { return this.deps.data.noteEntryRevision(this.vault.id, detail.id, next(detail.currentRevision)); }
+  noteSaved({ detail }: Pick<McpEntry, 'detail'>): Promise<void> { return this.deps.data.noteEntryRevision(this.vault.id, detail.id, next(detail.currentRevision)); }
 
   newEntryId(): Promise<string> {
     return authenticated(this.deps.session, this.operation, token => this.deps.client.issueEntryCreationChallenge(token, this.vault.id, this.operation.signal));
@@ -164,24 +165,36 @@ export class McpVault {
     return { ...update, mcpGrantPackages: await this.sealPackages(current, secret, newKey) };
   }
 
+  /**
+   * The body of an `UpdateEntryRequest` for an Entry that is not a server. Every grant of the Entry is wrapped again;
+   * a Key also brings a fresh package for every Agent of the servers that use it.
+   */
+  async sealEntryUpdate(detail: EntryDetail, previous: MemberSecret, secret: MemberSecret): Promise<object> {
+    const update = await this.deps.writer.prepareEntryUpdate(this.vault, detail, previous, secret, this.vaultKey, this.discoveryKey, this.assertCurrent);
+    if (secret.entryType !== 'key') return update;
+    const key = { entryId: detail.id, revision: next(detail.currentRevision), secret };
+    const grants = await this.dependents(detail.id);
+    const mcpGrantPackages: GrantPackage[] = [];
+    for (const serverId of new Set(grants.map(grant => grant.mcpEntryId))) {
+      const server = await this.readServer(serverId);
+      const { auth } = server.secret.content;
+      if (auth.kind !== 'header' || auth.keyEntryId !== detail.id) throw new WorkspaceError('invalid');
+      mcpGrantPackages.push(...await this.withPackageInput(server, server.secret, server.detail.currentRevision, key, (input, copy) =>
+        grants.filter(grant => grant.mcpEntryId === serverId).flatMap(grant => sealPackage(grant, { ...input(grant), basis: { ...copy(grant), kind: 'openedScope' } }))));
+    }
+    return { ...update, mcpGrantPackages };
+  }
+
   private async sealPackages(current: McpEntry, secret: McpMemberSecret, newKey?: { entryId: string; secret: MemberSecret }): Promise<GrantPackage[]> {
     const grants = await this.dependents(current.detail.id);
     if (grants.length === 0) return [];
     // The copies were made under the replaced keys; the core checks that this secret follows it by one rotation.
     const previous = secret.content.stateKey.version === current.secret.content.stateKey.version ? null : currentVaultPlaintext.encodeMemberSecret(current.secret);
     try {
-      return await this.withPackageInput(current, secret, next(current.detail.currentRevision), newKey, (input, copy) => grants.flatMap(grant => {
-        try {
-          const sealed = sealMcpAccessPackage({
-            ...input(grant), basis: previous ? { ...copy(grant), kind: 'rotatedScope', previous } : { ...copy(grant), kind: 'openedScope' },
-          });
-          return [{ package: sealed.package, memberScope: sealed.memberScope! }];
-        } catch (error) {
-          // An expired access gets nothing new.
-          if (String(error).includes('mcp-grant-expired')) return [];
-          throw recipientChanged(error, grant);
-        }
-      }));
+      return await this.withPackageInput(current, secret, next(current.detail.currentRevision), newKey && { ...newKey, revision: '1' }, (input, copy) =>
+        grants.flatMap(grant => sealPackage(grant, {
+          ...input(grant), basis: previous ? { ...copy(grant), kind: 'rotatedScope', previous } : { ...copy(grant), kind: 'openedScope' },
+        })));
     } finally {
       if (previous) wipe(previous);
     }
@@ -217,7 +230,8 @@ export class McpVault {
   private async dependents(entryId: string): Promise<DependentGrant[]> {
     const { grants } = await this.operation.request(`/api/vaults/${this.vault.id}/entries/${entryId}/mcp-dependents`, 'GET') as { grants: DependentGrant[] };
     // A grant revoked here gets nothing, whatever the server lists, until this device rotated the keys without it.
-    const ended = new Set(await this.deps.data.endedMcpGrants(this.vault.id, entryId));
+    const servers = new Set(grants.map(grant => grant.mcpEntryId));
+    const ended = new Set((await Promise.all([...servers].map(id => this.deps.data.endedMcpGrants(this.vault.id, id)))).flat());
     return grants.filter(grant => !ended.has(grant.grantId));
   }
 
@@ -230,13 +244,13 @@ export class McpVault {
 
   /** What every package of `secret` at `mcpRevision` shares, with the keys freed and the plaintext wiped afterwards. */
   private async withPackageInput<T>(
-    current: McpEntry, secret: McpMemberSecret, mcpRevision: string, newKey: { entryId: string; secret: MemberSecret } | undefined,
+    current: McpEntry, secret: McpMemberSecret, mcpRevision: string, changedKey: { entryId: string; revision: string; secret: MemberSecret } | undefined,
     use: (input: (grant: DependentGrant) => Omit<Parameters<typeof sealMcpAccessPackage>[0], 'basis'>,
       copy: (grant: DependentGrant) => { copy: McpObjectEnvelope; vaultKey: SecretKeyHandle; vaultKeyVersion: number; now: string }) => T,
   ): Promise<T> {
     const { auth } = secret.content;
-    const key = auth.kind !== 'header' ? null : newKey?.entryId === auth.keyEntryId
-      ? { entryId: newKey.entryId, revision: '1', secret: newKey.secret } : { entryId: auth.keyEntryId, ...await this.readKey(auth.keyEntryId) };
+    const key = auth.kind !== 'header' ? null : changedKey?.entryId === auth.keyEntryId
+      ? changedKey : { entryId: auth.keyEntryId, ...await this.readKey(auth.keyEntryId) };
     const signing = this.vault.vaultPrivateKeys.find(envelope => envelope.descriptor.purpose === 4);
     if (!signing || signing.descriptor.keyVersion !== this.vault.currentKeyEpoch.manifestSigningKeyVersion) throw new WorkspaceError('invalid');
     const scope = this.scope(current.detail.id);
@@ -259,21 +273,32 @@ export class McpVault {
     }
   }
 
-  async chooseIcon(choice: McpIconChoice, host: string, current?: McpMemberSecret): Promise<{ icon: MemberSecret['icon'] }> {
+  async chooseIcon(choice: McpIconChoice, host: string | null, current?: { icon: MemberSecret['icon']; host: string | null }): Promise<{ icon: MemberSecret['icon'] }> {
     const { client, session } = this.deps;
     // An icon is decoration: a failed lookup leaves the server glyph.
-    const website = (name: string) => authenticated(session, this.operation, token => client.resolveWebsiteIcon(token, name))
+    const website = async (name: string | null) => name === null ? null : authenticated(session, this.operation, token => client.resolveWebsiteIcon(token, name))
       .catch(() => { this.operation.assertCurrent(); return null; });
     if (choice === undefined && current) {
-      const { icon, content: { server } } = current;
+      const { icon } = current;
       // An icon that came from the old host follows the address; one the member chose stays.
-      const automatic = server.host !== host && (icon === null || (icon.kind === 'publicAsset' && (await website(server.host))?.assetId === icon.assetId));
+      const automatic = current.host !== host && (icon === null || (icon.kind === 'publicAsset' && (await website(current.host))?.assetId === icon.assetId));
       return { icon: automatic ? await website(host) : icon };
     }
     if (choice === undefined || choice === null) return { icon: await website(host) };
     if (!choice.startsWith('public-asset:')) return { icon: { kind: 'glyph', value: choice } };
     const assetId = choice.slice('public-asset:'.length).split('|')[0]!;
     return { icon: await authenticated(session, this.operation, token => client.getCatalogIcon(token, assetId)) };
+  }
+}
+
+/** An expired access gets nothing new. */
+function sealPackage(grant: DependentGrant, input: Parameters<typeof sealMcpAccessPackage>[0]): GrantPackage[] {
+  try {
+    const sealed = sealMcpAccessPackage(input);
+    return [{ package: sealed.package, memberScope: sealed.memberScope! }];
+  } catch (error) {
+    if (String(error).includes('mcp-grant-expired')) return [];
+    throw recipientChanged(error, grant);
   }
 }
 
