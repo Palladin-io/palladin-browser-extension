@@ -46,7 +46,7 @@ const INITIAL = {
   notes: "",
 };
 
-export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, onSave, onSaved, onBack, captureFormId, onBusyChange, afterCredentialUrl, capturePasswordUpdate, initialCaptureDraft, captureDraftRef, compact, usernameOptions, onUsernameChange }: {
+export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, onSave, onSaved, renderError, onBack, captureFormId, onBusyChange, afterCredentialUrl, capturePasswordUpdate, initialCaptureDraft, captureDraftRef, compact, usernameOptions, onUsernameChange }: {
   readonly initialCaptureDraft?: CaptureFormDraft | undefined;
   readonly captureDraftRef?: RefObject<CaptureFormDraft | null>;
   readonly client: VaultClient;
@@ -63,9 +63,12 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
   readonly onBack?: (() => void) | undefined;
   readonly initialEntry?: ManualEntrySaveInput;
   readonly onSave?: (entry: ManualEntrySaveInput) => Promise<ManualEntrySaveResult>;
+  /** Names the reason of a failed save; without it the form shows its general message. */
+  readonly renderError?: (error: unknown) => React.ReactNode;
   readonly onSaved?: (saved: { readonly vaultId?: string; readonly entryId?: string }) => void;
 }): React.JSX.Element {
   const { t } = useI18n();
+  const editing = !captureFormId && initialEntry !== undefined;
   const compactCapture = !!captureFormId && !!compact && (initialEntry?.entryType === 'credential' && !capturePasswordUpdate
     || initialEntry?.entryType === 'creditCard' || initialEntry?.entryType === 'key' || initialEntry?.entryType === 'bankAccount');
   const [entryType, setEntryType] = useState<EntryType>(initialEntry?.entryType ?? initialType ?? "credential");
@@ -75,6 +78,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
   const [customFields, setCustomFields] = useState<CustomFieldDraft[]>(() => initialCaptureDraft?.customFields ?? (initialEntry?.customFields ?? []).map(field => ({ ...field, value: field.type === 'totp' ? formatOtpauthUri(field.value) : field.value })));
   const [presentation, setPresentation] = useState<{ icon?: string; color?: string }>(() => initialCaptureDraft?.presentation ?? ({ ...(initialEntry?.icon ? { icon: initialEntry.icon } : {}), ...(initialEntry?.color ? { color: initialEntry.color } : {}) }));
   const [status, setStatus] = useState<SaveStatus>("idle");
+  const [failure, setFailure] = useState<unknown>(null);
 
   useLayoutEffect(() => { if(captureDraftRef) captureDraftRef.current={fields:Object.fromEntries(Object.keys(INITIAL).map(key=>[key,draft[key as keyof typeof INITIAL]])),customFields,methods,presentation}; },[draft,customFields,methods,presentation,captureDraftRef]);
 
@@ -122,7 +126,8 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
       setMethods([]);
       setStatus("saved");
       onSaved?.(result);
-    } catch {
+    } catch (error) {
+      setFailure(error);
       setStatus("error");
     } finally { onBusyChange?.(false); }
   }
@@ -148,7 +153,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
       </>;
   return (
     <form id={captureFormId} className={`entry-form${captureFormId ? " entry-form--capture" : ""}`} onSubmit={(event) => void submit(event)}>
-      {!captureFormId ? <EntryCreateHeader type={entryType} mcp={onSelectMcp !== undefined} disabled={status === 'saving'} backDisabled={status === 'saving'}
+      {!captureFormId ? <EntryCreateHeader type={entryType} mcp={onSelectMcp !== undefined} editing={editing} disabled={status === 'saving'} backDisabled={status === 'saving'}
         onBack={onBack} onTypeChange={value => value === 'mcp' ? onSelectMcp?.() : changeType(value)} /> : null}
       <div className="entry-create-scroll"><div className="entry-create-fields">
       {compactCapture ? <>
@@ -168,15 +173,15 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
           <FilterSelect floating aria-label={t("entry.username")} value={draft.username} onValueChange={(value: string) => { update("username", value); onUsernameChange?.(value); }}>
             {usernameOptions.map(option => <option key={option.value} value={option.value}>{t("captureReview.usernameOption", { value: option.value, kind: t(option.kind === "email" ? "captureToast.email" : "captureToast.nickname") })}</option>)}
           </FilterSelect>
-        </div> : <EntryField label={t("entry.username")} value={draft.username} onChange={(value) => update("username", value)} autoComplete={captureFormId ? "off" : "username"} maxLength={512} />}
-        {compactCapture ? null : <EntryField label={t(capturePasswordUpdate ? "captureReview.newPassword" : "entry.password")} value={draft.password} onChange={(value) => update("password", value)} required={methods.length === 0} autoComplete={captureFormId ? "off" : "new-password"} type="password" maxLength={4096} />}
+        </div> : <EntryField label={t("entry.username")} value={draft.username} onChange={(value) => update("username", value)} autoComplete={captureFormId || editing ? "off" : "username"} maxLength={512} />}
+        {compactCapture ? null : <EntryField revealable={editing} label={t(capturePasswordUpdate ? "captureReview.newPassword" : "entry.password")} value={draft.password} onChange={(value) => update("password", value)} required={methods.length === 0} autoComplete={captureFormId || editing ? "off" : "new-password"} type="password" maxLength={4096} />}
         </div>
-        <EntryField label={t("entry.url")} value={draft.url} onChange={(value) => update("url", value)} autoComplete={captureFormId ? "off" : "url"} type="url" maxLength={2048} placeholder="https://example.com" />
+        <EntryField label={t("entry.url")} value={draft.url} onChange={(value) => update("url", value)} autoComplete={captureFormId || editing ? "off" : "url"} type="url" maxLength={2048} placeholder="https://example.com" />
         {afterCredentialUrl}
       </> : null}
 
       {entryType === "key" && !compactCapture ? (
-        initialEntry ? <EntryField label={t("entry.value")} value={draft.value} onChange={(value) => update("value", value)} required maxLength={16_384} autoComplete="off" type="password" /> : <EntryTextArea label={t("entry.value")} value={draft.value} onChange={(value) => update("value", value)} required maxLength={16_384} monospace />
+        initialEntry ? <EntryField revealable={editing} multiline={editing && initialEntry.entryType === 'key' && hasLineBreak(initialEntry.value)} label={t("entry.value")} value={draft.value} onChange={(value) => update("value", value)} required maxLength={16_384} autoComplete="off" type="password" /> : <EntryTextArea label={t("entry.value")} value={draft.value} onChange={(value) => update("value", value)} required maxLength={16_384} monospace />
       ) : null}
 
       {entryType === "script" ? <>
@@ -194,8 +199,8 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
 
       {entryType === "creditCard" ? <>
         {compactCapture ? null : <EntryField label={t("card.cardholder")} value={draft.cardholderName} onChange={(value) => update("cardholderName", value)} required autoComplete={captureFormId ? "off" : "cc-name"} />}
-        <EntryField revealable={!!captureFormId} label={t("card.number")} value={draft.cardNumber} onChange={(value) => update("cardNumber", value)} required autoComplete={initialEntry ? "off" : "cc-number"} type={initialEntry ? "password" : "text"} inputMode="numeric" pattern="[0-9 \-]{8,32}" maxLength={32} />
-        {!captureFormId ? <EntryField label={t("card.cvv")} value={draft.cvv} onChange={(value) => update("cvv", value)} autoComplete="off" type="password" inputMode="numeric" pattern="[0-9]{3,4}" maxLength={4} /> : null}
+        <EntryField revealable={!!captureFormId || editing} label={t("card.number")} value={draft.cardNumber} onChange={(value) => update("cardNumber", value)} required autoComplete={initialEntry ? "off" : "cc-number"} type={initialEntry ? "password" : "text"} inputMode="numeric" pattern="[0-9 \-]{8,32}" maxLength={32} />
+        {!captureFormId ? <EntryField revealable={editing} label={t("card.cvv")} value={draft.cvv} onChange={(value) => update("cvv", value)} autoComplete="off" type="password" inputMode="numeric" pattern="[0-9]{3,4}" maxLength={4} /> : null}
         {compactCapture ? null : <div className="entry-form-expiry">
           <EntryField label={t("card.expiryMonth")} value={draft.expiryMonth} onChange={(value) => update("expiryMonth", value)} required autoComplete={captureFormId ? "off" : "cc-exp-month"} inputMode="numeric" pattern="(0[1-9]|1[0-2])" placeholder={t("card.expiryMonthPlaceholder")} />
           <EntryField label={t("card.expiryYear")} value={draft.expiryYear} onChange={(value) => update("expiryYear", value)} required autoComplete={captureFormId ? "off" : "cc-exp-year"} inputMode="numeric" pattern="[0-9]{4}" placeholder={t("card.expiryYearPlaceholder")} />
@@ -220,7 +225,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
         <EntryTextArea label={t('entry.notes')} value={draft.notes} onChange={value => update('notes', value)} maxLength={4096} />
       </details><details className="capture-custom-fields"><summary>{t('entry.customFields')}</summary><CustomFieldsEditor floating fields={customFields} onChange={setCustomFields} /></details></> : <>
         <EntryTextArea label={t('entry.notes')} value={draft.notes} onChange={value => update('notes', value)} maxLength={4096} />
-        <CustomFieldsEditor fields={customFields} onChange={setCustomFields} />
+        <CustomFieldsEditor revealable={editing} fields={customFields} onChange={setCustomFields} />
       </>}
       {!captureFormId && entryType === 'credential' ? <SignInMethodsEditor methods={methods} disabled={status === 'saving'} onSave={async (id, value) => {
         setMethods(current => value === null ? current.filter(method => method.id !== id)
@@ -235,7 +240,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
         {t("entry.save")}
       </Button>
       </div> : null}
-      <p className="entry-form-status" role="status">{statusMessage(status, t)}</p>
+      {status === 'error' && renderError ? renderError(failure) : <p className="entry-form-status" role="status">{statusMessage(status, t)}</p>}
     </form>
   );
 }
@@ -282,13 +287,21 @@ function CustomFieldsEditor({
   fields,
   onChange,
   floating,
+  revealable,
 }: {
   readonly fields: readonly CustomFieldDraft[];
   readonly floating?: boolean;
+  /** Lets the member read a stored hidden value without changing its type. */
+  readonly revealable?: boolean;
   onChange(next: CustomFieldDraft[]): void;
 }): React.JSX.Element {
   const { t } = useI18n();
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+  const isHidden = (field: CustomFieldDraft): boolean => isSecret(field) && !revealed.has(field.id);
+  const toggle = (id: string): void => setRevealed(ids => new Set(ids.has(id) ? [...ids].filter(other => other !== id) : [...ids, id]));
+  // Decided once: a single-line input would drop the line breaks of a stored key on the first edit.
+  const [multilineIds] = useState(() => new Set(fields.filter(field => field.type === 'concealed' && hasLineBreak(field.value)).map(field => field.id)));
 
   function update(id: string, patch: Partial<CustomFieldDraft>): void {
     onChange(fields.map((field) => field.id === id ? { ...field, ...patch } : field));
@@ -374,28 +387,31 @@ function CustomFieldsEditor({
             required
             autoComplete="off"
           />
-          {field.type === "multiline" ? (
-            <textarea
-              className="field-input entry-form-textarea"
-              value={field.value}
-              onChange={(event) => update(field.id, { value: event.target.value })}
-              aria-label={t("entry.customValueNumber", { number: index + 1 })}
-              placeholder={t("entry.customValue")}
-              maxLength={16_384}
-              autoComplete="off"
-            />
-          ) : (
-            <input
-              className="field-input"
-              type={field.type === "concealed" || field.type === "totp" ? "password" : "text"}
-              value={field.value}
-              onChange={(event) => update(field.id, { value: event.target.value })}
-              aria-label={t("entry.customValueNumber", { number: index + 1 })}
-              placeholder={t(floating && field.type === "totp" ? "captureReview.totpSetup" : "entry.customValue")}
-              maxLength={16_384}
-              autoComplete="off"
-            />
-          )}
+          <RevealField label={t("entry.customValueNumber", { number: index + 1 })} enabled={!!revealable && isSecret(field)}
+            revealed={revealed.has(field.id)} onToggle={() => toggle(field.id)}>
+            {field.type === "multiline" || (field.type === "concealed" && multilineIds.has(field.id)) ? (
+              <textarea
+                className={`field-input entry-form-textarea${isHidden(field) ? " entry-form-textarea--concealed" : ""}`}
+                value={field.value}
+                onChange={(event) => update(field.id, { value: event.target.value })}
+                aria-label={t("entry.customValueNumber", { number: index + 1 })}
+                placeholder={t("entry.customValue")}
+                maxLength={16_384}
+                autoComplete="off"
+              />
+            ) : (
+              <input
+                className="field-input"
+                type={isHidden(field) ? "password" : "text"}
+                value={field.value}
+                onChange={(event) => update(field.id, { value: event.target.value })}
+                aria-label={t("entry.customValueNumber", { number: index + 1 })}
+                placeholder={t(floating && field.type === "totp" ? "captureReview.totpSetup" : "entry.customValue")}
+                maxLength={16_384}
+                autoComplete="off"
+              />
+            )}
+          </RevealField>
           {floating && field.type === "totp" ? <p className="capture-field-hint">{t("captureReview.totpHint")}</p> : null}
         </div>
       ))}
@@ -422,6 +438,8 @@ function ReorderIcon({ direction }: { readonly direction: "up" | "down" }): Reac
 // An empty `title` on required fields keeps the browser's own "Please fill out this field" hover hint away.
 interface EntryFieldProps {
   readonly revealable?: boolean;
+  /** Keeps the line breaks of a hidden value, such as a private key. */
+  readonly multiline?: boolean;
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -438,11 +456,14 @@ interface EntryFieldProps {
 
 export function EntryField(props: EntryFieldProps): React.JSX.Element {
   const id = useId();
-  const { t } = useI18n();
   const [revealed, setRevealed] = useState(false);
-  const control = useRef<HTMLInputElement>(null);
+  const control = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   useLayoutEffect(() => { control.current?.setCustomValidity(props.invalid ?? ''); }, [props.invalid]);
-  const input = <input
+  const input = props.multiline ? <textarea
+    ref={control} id={id} className={`field-input entry-form-textarea entry-form-textarea--code${revealed ? '' : ' entry-form-textarea--concealed'}`}
+    maxLength={props.maxLength} value={props.value} onChange={event => props.onChange(event.target.value)} required={props.required} title=""
+    autoComplete={props.autoComplete} spellCheck={false}
+  /> : <input
     ref={control} id={id} className="field-input" type={props.revealable && revealed ? 'text' : props.type ?? 'text'}
     maxLength={props.maxLength ?? 256} value={props.value}
     onChange={event => props.onChange(event.target.value)} required={props.required} title=""
@@ -450,10 +471,19 @@ export function EntryField(props: EntryFieldProps): React.JSX.Element {
   />;
   return <label htmlFor={id}>
     <span className="field-label">{props.label}</span>
-    {props.revealable ? <span className="entry-reveal-field">{input}<button type="button" className="toolbar-icon"
-      aria-label={`${t(revealed ? 'field.hide' : 'field.show')} ${props.label}`} aria-pressed={revealed}
-      onClick={() => setRevealed(value => !value)}><PopupIcon name={revealed ? 'eye-off' : 'eye'} /></button></span> : input}
+    <RevealField label={props.label} enabled={!!props.revealable} revealed={revealed} onToggle={() => setRevealed(value => !value)}>{input}</RevealField>
   </label>;
+}
+
+/** A hidden value with the eye button that shows it. */
+function RevealField({ label, enabled, revealed, onToggle, children }: {
+  readonly label: string; readonly enabled: boolean; readonly revealed: boolean; readonly onToggle: () => void; readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const { t } = useI18n();
+  if (!enabled) return <>{children}</>;
+  return <span className="entry-reveal-field">{children}<button type="button" className="toolbar-icon"
+    aria-label={`${t(revealed ? 'field.hide' : 'field.show')} ${label}`} aria-pressed={revealed}
+    onClick={onToggle}><PopupIcon name={revealed ? 'eye-off' : 'eye'} /></button></span>;
 }
 
 export function EntryTextArea(props: {
@@ -480,6 +510,9 @@ export function EntryTextArea(props: {
     </label>
   );
 }
+
+const isSecret = (field: CustomFieldDraft): boolean => field.type === "concealed" || field.type === "totp";
+const hasLineBreak = (value: string): boolean => /[\r\n]/.test(value);
 
 function statusMessage(status: SaveStatus, t: Translate): string {
   if (status === "saved") return t("entry.saved");

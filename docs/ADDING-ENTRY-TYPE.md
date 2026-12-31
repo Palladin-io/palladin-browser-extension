@@ -40,7 +40,19 @@ in the type's documentation.
 - `src/popup/components/VaultFilters.tsx`, `EntryRow.tsx` and `EntryDetail.tsx`: the
   type filter, row actions and detail actions.
 
-## 3. Sharing, Agents and capture
+## 3. Editing
+
+The pencil in the details opens the same form with the stored values.
+
+- `src/background/vault/entry-edit.ts`: the stored secret to form values
+  (`contentInput`) and back (`applyEntryEdit`). A value the form does not show must
+  survive an edit; an Entry the form cannot hold answers `edit-in-panel`.
+- `src/popup/entries/AddEntryForm.tsx`: initial values from `initialEntry`, and
+  `revealable={editing}` on every secret value.
+- `src/background/workspace/entry-edit-actions.test.ts`: add the type to the test
+  that saves an unchanged Entry.
+
+## 4. Sharing, Agents and capture
 
 - `src/shared/messaging/share-save.ts`, `src/background/vault/shared-copy.ts` and
   `src/popup/capture/ShareSaveCapturePrompt.tsx`: saving a received copy.

@@ -1724,23 +1724,24 @@ function commonSecret(label: string): Pick<MemberSecretV1,
   }
 }
 
+/** The address of a Credential; it is filled only on this host, so anything but a public HTTPS site is refused. */
+export function credentialAddress(input: string | undefined): { url: string | null; urlDomain: string | null } {
+  const url = input?.trim() || null
+  if (url === null) return { url: null, urlDomain: null }
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
+    if (parsed.protocol !== 'https:' || registrableDomain(host) === null) throw new Error('unsupported credential URL')
+    return { url, urlDomain: host }
+  } catch {
+    throw new VaultDataError('network', 'Credential URL is invalid')
+  }
+}
+
 function manualCredentialSecret(
   input: Extract<ManualEntrySaveInput, { entryType: 'credential' }>,
 ): MemberSecretV1 {
-  const url = input.url?.trim() || null
-  let urlDomain: string | null = null
-  if (url !== null) {
-    try {
-      const parsed = new URL(url)
-      const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
-      if (parsed.protocol !== 'https:' || registrableDomain(host) === null) {
-        throw new Error('unsupported credential URL')
-      }
-      urlDomain = host
-    } catch {
-      throw new VaultDataError('network', 'Credential URL is invalid')
-    }
-  }
+  const { url, urlDomain } = credentialAddress(input.url)
   const customFields = manualCustomFields(input.customFields)
   if (input.signInMethods !== undefined && !isSignInMethodInputs(input.signInMethods)) throw new Error('Invalid sign-in methods')
   let secret: MemberSecretV1 = {

@@ -326,7 +326,14 @@ opening the stored host only on `no-form`, then fill and submit its bound form,
 and never turn a target/security failure into navigation. Submit is an explicit
 boolean on the strict worker-to-isolated fill message; only `Log in` sets it,
 while ordinary fills, generator fills, card fills, and automatic fills set it to
-false. Heavy entry management uses an exact Vault/Entry deep link in a
+false. Editing
+uses the add-entry form over two worker commands, `workspace/entry-edit-load` and
+`workspace/entry-edit-save` (`src/background/workspace/entry-edit-actions.ts`). The
+load gives the form every value of that one Entry, after a click and only to a member
+who may manage the Vault. The save names the revision the member saw; a newer one is
+refused, never overwritten. Values the form does not show are kept as stored, and every
+active Agent access is sealed again in the same request, for a Key also that of the MCP
+servers using it. Other heavy entry management uses an exact Vault/Entry deep link in a
 separate action row that can later accept actions such as Share. User card
 fill is a separate explicit popup action. It maps canonical card data
 only to standardized `cc-name`, `cc-number`, expiry, and explicitly billing

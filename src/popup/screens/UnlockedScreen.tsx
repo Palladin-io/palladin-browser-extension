@@ -21,6 +21,8 @@ import { McpServerDetail } from '../mcp/McpServerDetail';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AddEntryForm, type EntryType } from '../entries/AddEntryForm';
+import { EntryEditError } from '../entries/EntryEditError';
+import type { ManualEntrySaveInput } from '../../background/vault/protocol2/service';
 import { McpAddForm } from '../mcp/McpAddForm';
 import { useMcpHandover } from '../mcp/useMcpHandover';
 import type { McpAddView } from '../../shared/workspace/mcp-add';
@@ -93,7 +95,13 @@ function UnlockedContent({
   const { query, vaultFilter, view, selected, scope } = navigation.state;
   const [addType, setAddType] = useState<EntryType | 'mcp'>('credential');
   const [mcpResume, setMcpResume] = useState<McpAddView | null>(null);
-  const formOpen = view === 'add-entry';
+  // The open form holds the Entry's values, so they stay in memory only and leave with the form.
+  const [editTarget, setEditTarget] = useState<{ readonly vaultId: string; readonly id: string; readonly revision: string; readonly entry: ManualEntrySaveInput } | null>(null);
+  const shownEntry = useRef<string | null>(null);
+  shownEntry.current = view === 'vault' && selected ? `${selected.vaultId}:${selected.id}` : null;
+  useEffect(() => setEditTarget(null), [selected?.vaultId, selected?.id]);
+  const editing = view === 'vault' && editTarget !== null && editTarget.id === selected?.id && editTarget.vaultId === selected.vaultId ? editTarget : null;
+  const formOpen = view === 'add-entry' || editing !== null;
   const wasFormOpen = useRef(formOpen);
   // Cleared when the bar has arrived: changing the type mounts another form, which must not slide in again.
   const [navMotion, setNavMotion] = useState<'form' | 'tabs' | null>(null);
@@ -131,7 +139,7 @@ function UnlockedContent({
   const setQuery = (query: string) => navigation.update({ query, scrollTop: 0, visibleCount: 100 });
   const setVaultFilter = (value: string[] | null | ((previous: string[] | null) => string[] | null)) =>
     navigation.update({ vaultFilter: typeof value === 'function' ? value(vaultFilter) : value, scrollTop: 0, visibleCount: 100 });
-  const setView = (view: PopupViewState['view']) => { setAuditTarget(undefined); navigation.update({ view }); };
+  const setView = (view: PopupViewState['view']) => { setAuditTarget(undefined); setEditTarget(null); navigation.update({ view }); };
   const showLogs = (target: AuditTarget) => {
     setAuditTarget(target);
     navigation.update({ view: 'logs', scope: target.entryId ? { id: target.entryId, vaultId: target.vaultId } : null });
@@ -279,6 +287,13 @@ function UnlockedContent({
           ) : (
             <AddEntryForm key={addType} client={client} initialType={addType} onSelectMcp={() => { setMcpResume(null); setAddType('mcp'); }} onBack={() => setView('vault')} onSaved={openSaved} />
           )
+        ) : editing ? (
+          <AddEntryForm client={client} initialEntry={editing.entry} onBack={() => setEditTarget(null)} onSaved={() => setEditTarget(null)}
+            renderError={error => <EntryEditError client={workspaceClient} error={error} fallback="entry.error" />}
+            onSave={async entry => {
+              await workspaceClient.send({ type: 'workspace/entry-edit-save', vaultId: editing.vaultId, entryId: editing.id, revision: editing.revision, entry });
+              return { status: 'saved', entryId: editing.id, vaultId: editing.vaultId };
+            }} />
         ) : view === 'generator' ? (
           capture.prompt === null ? (
             <GeneratorPanel client={client} />
@@ -353,6 +368,11 @@ function UnlockedContent({
                     onGrants={() => {
                       setScope(current);
                       setView('grants');
+                    }}
+                    onEdit={async () => {
+                      const { vaultId, id } = current;
+                      const loaded = await workspaceClient.send({ type: 'workspace/entry-edit-load', vaultId, entryId: id });
+                      if (shownEntry.current === `${vaultId}:${id}`) setEditTarget({ vaultId, id, ...loaded });
                     }}
                     onShares={() => { setScope(current); setView('shares'); }}
                     onLogs={() => {

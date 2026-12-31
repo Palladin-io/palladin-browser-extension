@@ -129,6 +129,66 @@ describe("UnlockedScreen", () => {
     expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
   });
 
+  describe('editing an Entry', () => {
+    const loaded = { revision: '7', entry: { entryType: 'key', label: 'API token', value: 'line one\nline two' } };
+    const answer = (replies: Record<string, () => unknown>) => {
+      const transport = vi.mocked(chrome.runtime.sendMessage).getMockImplementation()!;
+      vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (...args) => {
+        const reply = replies[(args[0] as unknown as { type: string }).type];
+        return reply ? reply() : transport(...args);
+      });
+    };
+    const openKey = async () => {
+      const user = userEvent.setup();
+      render(<UnlockedScreen onLock={noop} onSignOut={noop} vaultClient={makeClient()} captureClient={makeCaptureClient()} />);
+      await user.click(await screen.findByText('API token'));
+      return user;
+    };
+
+    it('opens the stored values hidden, offers no other type and saves over the revision it loaded', async () => {
+      answer({ 'workspace/entry-edit-load': () => ({ ok: true, data: loaded }), 'workspace/entry-edit-save': () => ({ ok: true, data: null }) });
+      const user = await openKey();
+      await user.click(screen.getByRole('button', { name: 'Edit entry' }));
+      expect(await screen.findByRole('heading', { name: 'Edit entry' })).toBeVisible();
+      expect(screen.queryByRole('group', { name: 'Entry type' })).toBeNull();
+      expect(screen.queryByRole('tablist')).toBeNull();
+      const value = screen.getByLabelText('Secret value');
+      expect(value).toHaveValue('line one\nline two');
+      expect(value).toHaveClass('entry-form-textarea--concealed');
+      await user.click(screen.getByRole('button', { name: 'Show Secret value' }));
+      expect(value).not.toHaveClass('entry-form-textarea--concealed');
+      await user.type(screen.getByLabelText('Name'), ' 2');
+      await user.click(screen.getByRole('button', { name: 'Save entry' }));
+      await waitFor(() => expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'workspace/entry-edit-save', vaultId: KEY.vaultId, entryId: KEY.id,
+        revision: '7', entry: { entryType: 'key', label: 'API token 2', value: 'line one\nline two' } }));
+      expect(await screen.findByRole('heading', { name: 'API token' })).toBeVisible();
+      expect(screen.getByRole('tablist')).toBeVisible();
+    });
+
+    it('keeps the form open and says that the Entry changed elsewhere', async () => {
+      answer({ 'workspace/entry-edit-load': () => ({ ok: true, data: loaded }), 'workspace/entry-edit-save': () => ({ ok: false, code: 'conflict' }) });
+      const user = await openKey();
+      await user.click(screen.getByRole('button', { name: 'Edit entry' }));
+      await user.click(await screen.findByRole('button', { name: 'Save entry' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Someone changed this entry in the meantime');
+      expect(screen.getByLabelText('Name')).toHaveValue('API token');
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('heading', { name: 'API token' })).toBeVisible();
+    });
+
+    it('drops values that arrive after the member left the Entry', async () => {
+      let arrive!: (value: unknown) => void;
+      answer({ 'workspace/entry-edit-load': () => new Promise(resolve => { arrive = resolve; }) });
+      const user = await openKey();
+      await user.click(screen.getByRole('button', { name: 'Edit entry' }));
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await act(async () => arrive({ ok: true, data: loaded }));
+      await user.click(await screen.findByText('API token'));
+      expect(await screen.findByRole('button', { name: 'Edit entry' })).toBeVisible();
+      expect(screen.queryByRole('heading', { name: 'Edit entry' })).toBeNull();
+    });
+  });
+
   it('gives the place of the tabs to the add-entry bar, returns it on Back and opens the saved Entry', async () => {
     const user = userEvent.setup();
     render(<UnlockedScreen onLock={noop} onSignOut={noop} captureClient={makeCaptureClient()}

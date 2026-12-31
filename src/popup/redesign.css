@@ -1400,6 +1400,9 @@ html[data-extension-surface='side-panel'] .vault-content > .entry-form { height:
 .entry-create-header .link-btn { align-self: center; flex-shrink: 0; font-size: 12px; line-height: 18px; }
 .entry-create-header h3 { margin: 0; padding-left: 16px; border-left: 1px solid var(--cv-border); color: var(--cv-t1); font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; }
 .entry-create-header > strong { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--cv-t2); }
+.entry-create-header > .entry-type-option { display: flex; align-items: center; gap: 8px; color: var(--cv-t1); }
+.entry-create-header > .entry-type-option .entry-icon { width: 18px; height: 18px; flex-shrink: 0; border: 0; background: transparent; }
+.entry-type-option .entry-icon svg { width: 16px; height: 16px; }
 /* Entry types beside the form: names in the popup, icons with the current name in the bar in the side panel. */
 .entry-form:has(> .entry-type-rail) { display: grid; grid-template: auto minmax(0, 1fr) auto auto / 190px minmax(0, 1fr); }
 .entry-form:has(> .entry-type-rail) > * { grid-column: 2; }
@@ -1604,6 +1607,8 @@ html[data-extension-surface='side-panel'] .vault-content > .entry-form { height:
 .entry-reveal-field .field-input{padding-right:42px}
 .entry-reveal-field .toolbar-icon{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:30px}
 .entry-reveal-field .toolbar-icon{border:0;background:transparent}
+.entry-reveal-field:has(textarea) .toolbar-icon{top:4px;transform:none}
+.entry-form-textarea--concealed{-webkit-text-security:disc}
 .entry-reveal-field .toolbar-icon:hover{background:var(--cv-selection)}
 
 .capture-review-identity .capture-provider{width:36px;height:32px;justify-content:center;border:1px solid var(--cv-border);border-radius:6px;background:var(--cv-surface)}

@@ -157,6 +157,27 @@ describe("AddEntryForm", () => {
     })));
   });
 
+  it("reveals stored hidden fields without changing what is saved", async () => {
+    const customFields = [
+      { id: "custom:11111111", label: "PIN", type: "concealed" as const, value: "4821" },
+      { id: "custom:22222222", label: "Private key", type: "concealed" as const, value: "line one\nline two" },
+    ];
+    const entry = { entryType: "key" as const, label: "Stored", value: "secret", customFields };
+    const onSave = vi.fn(async () => ({ status: "saved" }) as const);
+    render(<AddEntryForm client={client()} initialEntry={entry} onSave={onSave} />);
+    const user = userEvent.setup();
+    const field = (number: number) => screen.getByRole("textbox", { name: `Value of additional field ${number}` });
+    expect(screen.getByLabelText("Value of additional field 1")).toHaveAttribute("type", "password");
+    expect(field(2)).toHaveClass("entry-form-textarea--concealed");
+    await user.click(screen.getByRole("button", { name: "Show Value of additional field 1" }));
+    expect(field(1)).toHaveValue("4821");
+    expect(field(2)).toHaveClass("entry-form-textarea--concealed");
+    await user.click(screen.getByRole("button", { name: "Show Value of additional field 2" }));
+    expect(field(2)).not.toHaveClass("entry-form-textarea--concealed");
+    await user.click(screen.getByRole("button", { name: "Save entry" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ customFields })));
+  });
+
   // Browsers compile `pattern` with the `v` flag; an invalid one is ignored and logs a console error.
   it("uses card field patterns that compile as browser v-flag expressions", async () => {
     render(<AddEntryForm client={client()} />);

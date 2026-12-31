@@ -52,6 +52,8 @@ export class FakeMcpVault {
   failAfter(method: string, suffix: string): void { this.scripts.push({ method, suffix, loseAnswer: true }); }
   clientMetadataUrl: string | null = null;
   permissions = 8 | 32;
+  /** Field and Script grants, as the Vault API lists them. */
+  activeGrants: object[] = [];
   icons = new Map<string, string>();
   now = () => Date.now();
   private unlocked: object | null = {};
@@ -88,7 +90,7 @@ export class FakeMcpVault {
 
   constructor(actions: NonNullable<WorkspaceDependencies['actions']>) {
     const client = {
-      getVault: async () => this.vaultRow, issueEntryCreationChallenge: async () => randomUUID(), getActiveGrants: async () => [],
+      getVault: async () => this.vaultRow, issueEntryCreationChallenge: async () => randomUUID(), getActiveGrants: async () => this.activeGrants,
       getEntry: async (_token: string, _vaultId: string, entryId: string) => this.replayed.get(entryId) ?? this.detail(entryId),
       resolveWebsiteIcon: async (_token: string, host: string) => this.icon(this.icons.get(host)),
       getCatalogIcon: async (_token: string, assetId: string) => this.icon(assetId),
@@ -215,9 +217,15 @@ export class FakeMcpVault {
     if (path === '/api/mcp-servers') return { hasMore: false, items: [...this.servers].map(([entryId, server]) => ({ vaultId: VAULT, entryId, ...server })) };
     const [, entryId = '', rest = ''] = /^\/api\/vaults\/[^/]+\/(?:mcp-servers|entries)(?:\/([^/]+))?(?:\/(.+))?$/.exec(path) ?? [];
     if (method === 'POST' && !entryId) return this.create(body);
-    if (rest === 'mcp-dependents') return { mcpEntryIds: [], grants: this.grants.filter(grant => grant.mcpEntryId === entryId && (this.listsRevoked || !grant.revoked)).map(grant => ({
+    if (rest === 'mcp-dependents') return { mcpEntryIds: [], grants: this.grants.filter(grant => this.covers(grant, entryId) && (this.listsRevoked || !grant.revoked)).map(grant => ({
       grantId: grant.grantId, agentId: grant.agentId, agentAccessEpoch: 1, recipientKeyVersion: 1, recipientPublicKey: Buffer.from(grant.agent.publicKey).toString('base64'),
-      recipientKeySuiteId: grant.agent.keySuiteId, mcpEntryId: entryId, packageRevision: String(grant.packageRevision), needsRefresh: false, memberScope: grant.memberScope })) };
+      recipientKeySuiteId: grant.agent.keySuiteId, mcpEntryId: grant.mcpEntryId, packageRevision: String(grant.packageRevision), needsRefresh: false, memberScope: grant.memberScope })) };
+    if (method === 'PUT' && path.includes('/entries/') && !rest) {
+      if (this.servers.has(entryId)) throw new Refusal(409, 'mcp-entry-requires-mcp-endpoint');
+      if (!(this.permissions & 8)) throw new Refusal(403, 'forbidden');
+      this.applyUpdate(entryId, body);
+      return { currentRevision: String(this.entries.get(entryId)!.revision) };
+    }
     const server = this.servers.get(entryId);
     if (!server) throw new Refusal(404, 'not-found');
     const [, scopeGrantId] = /^grants\/([^/]+)\/scope$/.exec(rest) ?? [];
@@ -240,6 +248,11 @@ export class FakeMcpVault {
         return {};
       default: throw new Refusal(404, 'not-found');
     }
+  }
+
+  /** An access covers its server and the Key that server uses. */
+  private covers(grant: StoredGrant, entryId: string): boolean {
+    return grant.mcpEntryId === entryId || this.servers.get(grant.mcpEntryId)?.keyEntryId === entryId;
   }
 
   private changeScope(entryId: string, grantId: string, body: Body): unknown {
@@ -275,9 +288,9 @@ export class FakeMcpVault {
     const entry = this.entries.get(entryId)!;
     if (update.baseRevision !== String(entry.revision)) throw new Refusal(409, 'stale-revision');
     // An expired access needs no package, as the backend allows within its tolerance.
-    const grants = this.grants.filter(grant => grant.mcpEntryId === entryId && !grant.revoked && (grant.expiresAt === null || Date.parse(grant.expiresAt) > Date.now()));
+    const grants = this.grants.filter(grant => this.covers(grant, entryId) && !grant.revoked && (grant.expiresAt === null || Date.parse(grant.expiresAt) > Date.now()));
     if (grants.length && !(this.permissions & 32)) throw new Refusal(403, 'forbidden');
-    const packages = update.mcpGrantPackages as PackageBody[];
+    const packages = (update.mcpGrantPackages ?? []) as PackageBody[];
     if (JSON.stringify(grants.map(grant => grant.grantId).sort()) !== JSON.stringify(packages.map(item => item.package.grantId).sort())) throw new Refusal(409, 'mcp-grant-refresh-incomplete');
     entry.revision += 1n;
     entry.envelopes = { entryKey: update.newEntryKey, memberSecret: update.memberSecret };
