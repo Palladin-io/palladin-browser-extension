@@ -2,11 +2,11 @@ import type { CaptureFormDraft } from '../../shared/messaging/capture-draft';
 import { SignInMethodsEditor, type MethodDraft } from '../workspace/SignInMethodField';
 import { formatOtpauthUri } from '@palladin/crypto';
 import { parseCapturedTotp } from '@shared/totp-capture';
-import { ENTRY_CREDENTIAL, ENTRY_KEY, ENTRY_SCRIPT, ENTRY_CREDIT_CARD } from '../vault/entry-type';
+import { ENTRY_CREDENTIAL, ENTRY_KEY, ENTRY_SCRIPT, ENTRY_CREDIT_CARD, ENTRY_BANK_ACCOUNT } from '../vault/entry-type';
 import { EntryIconPicker } from '../components/EntryIconPicker';
 import { FilterSelect } from '../components/FilterSelect';
 import { PopupIcon } from '../components/PopupIcon';
-import { useId, useState, useLayoutEffect, type RefObject } from "react";
+import { useId, useRef, useState, useLayoutEffect, type RefObject } from "react";
 
 import type {
   ManualCustomFieldInput,
@@ -14,6 +14,7 @@ import type {
   ManualEntrySaveInput,
   ManualEntrySaveResult,
 } from "../../background/vault/protocol2/service";
+import { formatIban, isBic, isIban, normalizeIban } from '@shared/iban';
 import { Button } from "../components/Button";
 import { useI18n, type Translate } from "../i18n";
 import type { VaultClient } from "../vault/client";
@@ -37,6 +38,10 @@ const INITIAL = {
   expiryMonth: "",
   expiryYear: "",
   billingAddress: "",
+  iban: "",
+  accountHolder: "",
+  bankName: "",
+  bic: "",
   notes: "",
 };
 
@@ -61,9 +66,10 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
 }): React.JSX.Element {
   const { t } = useI18n();
   const compactCapture = !!captureFormId && !!compact && (initialEntry?.entryType === 'credential' && !capturePasswordUpdate
-    || initialEntry?.entryType === 'creditCard' || initialEntry?.entryType === 'key');
+    || initialEntry?.entryType === 'creditCard' || initialEntry?.entryType === 'key' || initialEntry?.entryType === 'bankAccount');
   const [entryType, setEntryType] = useState<EntryType>(initialEntry?.entryType ?? initialType ?? "credential");
-  const [draft, setDraft] = useState(() => ({ ...INITIAL, ...initialEntry, ...initialCaptureDraft?.fields }));
+  const [draft, setDraft] = useState(() => ({ ...INITIAL, ...initialEntry,
+    ...(initialEntry?.entryType === 'bankAccount' ? { iban: formatIban(initialEntry.iban) } : {}), ...initialCaptureDraft?.fields }));
   const [methods, setMethods] = useState<MethodDraft[]>(() => initialCaptureDraft?.methods ?? (initialEntry?.entryType === 'credential' ? [...(initialEntry.signInMethods ?? [])] : []));
   const [customFields, setCustomFields] = useState<CustomFieldDraft[]>(() => initialCaptureDraft?.customFields ?? (initialEntry?.customFields ?? []).map(field => ({ ...field, value: field.type === 'totp' ? formatOtpauthUri(field.value) : field.value })));
   const [presentation, setPresentation] = useState<{ icon?: string; color?: string }>(() => initialCaptureDraft?.presentation ?? ({ ...(initialEntry?.icon ? { icon: initialEntry.icon } : {}), ...(initialEntry?.color ? { color: initialEntry.color } : {}) }));
@@ -76,6 +82,11 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
   function update<K extends keyof typeof INITIAL>(field: K, value: (typeof INITIAL)[K]): void {
     setDraft((current) => ({ ...current, [field]: value }));
     setStatus("idle");
+  }
+
+  /** Regroups only while typing or deleting at the end, so correcting a digit in the middle keeps the caret there. */
+  function updateIban(value: string): void {
+    update('iban', value.startsWith(draft.iban) || draft.iban.startsWith(value) ? formatIban(value) : value);
   }
 
   function changeType(next: EntryType): void {
@@ -117,7 +128,10 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
 
   const moreToggle = compact ? <Button variant="subtle" data-capture-more aria-expanded={compact.open}
     onClick={() => compact.onOpenChange(!compact.open)}>{t('captureReview.more')}<PopupIcon name="chevron" /></Button> : null;
-  const compactFields = !compactCapture ? null : entryType === 'key'
+  const nameField = <EntryField label={t("entry.label")} value={draft.label} onChange={(value) => update("label", value)} required autoComplete="off" />;
+  const ibanField = <EntryField label={t('bank.iban')} value={draft.iban} onChange={updateIban} required autoComplete="off" maxLength={64}
+    invalid={draft.iban && !isIban(normalizeIban(draft.iban)) ? t('bank.ibanInvalid') : ''} />;
+  const compactFields = !compactCapture ? null : entryType === 'bankAccount' ? <>{nameField}{ibanField}</> : entryType === 'key'
     ? <EntryField revealable label={t('entry.value')} value={draft.value} onChange={(value) => update('value', value)} required maxLength={16_384} autoComplete="off" type="password" />
     : entryType === 'credential'
       ? <EntryField revealable label={t('entry.password')} value={draft.password} onChange={(value) => update('password', value)} required={methods.length === 0} autoComplete="off" type="password" maxLength={4096} />
@@ -140,6 +154,7 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
           <option value="key">{t('entry.typeKey')}</option>
           <option value="script">{t('entry.typeScript')}</option>
           <option value="creditCard">{t('entry.typeCard')}</option>
+          <option value="bankAccount">{t('entry.typeBank')}</option>
           {onSelectMcp ? <option value="mcp">{t('mcp.server')}</option> : null}
         </FilterSelect>
       </div> : null}
@@ -150,14 +165,8 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
       </> : null}
       <div className={compactCapture ? 'capture-more-panel' : 'capture-more-contents'} data-open={compactCapture ? compact?.open : undefined} inert={compactCapture && !compact?.open}><div>
       <div className="entry-create-name">
-      {!captureFormId ? <EntryIconPicker value={presentation} onChange={setPresentation} disabled={status === "saving"} type={entryType === 'credential' ? ENTRY_CREDENTIAL : entryType === 'key' ? ENTRY_KEY : entryType === 'script' ? ENTRY_SCRIPT : ENTRY_CREDIT_CARD} /> : null}
-      <EntryField
-        label={t("entry.label")}
-        value={draft.label}
-        onChange={(value) => update("label", value)}
-        required
-        autoComplete="off"
-      />
+      {!captureFormId ? <EntryIconPicker value={presentation} onChange={setPresentation} disabled={status === "saving"} type={entryType === 'credential' ? ENTRY_CREDENTIAL : entryType === 'key' ? ENTRY_KEY : entryType === 'script' ? ENTRY_SCRIPT : entryType === 'bankAccount' ? ENTRY_BANK_ACCOUNT : ENTRY_CREDIT_CARD} /> : null}
+      {compactCapture && entryType === 'bankAccount' ? null : nameField}
       </div>
 
       {entryType === "credential" ? <>
@@ -206,6 +215,14 @@ export function AddEntryForm({ client, initialType, onSelectMcp, initialEntry, o
         {!captureFormId ? <EntryTextArea label={t("card.billingAddress")} value={draft.billingAddress} onChange={(value) => update("billingAddress", value)} maxLength={2048} autoComplete="billing street-address" /> : null}
       </> : null}
 
+      {entryType === "bankAccount" ? <>
+        {compactCapture ? null : ibanField}
+        <EntryField label={t("bank.holder")} value={draft.accountHolder} onChange={(value) => update("accountHolder", value)} autoComplete="off" />
+        <EntryField label={t("bank.name")} value={draft.bankName} onChange={(value) => update("bankName", value)} autoComplete="off" />
+        <EntryField label={t("bank.bic")} value={draft.bic} onChange={(value) => update("bic", value.replace(/\s/g, '').toUpperCase())} autoComplete="off" maxLength={16}
+          invalid={draft.bic && !isBic(draft.bic) ? t('bank.bicInvalid') : ''} />
+      </> : null}
+
       {captureFormId ? <><details><summary>{t('captureReview.details')}</summary>
         {entryType === 'creditCard' ? <EntryTextArea label={t('card.billingAddress')} value={draft.billingAddress} onChange={value => update('billingAddress', value)} maxLength={2048} autoComplete="billing street-address" /> : null}
         <EntryTextArea label={t('entry.notes')} value={draft.notes} onChange={value => update('notes', value)} maxLength={4096} />
@@ -248,6 +265,13 @@ function toSaveInput(
       return { entryType, ...common, value: draft.value };
     case "script":
       return { entryType, ...common, source: draft.source, interpreter: draft.interpreter };
+    case "bankAccount":
+      return {
+        entryType, ...common, iban: normalizeIban(draft.iban),
+        ...(draft.accountHolder.trim() ? { accountHolder: draft.accountHolder.trim() } : {}),
+        ...(draft.bankName.trim() ? { bankName: draft.bankName.trim() } : {}),
+        ...(draft.bic ? { bic: draft.bic } : {}),
+      };
     case "creditCard":
       return {
         entryType,
@@ -415,14 +439,18 @@ interface EntryFieldProps {
   readonly pattern?: string;
   readonly placeholder?: string;
   readonly maxLength?: number;
+  /** Why the value cannot be saved; empty when it can. The browser blocks the submit and points at this field. */
+  readonly invalid?: string;
 }
 
 export function EntryField(props: EntryFieldProps): React.JSX.Element {
   const id = useId();
   const { t } = useI18n();
   const [revealed, setRevealed] = useState(false);
+  const control = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => { control.current?.setCustomValidity(props.invalid ?? ''); }, [props.invalid]);
   const input = <input
-    id={id} className="field-input" type={props.revealable && revealed ? 'text' : props.type ?? 'text'}
+    ref={control} id={id} className="field-input" type={props.revealable && revealed ? 'text' : props.type ?? 'text'}
     maxLength={props.maxLength ?? 256} value={props.value}
     onChange={event => props.onChange(event.target.value)} required={props.required}
     autoComplete={props.autoComplete} inputMode={props.inputMode} pattern={props.pattern} placeholder={props.placeholder}

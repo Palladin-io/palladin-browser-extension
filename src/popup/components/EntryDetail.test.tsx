@@ -99,3 +99,16 @@ it('offers a passkey its details, logs, web panel and deletion, but no login, sh
   for (const name of ['Log in', 'Fill', 'Share', 'Share history', 'Agent access', 'Scan authenticator QR code'])
     expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
 });
+
+it('offers a bank account filling and sharing, but no Agent access', async () => {
+  const send = vi.fn(async (command: { type: string }) => ({ ok: true as const, data: command.type === 'workspace/detail'
+    ? { fields: [{ id: 'bankAccount.iban', label: '', type: 'text' as const, value: 'PL61109010140000071219812874' }] } : command.type === 'workspace/field' ? { value: 'PL61109010140000071219812874' } : { items: [], nextCursor: null } }));
+  render(<EntryDetail client={{} as VaultClient} workspaceClient={createWorkspaceClient(send)} onBack={vi.fn()} onGrants={vi.fn()} onLogs={vi.fn()} onShares={vi.fn()}
+    entry={{ id: 'entry-1', vaultId: 'vault-1', vaultName: 'Personal', name: 'Main', type: 7, username: 'PL61 •••• 2874', updatedAt: '' }} />);
+  expect(await screen.findByText('PL61 1090 1014 0000 0712 1981 2874')).toBeInTheDocument();
+  for (const name of ['Fill', 'Share', 'Share history', 'Logs', 'Delete Entry']) expect(screen.getAllByRole('button', { name })[0]).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Agent access' })).not.toBeInTheDocument();
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await userEvent.setup({ writeToClipboard: false }).click(screen.getByRole('button', { name: /copy/i }));
+  expect(copy).toHaveBeenCalledWith('PL61109010140000071219812874');
+});

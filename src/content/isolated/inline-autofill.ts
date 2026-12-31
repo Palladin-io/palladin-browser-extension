@@ -5,7 +5,7 @@ import pl from "../../popup/locales/pl.json";
 import palladinIconUrl from "../../../icons/icon-32.png?inline";
 import brandGrainUrl from "../../popup/assets/brand-grain.svg?inline";
 import { createClosedSurface } from "./closed-surface";
-import { PASSKEY_GLYPH } from "./capture-notice-chrome";
+import { BANK_GLYPH, PASSKEY_GLYPH } from "./capture-notice-chrome";
 import {
   DEFAULT_UI_PREFERENCES,
   UI_PREFERENCES_STORAGE_KEY,
@@ -24,11 +24,13 @@ import {
 } from "@shared/messaging";
 import { bindTotpTarget, discoverTotpTargets, fillTotp, isCurrentTotpTarget, type TotpBinding } from './totp-target';
 import { matchesTab } from '@shared/security/domain';
+import { discoverIbanFields, isIbanField } from './iban-target';
 import { composedForm, queryOpenElements } from "./open-dom";
 import { trailingLauncherLeft } from "./launcher-position";
 import { extensionBuildTarget, type ExtensionBuildTarget } from "@shared/config/build-target";
 import {
   performBoundFill,
+  setFieldValue,
   discardLoginTargetFill,
   isCurrentLoginTarget,
   isFillable,
@@ -85,8 +87,10 @@ type InlineKey =
   | "inline.title"
   | "inline.loading"
   | "inline.empty"
+  | "inline.emptyBank"
   | "inline.locked"
   | "inline.lockedDetail"
+  | "inline.lockedFillDetail"
   | "inline.signedOut"
   | "inline.signedOutDetail"
   | "inline.openPalladin"
@@ -175,6 +179,8 @@ class InlineAutofillController {
   private readonly totpSurfaces = new Map<HTMLInputElement, { host: HTMLElement; panel: HTMLElement; button: HTMLButtonElement; target: HTMLInputElement[] }>();
   private totpPending: { id: string; target: HTMLInputElement[]; url: string; binding: TotpBinding; intent: "automatic" | "manual" } | null = null;
   private readonly widgets = new Map<HTMLInputElement, InlineWidget>();
+  private readonly ibanWidgets = new Map<HTMLInputElement, IbanWidget>();
+  private ibanPending: PendingIbanFill | null = null;
   private suggestionsDeclined = false;
   private observer: MutationObserver | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -333,8 +339,8 @@ class InlineAutofillController {
       root.removeEventListener("animationend", this.handleLayoutEnd, true);
     }
     this.layoutRoots.clear();
-    for (const widget of this.widgets.values()) widget.destroy();
-    this.widgets.clear();
+    for (const widget of this.surfaces()) widget.destroy();
+    this.widgets.clear(); this.ibanWidgets.clear(); this.ibanPending = null;
   }
 
   retryAutomaticFill(): void {
@@ -356,7 +362,26 @@ class InlineAutofillController {
     }
   }
 
+  private surfaces(): (InlineWidget | IbanWidget)[] {
+    return [...this.widgets.values(), ...this.ibanWidgets.values()];
+  }
+
+  private fillIban(request: FillRequestMessage, value: string): FillOutcome {
+    const pending = this.ibanPending;
+    if (!pending || pending.id !== request.loginTargetId) return { ok: false, reason: 'target-changed' };
+    this.ibanPending = null;
+    if (this.stopped || request.documentId !== this.documentId || request.intent !== 'manual'
+      || pending.url !== this.doc.location.href || this.doc.location.origin !== request.expectedOrigin
+      || request.expectedDomain === null || !matchesTab(pending.url, request.expectedDomain)) return { ok: false, reason: 'target-changed' };
+    const input = pending.input;
+    if (!input.isConnected || input.ownerDocument !== this.doc || !isIbanField(input) || input.value !== '') return { ok: false, reason: 'no-form' };
+    setFieldValue(input, value);
+    return { ok: true };
+  }
+
   performFillRequest(request: FillRequestMessage): FillOutcome {
+    const iban = request.fields.find(field => field.kind === 'iban');
+    if (iban && request.loginTargetId !== null) return this.fillIban(request, iban.value);
     const otp = request.fields.find(field => field.kind === 'totp');
     if (otp) {
       const pending = this.totpPending;
@@ -397,6 +422,7 @@ class InlineAutofillController {
 
   clearSessionState(): void {
     this.manualLoginPending = false; this.manualLoginGeneration++;
+    this.ibanPending = null;
     this.totpGeneration++; this.totpPending = null;
     this.attemptedTotp = new WeakSet();
     this.automaticTotpUrl = null;
@@ -407,12 +433,12 @@ class InlineAutofillController {
   }
 
   invalidateSuggestions(): void {
-    for (const widget of this.widgets.values()) widget.invalidateSuggestions();
+    for (const widget of this.surfaces()) widget.invalidateSuggestions();
   }
 
   isOwnedSurface(element: Element): boolean {
     if ([...this.totpSurfaces.values()].some(surface => surface.host === element)) return true;
-    for (const widget of this.widgets.values()) {
+    for (const widget of this.surfaces()) {
       if (widget.host === element) return true;
     }
     return false;
@@ -427,7 +453,7 @@ class InlineAutofillController {
   }
 
   private readonly reposition = (): void => {
-    for (const widget of this.widgets.values()) widget.reposition();
+    for (const widget of this.surfaces()) widget.reposition();
     for (const surface of this.totpSurfaces.values()) this.positionTotpSurface(surface);
   };
 
@@ -448,7 +474,7 @@ class InlineAutofillController {
   };
 
   private readonly closeOutside = (event: Event): void => {
-    for (const widget of this.widgets.values()) {
+    for (const widget of this.surfaces()) {
       if (!event.composedPath().includes(widget.host)) widget.close();
     }
   };
@@ -538,7 +564,7 @@ class InlineAutofillController {
           this.scheduleScan();
         },
         closeOthers: () => {
-          for (const other of this.widgets.values()) if (other !== widget) other.close();
+          for (const other of this.surfaces()) if (other !== widget) other.close();
         },
         declined: () => this.suggestionsDeclined,
         decline: () => { this.suggestionsDeclined = true; },
@@ -559,6 +585,7 @@ class InlineAutofillController {
         }
       }
     }
+    this.scanIbanFields();
     this.observeOpenRoots();
     const view = this.doc.defaultView;
     const otpTargets = view && view.top === view ? discoverTotpTargets(this.doc) : [];
@@ -584,6 +611,29 @@ class InlineAutofillController {
     if (first !== undefined && this.automaticFillUrl !== currentUrl) {
       this.automaticFillUrl = currentUrl;
       void first.autoFillPreferredExact();
+    }
+  }
+
+  /** Top HTTPS document only: a bank account has no saved site, so an embedded page must never offer it. */
+  private scanIbanFields(): void {
+    const view = this.doc.defaultView;
+    const fields = view && view.top === view && this.doc.location.protocol === 'https:'
+      ? discoverIbanFields(this.doc).filter(input => !this.widgets.has(input)) : [];
+    for (const [input, widget] of this.ibanWidgets) {
+      if (fields.includes(input)) { widget.restoreHost(); continue; }
+      widget.destroy(); this.ibanWidgets.delete(input);
+    }
+    for (const input of fields) {
+      if (this.ibanWidgets.has(input)) continue;
+      const widget: IbanWidget = new IbanWidget({
+        purpose: 'iban', doc: this.doc, input, documentId: this.documentId, send: this.send,
+        locale: () => this.locale, theme: () => resolvedTheme(this.theme, this.doc.defaultView),
+        closeOthers: () => { for (const other of this.surfaces()) if (other !== widget) other.close(); },
+        declined: () => this.suggestionsDeclined, decline: () => { this.suggestionsDeclined = true; },
+        begin: () => this.ibanPending = { id: `iban-${this.nextLoginTargetId++}`, input, url: this.doc.location.href },
+      });
+      this.ibanWidgets.set(input, widget);
+      widget.mount();
     }
   }
 
@@ -684,7 +734,7 @@ class InlineAutofillController {
     const systemLanguage = chrome.i18n?.getUILanguage?.() ?? this.doc.documentElement.lang;
     this.locale = resolveUiLocale(preferences.language, systemLanguage);
     this.theme = preferences.theme;
-    for (const widget of this.widgets.values()) widget.refreshPreferences();
+    for (const widget of this.surfaces()) widget.refreshPreferences();
     for (const surface of this.totpSurfaces.values()) {
       surface.host.dataset['theme'] = resolvedTheme(this.theme, this.doc.defaultView);
       surface.button.title = message(this.locale, 'inline.open'); surface.button.setAttribute('aria-label', surface.button.title);
@@ -711,11 +761,10 @@ function createInlineTitle(doc: Document, locale: UiLocale, onClose: () => void)
   return title;
 }
 
-interface InlineWidgetOptions {
+interface InlineSurfaceOptions {
+  readonly purpose?: "iban";
   readonly doc: Document;
   readonly input: HTMLInputElement;
-  readonly loginTarget: LoginTarget;
-  readonly loginTargetId: string;
   readonly documentId: string;
   readonly send: Send;
   readonly locale: () => UiLocale;
@@ -724,6 +773,11 @@ interface InlineWidgetOptions {
   /** After the user closes the suggestions, focus alone does not reopen them until the page reloads. */
   readonly declined: () => boolean;
   readonly decline: () => void;
+}
+
+interface InlineWidgetOptions extends InlineSurfaceOptions {
+  readonly loginTarget: LoginTarget;
+  readonly loginTargetId: string;
   readonly onAutomaticFill: (entry: InlineAutofillSuggestion) => void;
   readonly onManualFill: () => number;
   readonly onManualSettled: (generation: number, success: boolean) => void;
@@ -739,25 +793,18 @@ interface PendingInlineFill {
   initialValues: string | null;
 }
 
-class InlineWidget {
+/** The launcher at one page field and its closed panel; what a row means belongs to the subclass. */
+abstract class InlineSurface<Options extends InlineSurfaceOptions> {
   readonly host: HTMLElement;
   private readonly shadow: ShadowRoot;
   private readonly button: HTMLButtonElement;
-  private readonly panel: HTMLDivElement;
-  private openGeneration = 0;
-  private automaticFillInFlight = false;
-  private automaticFillRetryRequested = false;
-  private automaticFillCompleted = false;
-  private manualFillCompleted = false;
-  private sessionGeneration = 0;
+  protected readonly panel: HTMLDivElement;
+  protected openGeneration = 0;
   private suggestionGeneration = 0;
   private suggestionsInFlight: Promise<unknown> | null = null;
-  private lastFilled: Pick<InlineAutofillSuggestion, "vaultId" | "entryId" | "name" | "updatedAt"> | null = null;
-  private destroyed = false;
-  private nextFillOperation = 0;
-  private pendingFill: PendingInlineFill | null = null;
+  protected destroyed = false;
 
-  constructor(private readonly options: InlineWidgetOptions) {
+  constructor(protected readonly options: Options) {
     const surface = createClosedSurface(options.doc, "palladin-autofill");
     this.host = surface.host;
     this.host.setAttribute("data-palladin-inline", "");
@@ -776,6 +823,315 @@ class InlineWidget {
     this.panel.hidden = true;
     this.shadow.append(this.button, this.panel);
   }
+
+  protected abstract createRow(entry: InlineAutofillSuggestion): HTMLElement;
+
+  protected offersOnFocus(): boolean { return true; }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.invalidateSuggestions();
+    this.options.input.removeEventListener("focus", this.handleFocus);
+    this.host.remove();
+    this.openGeneration += 1;
+  }
+
+  mount(): void {
+    this.refreshPreferences();
+    this.options.doc.documentElement.append(this.host);
+    this.options.input.addEventListener("focus", this.handleFocus);
+    this.button.addEventListener("pointerdown", (event) => event.preventDefault());
+    this.button.addEventListener("click", () => {
+      // Only an explicit shield click leaves the page input, dismissing its native chooser.
+      this.button.focus({ preventScroll: true });
+      void this.open("launcher");
+    });
+    this.reposition();
+    this.options.doc.defaultView?.requestAnimationFrame?.(() => this.reposition());
+  }
+
+  /** Restore only the owned host, preserving listeners, fill state and operation identity. */
+  restoreHost(): void {
+    if (this.destroyed || this.host.isConnected) return;
+    this.options.doc.documentElement.append(this.host);
+    this.reposition();
+  }
+
+  close(): void {
+    this.panel.hidden = true;
+    this.panel.replaceChildren();
+    this.openGeneration += 1;
+  }
+
+  invalidateSuggestions(): void {
+    this.suggestionGeneration += 1;
+    this.suggestionsInFlight = null;
+    this.close();
+  }
+
+  refreshPreferences(): void {
+    this.host.dataset["theme"] = this.options.theme();
+    this.button.title = message(this.options.locale(), "inline.open");
+    this.button.setAttribute("aria-label", this.button.title);
+  }
+
+  reposition(): void {
+    const rect = this.options.input.getBoundingClientRect();
+    const view = this.options.doc.defaultView;
+    if (rect.width < 40 || rect.height < 20 || rect.bottom < 0 || rect.top > (view?.innerHeight ?? 0)) {
+      this.host.style.setProperty("display", "none", "important");
+      return;
+    }
+    // Match the visual inset of common password visibility controls: derive a
+    // quiet trailing gap from the live control height instead of trusting page
+    // padding, which often reserves space for unrelated validation widgets.
+    const edgeGap = Math.min(18, Math.max(8, (rect.height - 26) / 2));
+    const hostLeft = Math.max(4, trailingLauncherLeft(this.options.input, 26, edgeGap));
+    this.host.style.setProperty("display", "block", "important");
+    this.host.style.setProperty("left", `${hostLeft}px`, "important");
+    this.host.style.setProperty("top", `${Math.max(4, rect.top + (rect.height - 26) / 2)}px`, "important");
+
+    // Keep the closed-shadow chooser inside the viewport even on narrow login
+    // columns or high browser zoom. Coordinates are relative to the launcher.
+    const viewportWidth = view?.innerWidth ?? 0;
+    if (viewportWidth > 0) {
+      const panelWidth = inlinePanelWidth(rect.width, viewportWidth);
+      this.panel.style.width = `${panelWidth}px`;
+      const desiredLeft = Math.min(
+        Math.max(12, rect.right - panelWidth),
+        Math.max(12, viewportWidth - panelWidth - 12),
+      );
+      this.panel.style.left = `${desiredLeft - hostLeft}px`;
+    }
+  }
+
+  private readonly handleFocus = (): void => {
+    // document_start can run before the page's final styles/layout. Always bind
+    // the launcher to the live field geometry immediately before showing it.
+    this.reposition();
+    // Page-authored autofocus must not open UI over the page. Automatic exact-
+    // host filling is a separate, one-shot path below; the chooser opens only
+    // for an actual browser user activation.
+    const activated = this.options.doc.defaultView?.navigator.userActivation?.isActive === true;
+    if (activated && this.offersOnFocus() && !this.options.declined()) void this.open("focus");
+  };
+
+  protected async loadSuggestions(): Promise<unknown> {
+    if (this.suggestionsInFlight !== null) return this.suggestionsInFlight;
+    const generation = this.suggestionGeneration;
+    const request = (async (): Promise<unknown> => {
+      try {
+        const raw = await this.options.send({
+          channel: INLINE_AUTOFILL_CHANNEL,
+          type: "inline/list",
+          documentId: this.options.documentId,
+          ...(this.options.purpose ? { purpose: this.options.purpose } : {}),
+        });
+        if (generation !== this.suggestionGeneration) return null;
+        return raw;
+      } catch {
+        return null;
+      }
+    })();
+    this.suggestionsInFlight = request;
+    try {
+      return await request;
+    } finally {
+      if (this.suggestionsInFlight === request) this.suggestionsInFlight = null;
+    }
+  }
+
+  private async open(source: "focus" | "launcher"): Promise<void> {
+    this.options.closeOthers();
+    this.close();
+    const generation = ++this.openGeneration;
+    if (source === "launcher") {
+      this.panel.hidden = false;
+      this.renderLoading();
+    }
+    const raw = await this.loadSuggestions();
+    if (generation !== this.openGeneration) return;
+    if (!isInlineAutofillResult(raw) || !raw.ok || raw.kind !== "suggestions") {
+      if (source === "focus") return;
+      this.panel.hidden = false;
+      this.renderStatus("inline.unavailable");
+      return;
+    }
+    if (source === "focus" && (raw.status !== "ready" || raw.entries.length === 0)) return;
+    this.panel.hidden = false;
+    if (raw.status === "locked") return this.renderSessionRequired("locked");
+    if (raw.status === "signed-out") return this.renderSessionRequired("signed-out");
+    if (raw.entries.length === 0) return this.renderStatus(this.options.purpose === "iban" ? "inline.emptyBank" : "inline.empty");
+    this.renderSuggestions(raw.entries);
+  }
+
+  private renderSessionRequired(sessionStatus: "locked" | "signed-out"): void {
+    const locked = sessionStatus === "locked";
+    const open = this.options.doc.createElement("button");
+    open.type = "button";
+    open.className = "notice-action open-palladin";
+    open.textContent = message(this.options.locale(), locked ? "inline.unlockPalladin" : "inline.signInPalladin");
+    open.addEventListener("click", () => void this.openPalladin());
+    this.renderNotice(locked ? "inline.locked" : "inline.signedOut", open,
+      locked && this.options.purpose === "iban" ? message(this.options.locale(), "inline.lockedFillDetail") : undefined);
+  }
+
+  /** One row like a suggestion: icon, a short title, one detail line and an optional action. */
+  protected renderNotice(key: NoticeKey, action?: HTMLButtonElement, detailText?: string): void {
+    const notice = NOTICES[key];
+    const row = this.options.doc.createElement("div");
+    row.className = "notice-row";
+    row.setAttribute("role", "status");
+    const line = this.options.doc.createElement("div");
+    line.className = "notice-line";
+    const icon = this.options.doc.createElement("span");
+    icon.className = "notice-icon";
+    icon.append(createIcon(this.options.doc, notice.icon, "0 0 24 24"));
+    const text = this.options.doc.createElement("span");
+    text.className = "entry-text";
+    const title = this.options.doc.createElement("strong");
+    title.textContent = message(this.options.locale(), key);
+    const detail = this.options.doc.createElement("span");
+    detail.className = "entry-name";
+    detail.textContent = detailText ?? (notice.detail ? message(this.options.locale(), notice.detail) : "");
+    text.append(title, detail);
+    line.append(icon, text);
+    row.append(line);
+    if (action) row.append(action);
+    this.panel.replaceChildren(this.createTitle(), this.createCountdown(), row);
+  }
+
+  private async openPalladin(): Promise<void> {
+    let raw: unknown;
+    try {
+      raw = await this.options.send({
+        channel: INLINE_AUTOFILL_CHANNEL,
+        type: "inline/open-palladin",
+        documentId: this.options.documentId,
+      });
+    } catch {
+      raw = null;
+    }
+    if (isInlineAutofillResult(raw) && raw.ok && raw.kind === "surface" && raw.status === "opened") {
+      this.close();
+      return;
+    }
+    this.renderStatus("inline.openFromToolbar");
+  }
+
+  private renderSuggestions(entries: readonly InlineAutofillSuggestion[]): void {
+    const title = this.createTitle();
+    const list = this.options.doc.createElement("div");
+    list.className = "list";
+    list.append(...entries.map(entry => this.createRow(entry)));
+    const from = this.panel.hidden ? 0 : this.panel.getBoundingClientRect().height;
+    this.panel.replaceChildren(title, this.createCountdown(), list);
+    this.growFrom(from);
+  }
+
+  private growFrom(from: number): void {
+    const view = this.options.doc.defaultView;
+    if (!from || typeof this.panel.animate !== "function" || view?.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const to = this.panel.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) return;
+    this.panel.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 240, easing: "ease-out" });
+  }
+
+  /** The chosen row keeps its place; its arrow turns into a spinner and the countdown stops. */
+  protected showBusy(row: HTMLElement, action: HTMLElement): void {
+    this.panel.querySelector(".inline-countdown")?.remove();
+    for (const button of this.panel.querySelectorAll<HTMLButtonElement>(".option, .submit-login")) button.disabled = true;
+    row.dataset["busy"] = "true";
+    const spinner = this.options.doc.createElement("i");
+    spinner.className = "spinner";
+    action.replaceChildren(spinner);
+  }
+
+  private renderLoading(): void {
+    const loading = this.options.doc.createElement("div");
+    loading.className = "loading";
+    loading.setAttribute("role", "status");
+    loading.setAttribute("aria-label", message(this.options.locale(), "inline.loading"));
+    // One placeholder row; the panel then grows to the real list.
+    {
+      const row = this.options.doc.createElement("div");
+      row.className = "loading-row";
+      const text = this.options.doc.createElement("span");
+      text.className = "loading-lines";
+      text.append(
+        this.options.doc.createElement("i"),
+        this.options.doc.createElement("i"),
+      );
+      const action = this.options.doc.createElement("i");
+      action.className = "loading-action";
+      row.append(text, action);
+      loading.append(row);
+    }
+    this.panel.replaceChildren(this.createTitle(), loading);
+  }
+
+  /** The menu closes itself when the countdown under the header ends, like the one-click sign-in toast. */
+  private createCountdown(): HTMLDivElement {
+    const countdown = this.options.doc.createElement("div");
+    countdown.className = "inline-countdown";
+    countdown.setAttribute("aria-hidden", "true");
+    countdown.addEventListener("animationend", () => this.close());
+    return countdown;
+  }
+
+  private createTitle(): HTMLDivElement {
+    return createInlineTitle(this.options.doc, this.options.locale(), () => { this.options.decline(); this.close(); });
+  }
+
+  protected renderStatus(key: InlineKey): void {
+    if (isNoticeKey(key)) return this.renderNotice(key);
+    const status = this.options.doc.createElement("div");
+    status.className = "status";
+    status.textContent = message(this.options.locale(), key);
+    // Progress and the brief "filled" state close on their own; every other message counts down.
+    const settled = key !== "inline.filling" && key !== "inline.filled";
+    this.panel.replaceChildren(...[this.createTitle(), settled ? this.createCountdown() : null, status]
+      .filter((node): node is HTMLDivElement => node !== null));
+  }
+
+  /** One suggestion as a button: type or site icon, name and one detail line. */
+  protected createOption(entry: InlineAutofillSuggestion, detailText: string, typeIcon: () => SVGSVGElement): HTMLButtonElement {
+    const option = this.options.doc.createElement("button");
+    option.type = "button";
+    option.className = "option";
+    const text = this.options.doc.createElement("span");
+    text.className = "entry-text";
+    const primary = this.options.doc.createElement("strong");
+    primary.textContent = entry.name;
+    const detail = this.options.doc.createElement("span");
+    detail.className = "entry-name";
+    detail.textContent = detailText;
+    text.append(primary, detail);
+    const icon = this.options.doc.createElement("span");
+    icon.className = "entry-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.append(typeIcon());
+    if (entry.iconDataUrl) {
+      const image = this.options.doc.createElement("img");
+      image.alt = "";
+      image.src = entry.iconDataUrl;
+      image.addEventListener("error", () => icon.replaceChildren(typeIcon()), { once: true });
+      icon.replaceChildren(image);
+    }
+    option.append(icon, text);
+    return option;
+  }
+}
+
+class InlineWidget extends InlineSurface<InlineWidgetOptions> {
+  private automaticFillInFlight = false;
+  private automaticFillRetryRequested = false;
+  private automaticFillCompleted = false;
+  private manualFillCompleted = false;
+  private sessionGeneration = 0;
+  private lastFilled: Pick<InlineAutofillSuggestion, "vaultId" | "entryId" | "name" | "updatedAt"> | null = null;
+  private nextFillOperation = 0;
+  private pendingFill: PendingInlineFill | null = null;
 
   /** A browser-bound delivery can consume only the exact locally initiated operation. */
   takeFillTarget(id: string): LoginTarget | null {
@@ -836,47 +1192,10 @@ class InlineWidget {
     return this.automaticFillCompleted;
   }
 
-  mount(): void {
-    this.refreshPreferences();
-    this.options.doc.documentElement.append(this.host);
-    this.options.input.addEventListener("focus", this.handleFocus);
-    this.button.addEventListener("pointerdown", (event) => event.preventDefault());
-    this.button.addEventListener("click", () => {
-      // Only an explicit shield click leaves the page input, dismissing its native chooser.
-      this.button.focus({ preventScroll: true });
-      void this.open("launcher");
-    });
-    this.reposition();
-    this.options.doc.defaultView?.requestAnimationFrame?.(() => this.reposition());
-  }
-
-  /** Restore only the owned host, preserving listeners, fill state and operation identity. */
-  restoreHost(): void {
-    if (this.destroyed || this.host.isConnected) return;
-    this.options.doc.documentElement.append(this.host);
-    this.reposition();
-  }
-
-  destroy(): void {
+  override destroy(): void {
     discardAutomaticFillProvenance(this.options.loginTarget);
-    this.destroyed = true;
     this.invalidatePendingFill();
-    this.invalidateSuggestions();
-    this.options.input.removeEventListener("focus", this.handleFocus);
-    this.host.remove();
-    this.openGeneration += 1;
-  }
-
-  close(): void {
-    this.panel.hidden = true;
-    this.panel.replaceChildren();
-    this.openGeneration += 1;
-  }
-
-  invalidateSuggestions(): void {
-    this.suggestionGeneration += 1;
-    this.suggestionsInFlight = null;
-    this.close();
+    super.destroy();
   }
 
   checkFilledEntryChange(): boolean {
@@ -935,53 +1254,6 @@ class InlineWidget {
     this.renderNotice("inline.passwordUpdated", fill, [entry.name, entry.username].filter(Boolean).join(" · "));
   }
 
-  refreshPreferences(): void {
-    this.host.dataset["theme"] = this.options.theme();
-    this.button.title = message(this.options.locale(), "inline.open");
-    this.button.setAttribute("aria-label", this.button.title);
-  }
-
-  reposition(): void {
-    const rect = this.options.input.getBoundingClientRect();
-    const view = this.options.doc.defaultView;
-    if (rect.width < 40 || rect.height < 20 || rect.bottom < 0 || rect.top > (view?.innerHeight ?? 0)) {
-      this.host.style.setProperty("display", "none", "important");
-      return;
-    }
-    // Match the visual inset of common password visibility controls: derive a
-    // quiet trailing gap from the live control height instead of trusting page
-    // padding, which often reserves space for unrelated validation widgets.
-    const edgeGap = Math.min(18, Math.max(8, (rect.height - 26) / 2));
-    const hostLeft = Math.max(4, trailingLauncherLeft(this.options.input, 26, edgeGap));
-    this.host.style.setProperty("display", "block", "important");
-    this.host.style.setProperty("left", `${hostLeft}px`, "important");
-    this.host.style.setProperty("top", `${Math.max(4, rect.top + (rect.height - 26) / 2)}px`, "important");
-
-    // Keep the closed-shadow chooser inside the viewport even on narrow login
-    // columns or high browser zoom. Coordinates are relative to the launcher.
-    const viewportWidth = view?.innerWidth ?? 0;
-    if (viewportWidth > 0) {
-      const panelWidth = inlinePanelWidth(rect.width, viewportWidth);
-      this.panel.style.width = `${panelWidth}px`;
-      const desiredLeft = Math.min(
-        Math.max(12, rect.right - panelWidth),
-        Math.max(12, viewportWidth - panelWidth - 12),
-      );
-      this.panel.style.left = `${desiredLeft - hostLeft}px`;
-    }
-  }
-
-  private readonly handleFocus = (): void => {
-    // document_start can run before the page's final styles/layout. Always bind
-    // the launcher to the live field geometry immediately before showing it.
-    this.reposition();
-    // Page-authored autofocus must not open UI over the page. Automatic exact-
-    // host filling is a separate, one-shot path below; the chooser opens only
-    // for an actual browser user activation.
-    const activated = this.options.doc.defaultView?.navigator.userActivation?.isActive === true;
-    if (activated && !this.options.declined()) void this.open("focus");
-  };
-
   /**
    * Fill once when a standard login form appears. The worker orders exact-host
    * results by session recency first and deterministic first match second.
@@ -1028,160 +1300,28 @@ class InlineWidget {
     }
   }
 
-  private async loadSuggestions(): Promise<unknown> {
-    if (this.suggestionsInFlight !== null) return this.suggestionsInFlight;
-    const generation = this.suggestionGeneration;
-    const request = (async (): Promise<unknown> => {
-      try {
-        const raw = await this.options.send({
-          channel: INLINE_AUTOFILL_CHANNEL,
-          type: "inline/list",
-          documentId: this.options.documentId,
-        });
-        if (generation !== this.suggestionGeneration) return null;
-        return raw;
-      } catch {
-        return null;
-      }
-    })();
-    this.suggestionsInFlight = request;
-    try {
-      return await request;
-    } finally {
-      if (this.suggestionsInFlight === request) this.suggestionsInFlight = null;
-    }
-  }
-
-  private async open(source: "focus" | "launcher"): Promise<void> {
-    this.options.closeOthers();
-    this.close();
-    const generation = ++this.openGeneration;
-    if (source === "launcher") {
-      this.panel.hidden = false;
-      this.renderLoading();
-    }
-    const raw = await this.loadSuggestions();
-    if (generation !== this.openGeneration) return;
-    if (!isInlineAutofillResult(raw) || !raw.ok || raw.kind !== "suggestions") {
-      if (source === "focus") return;
-      this.panel.hidden = false;
-      this.renderStatus("inline.unavailable");
-      return;
-    }
-    if (source === "focus" && (raw.status !== "ready" || raw.entries.length === 0)) return;
-    this.panel.hidden = false;
-    if (raw.status === "locked") return this.renderSessionRequired("locked");
-    if (raw.status === "signed-out") return this.renderSessionRequired("signed-out");
-    if (raw.entries.length === 0) return this.renderStatus("inline.empty");
-    this.renderSuggestions(raw.entries);
-  }
-
-  private renderSessionRequired(sessionStatus: "locked" | "signed-out"): void {
-    const locked = sessionStatus === "locked";
-    const open = this.options.doc.createElement("button");
-    open.type = "button";
-    open.className = "notice-action open-palladin";
-    open.textContent = message(this.options.locale(), locked ? "inline.unlockPalladin" : "inline.signInPalladin");
-    open.addEventListener("click", () => void this.openPalladin());
-    this.renderNotice(locked ? "inline.locked" : "inline.signedOut", open);
-  }
-
-  /** One row like a suggestion: icon, a short title, one detail line and an optional action. */
-  private renderNotice(key: NoticeKey, action?: HTMLButtonElement, detailText?: string): void {
-    const notice = NOTICES[key];
+  protected createRow(entry: InlineAutofillSuggestion): HTMLElement {
     const row = this.options.doc.createElement("div");
-    row.className = "notice-row";
-    row.setAttribute("role", "status");
-    const line = this.options.doc.createElement("div");
-    line.className = "notice-line";
-    const icon = this.options.doc.createElement("span");
-    icon.className = "notice-icon";
-    icon.append(createIcon(this.options.doc, notice.icon, "0 0 24 24"));
-    const text = this.options.doc.createElement("span");
-    text.className = "entry-text";
-    const title = this.options.doc.createElement("strong");
-    title.textContent = message(this.options.locale(), key);
-    const detail = this.options.doc.createElement("span");
-    detail.className = "entry-name";
-    detail.textContent = detailText ?? (notice.detail ? message(this.options.locale(), notice.detail) : "");
-    text.append(title, detail);
-    line.append(icon, text);
-    row.append(line);
-    if (action) row.append(action);
-    this.panel.replaceChildren(this.createTitle(), this.createCountdown(), row);
-  }
-
-  private async openPalladin(): Promise<void> {
-    let raw: unknown;
-    try {
-      raw = await this.options.send({
-        channel: INLINE_AUTOFILL_CHANNEL,
-        type: "inline/open-palladin",
-        documentId: this.options.documentId,
-      });
-    } catch {
-      raw = null;
-    }
-    if (isInlineAutofillResult(raw) && raw.ok && raw.kind === "surface" && raw.status === "opened") {
-      this.close();
-      return;
-    }
-    this.renderStatus("inline.openFromToolbar");
-  }
-
-  private renderSuggestions(entries: readonly InlineAutofillSuggestion[]): void {
-    const title = this.createTitle();
-    const list = this.options.doc.createElement("div");
-    list.className = "list";
-    for (const entry of entries) {
-      const label = entry.name;
-      const row = this.options.doc.createElement("div");
-      row.className = "option-row";
-      const option = this.options.doc.createElement("button");
-      option.type = "button";
-      option.className = "option";
-      const text = this.options.doc.createElement("span");
-      text.className = "entry-text";
-      const primary = this.options.doc.createElement("strong");
-      primary.textContent = label;
-      text.append(primary);
-      const detail = this.options.doc.createElement("span");
-      detail.className = "entry-name";
-      const passkey = entry.kind === "passkey";
-      detail.textContent = passkey ? `${message(this.options.locale(), "entry.typePasskey")} · ${suggestionDetail(entry)}` : suggestionDetail(entry);
-      text.append(detail);
-      const typeIcon = () => passkey ? createPasskeyIcon(this.options.doc) : createCredentialIcon(this.options.doc);
-      const icon = this.options.doc.createElement("span");
-      icon.className = "entry-icon";
-      icon.setAttribute("aria-hidden", "true");
-      icon.append(typeIcon());
-      if (entry.iconDataUrl) {
-        const image = this.options.doc.createElement("img");
-        image.alt = "";
-        image.src = entry.iconDataUrl;
-        image.addEventListener("error", () => icon.replaceChildren(typeIcon()), { once: true });
-        icon.replaceChildren(image);
-      }
-      option.append(icon, text);
-      const submit = this.options.doc.createElement("button");
-      submit.type = "button";
-      submit.className = "submit-login";
-      submit.title = message(this.options.locale(), passkey ? "passkey.signInTitle" : "inline.fillAndLogin");
-      submit.setAttribute("aria-label", `${submit.title}: ${entry.username || entry.name}`);
-      submit.append(createIcon(this.options.doc, "M3 8h9M8.5 4.5 12 8l-3.5 3.5", "0 0 16 16"));
-      const choose = (submitAfterFill: boolean) => {
-        this.showBusy(row, submit);
-        if (passkey) { void this.signInWithPasskey(entry); return; }
-        void this.fill(entry, submitAfterFill, false, true);
-      };
-      option.addEventListener("click", () => choose(false));
-      submit.addEventListener("click", () => choose(true));
-      row.append(option, submit);
-      list.append(row);
-    }
-    const from = this.panel.hidden ? 0 : this.panel.getBoundingClientRect().height;
-    this.panel.replaceChildren(title, this.createCountdown(), list);
-    this.growFrom(from);
+    row.className = "option-row";
+    const passkey = entry.kind === "passkey";
+    const option = this.createOption(entry,
+      passkey ? `${message(this.options.locale(), "entry.typePasskey")} · ${suggestionDetail(entry)}` : suggestionDetail(entry),
+      () => passkey ? createPasskeyIcon(this.options.doc) : createCredentialIcon(this.options.doc));
+    const submit = this.options.doc.createElement("button");
+    submit.type = "button";
+    submit.className = "submit-login";
+    submit.title = message(this.options.locale(), passkey ? "passkey.signInTitle" : "inline.fillAndLogin");
+    submit.setAttribute("aria-label", `${submit.title}: ${entry.username || entry.name}`);
+    submit.append(createIcon(this.options.doc, "M3 8h9M8.5 4.5 12 8l-3.5 3.5", "0 0 16 16"));
+    const choose = (submitAfterFill: boolean) => {
+      this.showBusy(row, submit);
+      if (passkey) { void this.signInWithPasskey(entry); return; }
+      void this.fill(entry, submitAfterFill, false, true);
+    };
+    option.addEventListener("click", () => choose(false));
+    submit.addEventListener("click", () => choose(true));
+    row.append(option, submit);
+    return row;
   }
 
   /** One click signs the page's pending request; no field is written. */
@@ -1192,60 +1332,6 @@ class InlineWidget {
     if (this.destroyed || generation !== this.openGeneration) return;
     if (isInlineAutofillResult(raw) && raw.ok && raw.kind === "fill" && raw.status === "filled") this.close();
     else this.renderStatus("inline.unavailable");
-  }
-
-  private growFrom(from: number): void {
-    const view = this.options.doc.defaultView;
-    if (!from || typeof this.panel.animate !== "function" || view?.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const to = this.panel.getBoundingClientRect().height;
-    if (Math.abs(to - from) < 1) return;
-    this.panel.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 240, easing: "ease-out" });
-  }
-
-  /** The chosen row keeps its place; its arrow turns into a spinner and the countdown stops. */
-  private showBusy(row: HTMLElement, submit: HTMLButtonElement): void {
-    this.panel.querySelector(".inline-countdown")?.remove();
-    for (const button of this.panel.querySelectorAll<HTMLButtonElement>(".option, .submit-login")) button.disabled = true;
-    row.dataset["busy"] = "true";
-    const spinner = this.options.doc.createElement("i");
-    spinner.className = "spinner";
-    submit.replaceChildren(spinner);
-  }
-
-  private renderLoading(): void {
-    const loading = this.options.doc.createElement("div");
-    loading.className = "loading";
-    loading.setAttribute("role", "status");
-    loading.setAttribute("aria-label", message(this.options.locale(), "inline.loading"));
-    // One placeholder row; the panel then grows to the real list.
-    {
-      const row = this.options.doc.createElement("div");
-      row.className = "loading-row";
-      const text = this.options.doc.createElement("span");
-      text.className = "loading-lines";
-      text.append(
-        this.options.doc.createElement("i"),
-        this.options.doc.createElement("i"),
-      );
-      const action = this.options.doc.createElement("i");
-      action.className = "loading-action";
-      row.append(text, action);
-      loading.append(row);
-    }
-    this.panel.replaceChildren(this.createTitle(), loading);
-  }
-
-  /** The menu closes itself when the countdown under the header ends, like the one-click sign-in toast. */
-  private createCountdown(): HTMLDivElement {
-    const countdown = this.options.doc.createElement("div");
-    countdown.className = "inline-countdown";
-    countdown.setAttribute("aria-hidden", "true");
-    countdown.addEventListener("animationend", () => this.close());
-    return countdown;
-  }
-
-  private createTitle(): HTMLDivElement {
-    return createInlineTitle(this.options.doc, this.options.locale(), () => { this.options.decline(); this.close(); });
   }
 
   private async fill(
@@ -1350,16 +1436,61 @@ class InlineWidget {
       if (this.pendingFill === operation) this.invalidatePendingFill();
     }
   }
+}
 
-  private renderStatus(key: InlineKey): void {
-    if (isNoticeKey(key)) return this.renderNotice(key);
-    const status = this.options.doc.createElement("div");
-    status.className = "status";
-    status.textContent = message(this.options.locale(), key);
-    // Progress and the brief "filled" state close on their own; every other message counts down.
-    const settled = key !== "inline.filling" && key !== "inline.filled";
-    this.panel.replaceChildren(...[this.createTitle(), settled ? this.createCountdown() : null, status]
-      .filter((node): node is HTMLDivElement => node !== null));
+interface PendingIbanFill { readonly id: string; readonly input: HTMLInputElement; readonly url: string }
+
+interface IbanWidgetOptions extends InlineSurfaceOptions {
+  readonly purpose: "iban";
+  /** Registers the one field and page a worker delivery may write to. */
+  readonly begin: () => PendingIbanFill;
+}
+
+/** Saved bank accounts at an empty IBAN field: filled only by an explicit choice, never over a value, never submitted. */
+class IbanWidget extends InlineSurface<IbanWidgetOptions> {
+  override mount(): void {
+    super.mount();
+    this.options.input.addEventListener("input", this.handleInput);
+  }
+
+  override destroy(): void {
+    this.options.input.removeEventListener("input", this.handleInput);
+    super.destroy();
+  }
+
+  override reposition(): void {
+    if (this.options.input.value === "") return super.reposition();
+    this.host.style.setProperty("display", "none", "important");
+  }
+
+  protected override offersOnFocus(): boolean { return this.options.input.value === ""; }
+
+  private readonly handleInput = (): void => {
+    if (this.options.input.value !== "") this.close();
+    this.reposition();
+  };
+
+  protected createRow(entry: InlineAutofillSuggestion): HTMLElement {
+    const row = this.options.doc.createElement("div");
+    row.className = "option-row";
+    const option = this.createOption(entry, suggestionDetail(entry), () => createTypeIcon(this.options.doc, BANK_GLYPH));
+    option.addEventListener("click", () => {
+      this.showBusy(row, option.querySelector<HTMLElement>(".entry-icon")!);
+      void this.fill(entry);
+    });
+    row.append(option);
+    return row;
+  }
+
+  private async fill(entry: InlineAutofillSuggestion): Promise<void> {
+    const generation = this.openGeneration;
+    const raw = await this.options.send({ channel: INLINE_AUTOFILL_CHANNEL, type: "inline/fill", purpose: "iban", intent: "manual",
+      documentId: this.options.documentId, vaultId: entry.vaultId, entryId: entry.entryId, scope: "exact",
+      loginTargetId: this.options.begin().id }).catch(() => null);
+    if (this.destroyed || generation !== this.openGeneration) return;
+    const status = isInlineAutofillResult(raw) && raw.ok && raw.kind === "fill" ? raw.status : "unavailable";
+    if (status === "filled") this.close();
+    else this.renderStatus(status === "no-form" ? "inline.noForm" : status === "blocked" ? "inline.blocked" : "inline.unavailable");
   }
 }
 
@@ -1417,7 +1548,11 @@ function createCredentialIcon(doc: Document): SVGSVGElement {
 }
 
 function createPasskeyIcon(doc: Document): SVGSVGElement {
-  const icon = createIcon(doc, PASSKEY_GLYPH, "0 0 24 24");
+  return createTypeIcon(doc, PASSKEY_GLYPH);
+}
+
+function createTypeIcon(doc: Document, glyph: string): SVGSVGElement {
+  const icon = createIcon(doc, glyph, "0 0 24 24");
   icon.setAttribute("class", "credential-icon");
   return icon;
 }
@@ -1528,7 +1663,7 @@ function isAutomaticCandidate(
   continuation: { readonly vaultId: string; readonly entryId: string } | undefined,
 ): boolean {
   // A passkey is used only after a click.
-  if (entry.kind === "passkey") return false;
+  if (entry.kind !== undefined) return false;
   if (continuation !== undefined) return entry.vaultId === continuation.vaultId && entry.entryId === continuation.entryId;
   return entry.match === 'exact';
 }

@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT } from '../../background/vault/entry-metadata';
+import { ENTRY_TYPE_BANK_ACCOUNT, ENTRY_TYPE_CREDENTIAL, ENTRY_TYPE_CREDIT_CARD, ENTRY_TYPE_KEY, ENTRY_TYPE_PASSKEY, ENTRY_TYPE_SCRIPT } from '../../background/vault/entry-metadata';
 import { SHARE_SAVE_FRAME_CHANNEL, type ShareSaveFrameCommand, type ShareSaveFrameResult, type ShareSaveReview } from '../../shared/messaging/share-save';
 import { FilterSelect } from '../components/FilterSelect';
 import { useI18n } from '../i18n';
 import { CaptureReview, type CaptureReviewStage } from './CaptureReview';
 
 const ENTRY_TYPES = { key: ENTRY_TYPE_KEY, credential: ENTRY_TYPE_CREDENTIAL, script: ENTRY_TYPE_SCRIPT,
-  creditCard: ENTRY_TYPE_CREDIT_CARD, passkey: ENTRY_TYPE_PASSKEY } as const;
+  creditCard: ENTRY_TYPE_CREDIT_CARD, passkey: ENTRY_TYPE_PASSKEY, bankAccount: ENTRY_TYPE_BANK_ACCOUNT } as const;
 
 /** The page gets no answer from this window; a save refused before its request can be retried until the handoff expires. */
 export function ShareSaveCapturePrompt({ review, send, onDone }: {

@@ -53,6 +53,8 @@ jobs:
         run: node tests/browser/capture-review-motion.mjs
       - name: Verify payment CVC is never a login-password target
         run: node tests/browser/capturelab-card.mjs
+      - name: Check bank account capture and fill
+        run: npm run test:browser:bank-account
       - name: Verify generated password fill without local history
         run: npm run test:browser:generator
       - name: Verify trusted multi-step and formless capture

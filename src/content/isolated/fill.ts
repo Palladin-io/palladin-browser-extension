@@ -12,6 +12,7 @@ type FillControl = HTMLInputElement | HTMLTextAreaElement;
 import { isFillable, isCurrentLoginTarget, loginTargetFor, type LoginTarget } from './credential-form-analysis';
 import { credentialScopeFor, hasLoginActionLabel, isVisibleScopeHint } from './login-controls';
 import { hasPaymentAutocomplete } from './form-semantics';
+import { untargetedIbanField } from './iban-target';
 import { composedForm, composedParent, queryOpenElements } from './open-dom';
 export { isFillable, isCurrentLoginTarget, loginTargetFor, type LoginTarget } from './credential-form-analysis';
 
@@ -63,7 +64,7 @@ function usernameFieldFor(
 }
 
 /** Set a controlled input's value so React/Vue-style frameworks observe the change. */
-function setFieldValue(input: FillControl, value: string): void {
+export function setFieldValue(input: FillControl, value: string): void {
   const setter = Object.getOwnPropertyDescriptor(
     input instanceof HTMLTextAreaElement
       ? HTMLTextAreaElement.prototype
@@ -91,6 +92,14 @@ export function performFill(doc: Document, fields: readonly FillField[]): FillOu
       : firstFillablePassword(doc);
     if (!target) return { ok: false, reason: "no-form" };
     setFieldValue(target, generated.value);
+    return { ok: true };
+  }
+
+  const iban = fields.find((field) => field.kind === "iban");
+  if (iban) {
+    const target = untargetedIbanField(doc);
+    if (!target) return { ok: false, reason: "no-form" };
+    setFieldValue(target, iban.value);
     return { ok: true };
   }
 

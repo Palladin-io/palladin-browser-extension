@@ -1,5 +1,7 @@
 import { currentVaultPlaintext, defaultCredentialAgentFieldAccess, parseOtpauthUri, passkeyFromEntryShare, wipe } from '@palladin/crypto';
+import { isIban } from '@shared/iban';
 import { PASSKEY_AGENT_FIELD_ACCESS } from '../passkey/requests';
+import { bankAccountMemberSecret } from './bank-account';
 import { shareSnapshot, type ShareSnapshot } from '../../shared/messaging/share-save';
 
 type AgentFieldAccess = currentVaultPlaintext.AgentFieldAccess;
@@ -88,6 +90,13 @@ export function sharedCopySecret(raw: unknown): MemberSecretV1 {
     secret = { ...common, entryType: 'passkey', agentFieldAccess: policy, content: {
       ...passkey, notes: value('notes'), customFields,
     } };
+  } else if (source.entryType === 'bankAccount') {
+    const iban = value('bankAccount.iban');
+    if (!iban || !isIban(iban)) throw new Error('Invalid shared copy');
+    secret = bankAccountMemberSecret({ ...common, content: {
+      iban, accountHolder: value('bankAccount.accountHolder'), bankName: value('bankAccount.bankName'),
+      bic: value('bankAccount.bic'), notes: value('notes'), customFields,
+    } });
   } else {
     const cardholderName = value('creditCard.cardholderName');
     const cardNumber = value('creditCard.cardNumber');
