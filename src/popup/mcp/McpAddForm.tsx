@@ -8,10 +8,10 @@ import { Button } from '../components/Button';
 import { EntryIcon } from '../components/EntryIcon';
 import { EntryIconPicker } from '../components/EntryIconPicker';
 import { FilterSelect } from '../components/FilterSelect';
-import { PopupIcon } from '../components/PopupIcon';
 import { RelativeTime } from '../components/RelativeTime';
 import { Spinner } from '../components/Spinner';
 import { EntryField, EntryTextArea, type EntryType } from '../entries/AddEntryForm';
+import { EntryCreateHeader } from '../entries/EntryCreateHeader';
 import { useI18n, type TranslationKey } from '../i18n';
 import type { WorkspaceClient } from '../workspace/client';
 import { hasMcpAccess, removeMcpAccess, requestMcpAccess } from './access';
@@ -195,17 +195,8 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
 
   return (
     <form className="entry-form" onSubmit={event => { event.preventDefault(); if (busy === null && step !== 'detecting') submit(); }}>
-      <div className="entry-create-header">
-        <button type="button" className="link-btn" disabled={busy === 'save'} onClick={leave}><PopupIcon name="back" />{t('common.back')}</button>
-        {editing ? <strong>{editing.name}</strong> : <FilterSelect aria-label={t('entry.type')} value="mcp" disabled={busy !== null} onValueChange={value => { if (value !== 'mcp') { void act('discard'); onTypeChange(value as EntryType); } }}>
-          <option value="credential">{t('entry.typeCredential')}</option>
-          <option value="key">{t('entry.typeKey')}</option>
-          <option value="script">{t('entry.typeScript')}</option>
-          <option value="creditCard">{t('entry.typeCard')}</option>
-          <option value="bankAccount">{t('entry.typeBank')}</option>
-          <option value="mcp">{t('mcp.server')}</option>
-        </FilterSelect>}
-      </div>
+      <EntryCreateHeader type="mcp" mcp disabled={busy !== null} backDisabled={busy === 'save'} editingName={editing?.name} onBack={leave}
+        onTypeChange={value => { if (value !== 'mcp') { void act('discard'); onTypeChange(value); } }} />
       <div className="entry-create-scroll"><div className="entry-create-fields"><div className="capture-more-contents"><div>
         {step === 'url' ? <>
           <EntryTextArea label={t('mcp.source')} value={source} onChange={value => { setSource(value); setError(null); if (view) void act('discard'); }} required maxLength={MAX_MCP_SOURCE} monospace />
@@ -255,9 +246,9 @@ export function McpAddForm({ client, resume, entries, onBack, onTypeChange, onSa
           : shownError ? <p ref={revealAlert} className="entry-status vault-error" role="alert">{t(shownError)}</p> : null}
       </div></div></div></div>
       <div className="entry-create-footer">
-        {step === 'waiting' ? <Button variant="subtle" onClick={() => void act('cancel-sign-in')}>{t('common.cancel')}</Button>
-          : step === 'signin' || step === 'denied' ? <Button variant="subtle" onClick={() => void act('use-key')}>{t('mcp.useApiKey')}</Button>
-            : <Button variant="subtle" disabled={busy === 'save'} onClick={leave}>{t('common.cancel')}</Button>}
+        {step === 'waiting' ? <Button variant="secondary" onClick={() => void act('cancel-sign-in')}>{t('common.cancel')}</Button>
+          : step === 'signin' || step === 'denied' ? <Button variant="secondary" onClick={() => void act('use-key')}>{t('mcp.useApiKey')}</Button>
+            : <Button variant="secondary" disabled={busy === 'save'} onClick={leave}>{t('common.cancel')}</Button>}
         {step === 'url' || step === 'offered' || step === 'detecting' ? <Button type="submit" loading={running} disabled={step === 'detecting'}>{t('mcp.continue')}</Button>
           : step === 'signin' ? <Button type="submit">{t(offered?.available ? 'mcp.connect' : 'vault.openWebPanel')}</Button>
             : step === 'waiting' ? <Button type="submit">{t('mcp.reopenWindow')}</Button>

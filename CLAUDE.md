@@ -125,6 +125,9 @@ add or change such a surface, add or update its entry in
 and check it there in both themes. The popup itself is covered by
 `design/workbench/extension.html`, not by this map.
 
+New Entry type: follow `docs/ADDING-ENTRY-TYPE.md`. Every type a member can add by
+hand must appear in the type list beside the Add entry form.
+
 Extension references: start with `docs/COMPONENT-CATALOG.md`, then
 `docs/POPUP-DESIGN.md` and the selected component source/current consumer.
 Style sources are `src/popup/popup.css`, `src/popup/redesign.css` and

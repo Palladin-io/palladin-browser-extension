@@ -644,6 +644,7 @@
   "share.createdAt": "Created",
   "share.recipient": "Recipient",
   "share.entryLinks": "All links for this entry",
+  "icon.label": "Icon",
   "icon.choose": "Choose icon",
   "icon.symbols": "Symbols",
   "icon.services": "Services",
