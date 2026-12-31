@@ -3,6 +3,7 @@ import { SECRET_CAPTURE_CHANNEL, type SecretCaptureContentCommand } from '@share
 import type { SecretCandidate } from '@shared/messaging/secret-capture';
 import { detectSecretCandidates, type SecretDetectionOptions } from './secret-detection';
 import { composedForm } from './open-dom';
+import { normalizeIban } from '@shared/iban';
 import { startsLikeIban, typedBankAccount } from './iban-target';
 import { SecretCaptureNotice } from './secret-notice';
 interface Options {
@@ -20,6 +21,8 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
   let ibanTimer: ReturnType<typeof setTimeout> | undefined;
   /** The field the user is typing an IBAN into. A number placed there by the page or by Palladin is never offered. */
   let ibanField: HTMLInputElement | null = null;
+  /** The number as of the last trusted input. A mask may regroup it later, but may not change it. */
+  let typedIban = '';
   let touched = new WeakSet<Element>();
   const cardScopes = new WeakMap<Element, string>();
   const cardScopeId = (group: Element): string => {
@@ -80,7 +83,7 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
       if (target === ibanField && ibanTimer === undefined) ibanField = null;
       return;
     }
-    if (startsLikeIban(target.value)) ibanField = target;
+    if (startsLikeIban(target.value)) { ibanField = target; typedIban = normalizeIban(target.value); }
     else if (target === ibanField) ibanField = null;
     const field = ibanField;
     if (!field || field !== target && (composedForm(field) === null || composedForm(field) !== composedForm(target))) return;
@@ -89,7 +92,7 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
       ibanTimer = undefined;
       if (stopped || field !== ibanField || new URL(url()).protocol !== 'https:') return;
       const candidate = typedBankAccount(field);
-      if (!candidate) return;
+      if (!candidate || candidate.iban !== typedIban) return;
       if (locked) showNotice(true); else void observe(candidate, revision);
     }, 350);
   }
@@ -169,7 +172,7 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
   for (const type of ['input','change','blur','click']) doc.addEventListener(type, trusted, true);
   async function refresh(unlocked?: boolean): Promise<void> {
     const epoch = ++revision; action = null; generatedScopes.clear(); touched = new WeakSet();
-    ibanField = null; if (ibanTimer !== undefined) clearTimeout(ibanTimer); ibanTimer = undefined;
+    ibanField = null; typedIban = ''; if (ibanTimer !== undefined) clearTimeout(ibanTimer); ibanTimer = undefined;
     if (cardTimer !== undefined) clearTimeout(cardTimer);
     if (timer !== undefined) clearTimeout(timer);
     const wasLocked = locked; enabled = false; locked = false;
@@ -190,7 +193,7 @@ export function startSecretCapture(doc: Document, documentId: string, options: O
     isOwnedSurface: (element: Element) => notice.isOwnedSurface(element),
     stop() {
       stopped = true; revision++; enabled = false; locked = false; action = null; generatedScopes.clear(); noticeId = undefined;
-      ibanField = null; if (ibanTimer !== undefined) clearTimeout(ibanTimer);
+      ibanField = null; typedIban = ''; if (ibanTimer !== undefined) clearTimeout(ibanTimer);
       observer.disconnect(); if (cardTimer !== undefined) clearTimeout(cardTimer); if (timer !== undefined) clearTimeout(timer);
       for (const type of ['input','change','blur','click']) doc.removeEventListener(type, trusted, true);
       notice.stop();

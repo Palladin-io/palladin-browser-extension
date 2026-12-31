@@ -162,6 +162,16 @@ describe('IBAN typed on a page', () => {
     expect(page.candidates()).toEqual([]);
     page.capture.stop();
   });
+  it('drops a number the page changed before the pause ended, but accepts regrouping', async () => {
+    const page = await start();
+    page.type('PL61'); page.type(IBAN, 'input', false); await page.wait();
+    page.type('PL61'); input('input').value = IBAN; await page.wait();
+    page.type('Ada', '[name=accountHolder]'); await page.wait();
+    expect(page.candidates()).toEqual([]);
+    page.type(IBAN); page.type(TYPED, 'input', false); await page.wait();
+    expect(page.candidates()).toEqual([{ kind: 'bankAccount', iban: IBAN, accountHolder: 'Ada' }]);
+    page.capture.stop();
+  });
   it('sends nothing while locked', async () => {
     const page = await start('locked');
     page.type(TYPED); await page.wait();
