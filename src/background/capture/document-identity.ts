@@ -16,3 +16,16 @@ export function captureTopDocumentKey(source: CaptureDocumentIdentity & {
 }): string {
     return source.legacyTopRouteId ? `legacy:${source.legacyTopRouteId}` : source.topDocumentId ?? '';
 }
+export function sameHttpsOrigin(left: string, right: string): boolean {
+  try {
+    const first = new URL(left);
+    const second = new URL(right);
+    return (
+      first.protocol === "https:" &&
+      second.protocol === "https:" &&
+      first.origin === second.origin
+    );
+  } catch {
+    return false;
+  }
+}
