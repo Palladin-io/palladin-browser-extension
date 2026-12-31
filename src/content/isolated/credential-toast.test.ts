@@ -137,7 +137,9 @@ describe("credential capture toast", () => {
     toast.show({ status: 'stale' });
     expect(document.querySelector('palladin-capture')).toBeNull();
     toast.show({ status: 'prompt', prompt: view });
-    await vi.advanceTimersByTimeAsync(180000);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(document.querySelector('palladin-capture')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
     expect(document.querySelector('palladin-capture')).toBeNull();
   });
 });
