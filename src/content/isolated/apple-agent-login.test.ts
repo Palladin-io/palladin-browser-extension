@@ -137,3 +137,14 @@ it.each(['extra-field', 'competing-action'])('rejects the observed password step
   if (mutation === 'competing-action') action.after(action.cloneNode(true));
   expect(live.inspect(url)).toBeNull();
 });
+
+it.each([null, 'off'])('still compares the detector-bound account when its autocomplete is %s', async autocomplete => {
+  const { username, password, clicked, live } = observedPasswordStep();
+  if (autocomplete === null) username.removeAttribute('autocomplete'); else username.setAttribute('autocomplete', autocomplete);
+  username.value = 'different@example.test';
+  const plan = live.inspect(url)!;
+  expect(plan.steps[0]!.fields.map(field => field.entryFieldId)).toEqual(['credential.username', 'credential.password']);
+  expect((await live.fillDeferred(fillMessage(plan))).ok).toBe(false);
+  expect(password.value).toBe('');
+  expect(clicked).not.toHaveBeenCalled();
+});

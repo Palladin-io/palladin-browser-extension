@@ -43,10 +43,12 @@ export class LiveLogin {
     const scope = credentialScopeFor(fields[0]!.input);
     const action = bindings.find(binding => binding.selector === normal.steps[0]!.submit.selector)?.element;
     if (!scope || !action || !(isNativeLoginAction(action) || isCustomLoginAction(action))) return null;
-    const carriedIdentities = () => scopeInputs(scope).filter(input => isIdentifiedUsername(input)
-      && !isSubscriptionIdentity(input) && !isEmailConfirmationControl(input)
-      && (input.disabled || input.readOnly || input === accountIdentity));
+    const carriedIdentities = () => scopeInputs(scope).filter(input => input === accountIdentity
+      || (isIdentifiedUsername(input) && !isSubscriptionIdentity(input) && !isEmailConfirmationControl(input)
+        && (input.disabled || input.readOnly)));
     const identities = carriedIdentities();
+    // A detector-bound account must be compared; never fall back to a password-only plan.
+    if (accountIdentity && !identities.includes(accountIdentity)) return null;
     const identity = identities[0];
     if (identities.length > 1 || (identity && (fields.some(field => field.fieldId === 'credential.username')
       || !this.dom.isVisible(identity) || !isVisibleScopeHint(identity)))) return null;
