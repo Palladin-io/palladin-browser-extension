@@ -3,14 +3,14 @@ import { AuthClient } from '../session/auth-client';
 import { AutoLock } from '../session/auto-lock';
 import { SessionManager } from '../session/session-manager';
 import { SessionStore } from '../session/session-store';
-import { buildTestAccount, FakeAccountSecretDevice, FakeAlarms, FakeStorageArea, mockBackend } from '../session/test-support';
+import { buildTestAccount, FakeAccountSecretDevice, FakeAlarms, FakeStorageArea, mockBackend, secretKeyScope } from '../session/test-support';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetModules(); });
 describe('capture termination at the actual session boundary', () => {
   it.each(['lock','logout'] as const)('drops candidates and publishes editor invalidation before awaited manual %s closing', async action => {
     const account = await buildTestAccount(); const storage = new FakeStorageArea(); const alarms = new FakeAlarms();
     // In-memory device: sign-out forgets the Secret Key while this test fakes timers.
-    const accountSecrets = new FakeAccountSecretDevice(); await accountSecrets.store(account.accountId, account.accountSecret);
+    const accountSecrets = new FakeAccountSecretDevice(); await accountSecrets.store(secretKeyScope(account), account.accountSecret);
     let release!: () => void; let started!: () => void;
     const closingStarted = new Promise<void>(resolve => { started = resolve; });
     const closing = new Promise<void>(resolve => { release = resolve; });

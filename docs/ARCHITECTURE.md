@@ -212,8 +212,17 @@ eligibility, rejection conditions and stored markers:
    exception is the Secret Key: AES-256-GCM ciphertext under a
    non-extractable WebCrypto key in the extension-origin IndexedDB
    (`identity-kdf/v3` browser device wrapper). It opens nothing without the
-   master password. Sign-out keeps it, so signing in again on this browser needs
-   only the password; only Settings > Account > "Remove account from this
+   master password. The record is addressed and authenticated by the enrolling
+   API origin together with the account ID, because a server names the account ID
+   itself in the anonymous login bootstrap: for any other origin the browser
+   behaves as a new device and sends no credential. A record written before
+   origins were kept unlocks a stored session locally, which binds it to the
+   session's API origin. A sign-in uses it only for the single origin it can
+   belong to: the packaged server, when no other was ever configured
+   (`palladin.server.unbound-secret-origin.v1` keeps that fact after another
+   server is added). Otherwise its server is uncertain and the sign-in asks for
+   the Secret Key. Sign-out keeps the record, so signing in again to the same
+   server on this browser needs only the password; only Settings > Account > "Remove account from this
    browser" (`session/removeAccount`) deletes it and signs out. Shared unlock from the web panel
    transports the master key and does not use it.
 4. Bind preparation to the active tab and browser-issued top-frame document ID,

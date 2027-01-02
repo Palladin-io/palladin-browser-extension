@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { assertSecretKeyProfile, browserAccountSecretDevice, loadDeviceAccountSecret } from './identity-profile'
 
 const ACCOUNT_ID = '00112233-4455-4677-8899-aabbccddeeff'
+const SCOPE = { accountId: ACCOUNT_ID, apiUrl: 'https://api.test' }
 const SALT = toBase64Url(new Uint8Array(16).fill(1))
 
 describe('Identity KDF profile selection', () => {
@@ -29,33 +30,33 @@ describe('Identity KDF profile selection', () => {
 describe('browser device wrapper for the Secret Key', () => {
   it('round-trips the Secret Key and forgets it on delete', async () => {
     const secret = await generateAccountSecret()
-    await browserAccountSecretDevice.store(ACCOUNT_ID, secret)
+    await browserAccountSecretDevice.store(SCOPE, secret)
 
-    expect(await browserAccountSecretDevice.load(ACCOUNT_ID)).toEqual(secret)
-    await browserAccountSecretDevice.delete(ACCOUNT_ID)
-    expect(await browserAccountSecretDevice.load(ACCOUNT_ID)).toBeNull()
+    expect(await browserAccountSecretDevice.load(SCOPE)).toEqual(secret)
+    await browserAccountSecretDevice.delete(SCOPE)
+    expect(await browserAccountSecretDevice.load(SCOPE)).toBeNull()
   })
 
   it('stores ciphertext only, never the raw Secret Key', async () => {
     const secret = await generateAccountSecret()
-    await browserAccountSecretDevice.store(ACCOUNT_ID, secret)
+    await browserAccountSecretDevice.store(SCOPE, secret)
     const record = await new Promise<{ ciphertext: ArrayBuffer, key: CryptoKey }>((resolve, reject) => {
       const open = indexedDB.open('palladin-device')
       open.onsuccess = () => {
-        const get = open.result.transaction('account-secrets').objectStore('account-secrets').get(ACCOUNT_ID)
-        get.onsuccess = () => { open.result.close(); resolve(get.result) }
+        const get = open.result.transaction('account-secrets').objectStore('account-secrets').getAll()
+        get.onsuccess = () => { open.result.close(); resolve(get.result[0]) }
         get.onerror = () => reject(get.error)
       }
     })
 
     expect(record.key.extractable).toBe(false)
     expect(Buffer.from(record.ciphertext).includes(Buffer.from(secret))).toBe(false)
-    await browserAccountSecretDevice.delete(ACCOUNT_ID)
+    await browserAccountSecretDevice.delete(SCOPE)
   })
 
   it('treats an unreadable wrapper as absent', async () => {
     const failing = { ...browserAccountSecretDevice, load: async () => { throw new Error('device-wrapper-unavailable') } }
 
-    await expect(loadDeviceAccountSecret(failing, ACCOUNT_ID)).resolves.toBeNull()
+    await expect(loadDeviceAccountSecret(failing, SCOPE)).resolves.toBeNull()
   })
 })

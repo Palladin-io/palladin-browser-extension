@@ -65,6 +65,7 @@ describe("RuntimeUnlock (E2 slot)", () => {
     await expect(
       new RuntimeUnlock().deriveKeys({
         accountId: "00112233-4455-4677-8899-aabbccddeeff",
+        apiUrl: "https://api.test",
         kdf: {
           securityVersion: 1,
           minimumSecurityVersion: 1,

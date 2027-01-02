@@ -22,7 +22,10 @@ import type { AlarmScheduler } from "./auto-lock";
 import type { StorageArea } from "./session-store";
 import type { FetchLike } from "./auth-client";
 import { browserAccountSecretDevice, type AccountSecretDevice } from "./identity-profile";
+import type { SecretKeyScope } from "./secret-key-enrollment";
 import type { AccountMaterial } from "./types";
+
+export const TEST_API_URL = "https://api.test";
 
 /** In-memory stand-in for `chrome.storage.session` (structured values). */
 export class FakeStorageArea implements StorageArea {
@@ -111,23 +114,36 @@ export interface TestAccount {
 /** In-memory stand-in for the browser device wrapper; copies in and out like the real one. */
 export class FakeAccountSecretDevice implements AccountSecretDevice {
   readonly secrets = new Map<string, Uint8Array>();
-  load(accountId: string): Promise<Uint8Array | null> {
-    const secret = this.secrets.get(accountId);
+  load(scope: SecretKeyScope): Promise<Uint8Array | null> {
+    const secret = this.secrets.get(this.key(scope));
     return Promise.resolve(secret ? secret.slice() : null);
   }
-  store(accountId: string, accountSecret: Uint8Array): Promise<void> {
-    this.secrets.set(accountId, accountSecret.slice());
+  store(scope: SecretKeyScope, accountSecret: Uint8Array): Promise<void> {
+    this.secrets.set(this.key(scope), accountSecret.slice());
     return Promise.resolve();
   }
-  delete(accountId: string): Promise<void> {
-    this.secrets.delete(accountId);
+  delete(scope: SecretKeyScope): Promise<void> {
+    this.secrets.delete(this.key(scope));
     return Promise.resolve();
   }
+  loadWithoutOrigin(): Promise<Uint8Array | null> {
+    return Promise.resolve(null);
+  }
+  deleteWithoutOrigin(): Promise<void> {
+    return Promise.resolve();
+  }
+  private key({ accountId, apiUrl }: SecretKeyScope): string {
+    return `${new URL(apiUrl).origin} ${accountId}`;
+  }
+}
+
+export function secretKeyScope(account: Pick<TestAccount, "accountId">, apiUrl = TEST_API_URL): SecretKeyScope {
+  return { accountId: account.accountId, apiUrl };
 }
 
 export function accountMaterial(account: TestAccount): AccountMaterial {
   return {
-    accountId: account.accountId,
+    ...secretKeyScope(account),
     kdf: {
       securityVersion: account.profile.securityVersion,
       minimumSecurityVersion: account.profile.securityVersion,
@@ -150,7 +166,7 @@ export async function buildTestAccount(
 ): Promise<TestAccount> {
   const accountId = "00112233-4455-4677-8899-aabbccddeeff";
   const accountSecret = secret ?? await generateAccountSecret();
-  await browserAccountSecretDevice.store(accountId, accountSecret);
+  await browserAccountSecretDevice.store({ accountId, apiUrl: TEST_API_URL }, accountSecret);
   const kdfSalt = await randomBytes(16);
   const identity = await deriveIdentityV2Keys(password, accountSecret, accountId, kdfSalt);
   const member = await memberKeyFixture(1, identity.masterKey);
@@ -176,8 +192,8 @@ export async function buildTestAccount(
 }
 
 /** Puts the Secret Key back on this browser after an earlier test signed out. */
-export function keepAccountSecretOnDevice(account: TestAccount): Promise<void> {
-  return browserAccountSecretDevice.store(account.accountId, account.accountSecret);
+export function keepAccountSecretOnDevice(account: TestAccount, apiUrl = TEST_API_URL): Promise<void> {
+  return browserAccountSecretDevice.store(secretKeyScope(account, apiUrl), account.accountSecret);
 }
 
 export interface MockBackendOptions {
