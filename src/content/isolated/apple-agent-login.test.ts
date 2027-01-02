@@ -148,3 +148,20 @@ it.each([null, 'off'])('still compares the detector-bound account when its autoc
   expect(password.value).toBe('');
   expect(clicked).not.toHaveBeenCalled();
 });
+
+it.each(['discovery', 'fill', 'commit'])('rejects an extra field beside the inner scope before %s', async moment => {
+  const { password, clicked, live } = observedPasswordStep();
+  const addField = () => document.querySelector('#sign_in_form')!.append(document.createElement('input'));
+  if (moment === 'discovery') { addField(); expect(live.inspect(url)).toBeNull(); return; }
+  const plan = live.inspect(url)!;
+  if (moment === 'fill') addField();
+  const filled = await live.fillDeferred(fillMessage(plan));
+  expect(filled.ok).toBe(moment === 'commit');
+  if (filled.ok) {
+    addField();
+    expect(live.commitDeferred({ channel: 'palladin.agent-live/deferred-commit', expectedDomain: 'idmsa.apple.com',
+      submitReady: filled.submitReady, expiresAt: Date.now() + 10_000 }).ok).toBe(false);
+  }
+  expect(password.value).toBe('');
+  expect(clicked).not.toHaveBeenCalled();
+});

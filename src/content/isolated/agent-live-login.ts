@@ -83,11 +83,14 @@ export class LiveLogin {
     const targets = inputs.map(loginTargetFor).filter(target => target !== null);
     let fields: { input: HTMLInputElement; fieldId: string; control: AgentInjectFormField['control'] }[];
     let scope: HTMLElement | null;
+    let container: HTMLElement | null = null;
     let accountIdentity: HTMLInputElement | null = null;
     if (targets.length === 1) {
       const target = targets[0]!;
       accountIdentity = target.accountIdentity ?? null;
-      // A site adapter may bind a wider container than the scope owning the action.
+      // A site adapter may bind a wider container than the scope owning the action;
+      // extra fields anywhere in that container still reject the stage.
+      container = target.form;
       scope = accountIdentity ? credentialScopeFor(accountIdentity) : target.form;
       if (target.password && accountIdentity && credentialScopeFor(target.password) !== scope) { this.clear(); return null; }
       fields = [];
@@ -103,7 +106,7 @@ export class LiveLogin {
         || /\bsms|text message|sent (?:a |the )?code|recovery code|backup code|kod.{0,20}(?:sms|e-mail)/i.test(text)) { this.inspectionOutcome = 'challenge'; this.clear(); return null; }
       fields = [{ input: otp[0]!, fieldId: 'credential.totp', control: 'otp' }];
     }
-    if (!scope || scopeInputs(scope).filter(isFillable).some(input =>
+    if (!scope || [...scopeInputs(scope), ...(container ? scopeInputs(container) : [])].filter(isFillable).some(input =>
       !['hidden', 'checkbox', 'radio', 'button', 'submit'].includes(input.type)
       && input !== accountIdentity && !fields.some(field => field.input === input))) { this.clear(); return null; }
     if (hasLiveLoginObstacle(this.doc, scope, this.dom)) {
