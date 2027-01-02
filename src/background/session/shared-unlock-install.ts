@@ -14,7 +14,7 @@ export const unlockDeadline = (limits: SessionUnlockLimits): number =>
 export interface SharedUnlockInstallation {
   /** Receiver's own Identity commit response; never supplied through the peer. */
   readonly tokens: SessionTokens;
-  readonly material: AccountMaterial;
+  readonly material: Omit<AccountMaterial, "apiUrl">;
   /** Already unwrapped and bound to Identity's independent member public key. */
   readonly keys: SessionKeys;
   readonly limits: SessionUnlockLimits;

@@ -24,6 +24,7 @@ const vectorContext = (rawVectors as unknown as { positive: { issue: { response:
   .positive.issue.response.context;
 const API = vectorContext.apiOrigin;
 const ACCOUNT = vectorContext.accountId;
+const SCOPE = { accountId: ACCOUNT, apiUrl: API };
 
 /** The panel and Identity halves of one transfer, sealed to a fresh extension recipient. */
 async function transfer() {
@@ -87,7 +88,7 @@ describe("extension connect session installation", () => {
     expect(keys.privateKey.matches(t.member.handles[0]!)).toBe(true);
     expect(keys.masterKey.matches(t.masterKey)).toBe(true);
     expect(keys.memberKeyVersion).toBe(3);
-    expect(await h.accountSecrets.load(ACCOUNT)).toEqual(t.accountSecret);
+    expect(await h.accountSecrets.load(SCOPE)).toEqual(t.accountSecret);
     expect(JSON.stringify(h.storage.values())).not.toContain("extension-refresh-token");
     expect(t.opened.accountSecret.every(byte => byte === 0)).toBe(true);
     expect(logoutCalls(h.calls)).toEqual([]);
@@ -102,7 +103,7 @@ describe("extension connect session installation", () => {
 
     expect(await h.manager.getStatus()).toBe("signed-out");
     expect(h.manager.getKeys()).toBeNull();
-    expect(await h.accountSecrets.load(ACCOUNT)).toBeNull();
+    expect(await h.accountSecrets.load(SCOPE)).toBeNull();
     expect(logoutCalls(h.calls)).toEqual([{ url: `${API}/api/auth/logout`, body: { refreshToken: "extension-refresh-token" } }]);
   });
 
@@ -115,14 +116,14 @@ describe("extension connect session installation", () => {
     await expect(installer.complete(t.opened)).rejects.toThrow();
 
     expect(await h.manager.getStatus()).toBe("signed-out");
-    expect(await h.accountSecrets.load(ACCOUNT)).toBeNull();
+    expect(await h.accountSecrets.load(SCOPE)).toBeNull();
     expect(logoutCalls(h.calls)).toHaveLength(1);
   });
 
   it("does not redeem for an account whose Secret Key this browser already keeps", async () => {
     const t = await transfer();
     const h = harness(() => Response.json(t.redeemed));
-    await h.accountSecrets.store(ACCOUNT, await randomBytes(32));
+    await h.accountSecrets.store(SCOPE, await randomBytes(32));
     const installer = await h.manager.beginExtensionConnect(API, () => undefined);
 
     await expect(installer.complete(t.opened)).rejects.toThrow();

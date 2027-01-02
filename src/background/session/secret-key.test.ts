@@ -15,7 +15,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AuthClient, type FetchLike } from "./auth-client";
 import { AutoLock } from "./auto-lock";
-import { SecretKeyEnrollment } from "./secret-key-enrollment";
+import { SecretKeyEnrollment, type SecretKeyScope } from "./secret-key-enrollment";
 import { SessionManager } from "./session-manager";
 import { SessionStore } from "./session-store";
 import {
@@ -24,6 +24,7 @@ import {
   FakeAlarms,
   FakeStorageArea,
   mockBackend,
+  secretKeyScope,
   type MockBackendOptions,
   type TestAccount,
 } from "./test-support";
@@ -112,7 +113,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
 
   it("signs in with the Secret Key held by this browser", async () => {
     const device = new FakeAccountSecretDevice();
-    await device.store(account.accountId, secret);
+    await device.store(secretKeyScope(account), secret);
     const { mgr, loginBodies } = harness(account, device);
 
     await expect(mgr.login(account.email, account.password)).resolves.toEqual({ status: "unlocked" });
@@ -137,7 +138,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
     expect(device.secrets.size).toBe(0);
 
     await expect(mgr.login(account.email, account.password)).resolves.toEqual({ status: "unlocked" });
-    expect(device.secrets.get(account.accountId)).toEqual(secret);
+    expect(await device.load(secretKeyScope(account))).toEqual(secret);
   });
 
   it("rejects a Secret Key that belongs to another account", async () => {
@@ -151,7 +152,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
   it("fails closed for a password-only account before deriving or sending anything", async () => {
     const passwordOnly = { ...account, profile: { id: IDENTITY_KDF_PROFILE.id, securityVersion: IDENTITY_KDF_PROFILE.securityVersion } };
     const device = new FakeAccountSecretDevice();
-    await device.store(account.accountId, secret);
+    await device.store(secretKeyScope(account), secret);
     const { mgr, loginBodies } = harness(passwordOnly, device);
 
     await expect(mgr.login(account.email, account.password)).rejects.toMatchObject({ code: "upgrade-required" });
@@ -161,7 +162,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
 
   it("unlocks offline with the device Secret Key and fails closed without it", async () => {
     const device = new FakeAccountSecretDevice();
-    await device.store(account.accountId, secret);
+    await device.store(secretKeyScope(account), secret);
     const { mgr } = harness(account, device);
     await mgr.login(account.email, account.password);
     await mgr.lock();
@@ -170,7 +171,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
     expect(await mgr.getStatus()).toBe("unlocked");
 
     await mgr.lock();
-    await device.delete(account.accountId);
+    await device.delete(secretKeyScope(account));
     await expect(mgr.unlock(new MasterPasswordUnlock(account.password, device)))
       .rejects.toMatchObject({ code: "secret-key-required" });
     expect(await mgr.getStatus()).toBe("locked");
@@ -178,7 +179,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
 
   it("binds the member key to the authenticated account key version across a worker restart", async () => {
     const device = new FakeAccountSecretDevice();
-    await device.store(account.accountId, secret);
+    await device.store(secretKeyScope(account), secret);
     const storage = new FakeStorageArea();
     const first = harness(account, device, undefined, { memberKeyVersion: 7 }, storage);
     await first.mgr.login(account.email, account.password);
@@ -192,7 +193,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
 
   it("refuses to sign in when the account names no member key version", async () => {
     const device = new FakeAccountSecretDevice();
-    await device.store(account.accountId, secret);
+    await device.store(secretKeyScope(account), secret);
     const { mgr } = harness(account, device, undefined, { memberKeyVersion: null });
 
     await expect(mgr.login(account.email, account.password)).rejects.toMatchObject({ code: "no-account-material" });
@@ -201,21 +202,21 @@ describe("Identity v2 sign-in with the Secret Key", () => {
 
   it("keeps the Secret Key on sign-out, so signing in again needs only the password", async () => {
     const device = new FakeAccountSecretDevice();
-    await device.store(account.accountId, secret);
+    await device.store(secretKeyScope(account), secret);
     const { mgr } = harness(account, device);
     await mgr.login(account.email, account.password);
 
     await mgr.logout("manual");
-    expect(device.secrets.get(account.accountId)).toEqual(secret);
+    expect(await device.load(secretKeyScope(account))).toEqual(secret);
 
     await expect(mgr.login(account.email, account.password)).resolves.toMatchObject({ status: "unlocked" });
     await mgr.logout();
-    expect(device.secrets.get(account.accountId)).toEqual(secret);
+    expect(await device.load(secretKeyScope(account))).toEqual(secret);
   });
 
   it("removing the account from this browser forgets the Secret Key and signs out", async () => {
     const device = new FakeAccountSecretDevice();
-    await device.store(account.accountId, secret);
+    await device.store(secretKeyScope(account), secret);
     const { mgr } = harness(account, device);
     await mgr.login(account.email, account.password);
 
@@ -233,7 +234,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
       }
     }
     const device = new FailingDelete();
-    await device.store(account.accountId, secret);
+    await device.store(secretKeyScope(account), secret);
     const { mgr } = harness(account, device);
     await mgr.login(account.email, account.password);
 
@@ -249,10 +250,10 @@ describe("Identity v2 sign-in with the Secret Key", () => {
       const started = new Promise<void>((resolve) => { storeStarted = resolve; });
       const released = new Promise<void>((resolve) => { releaseStore = resolve; });
       class SlowDevice extends FakeAccountSecretDevice {
-        override async store(accountId: string, accountSecret: Uint8Array): Promise<void> {
+        override async store(scope: SecretKeyScope, accountSecret: Uint8Array): Promise<void> {
           storeStarted();
           await released;
-          await super.store(accountId, accountSecret);
+          await super.store(scope, accountSecret);
         }
       }
       const device = new SlowDevice();
@@ -266,7 +267,7 @@ describe("Identity v2 sign-in with the Secret Key", () => {
       releaseStore();
 
       await expect(login).rejects.toBeDefined();
-      expect(device.secrets.has(account.accountId)).toBe(kept);
+      expect(device.secrets.size).toBe(kept ? 1 : 0);
       expect(await mgr.getStatus()).toBe("signed-out");
     });
   }
@@ -278,16 +279,16 @@ describe("Identity v2 sign-in with the Secret Key", () => {
     const released = new Promise<void>((resolve) => { releaseLoad = resolve; });
     const loaded: Uint8Array[] = [];
     class SlowDevice extends FakeAccountSecretDevice {
-      override async load(accountId: string): Promise<Uint8Array | null> {
+      override async load(scope: SecretKeyScope): Promise<Uint8Array | null> {
         loadStarted();
         await released;
-        const value = await super.load(accountId);
+        const value = await super.load(scope);
         if (value) loaded.push(value);
         return value;
       }
     }
     const device = new SlowDevice();
-    await device.store(account.accountId, secret);
+    await device.store(secretKeyScope(account), secret);
     const { mgr, loginBodies } = harness(account, device);
 
     const login = mgr.login(account.email, account.password);
@@ -326,7 +327,7 @@ describe("Secret Key transfer to this browser (recipient-shows-qr)", () => {
     await expect(mgr.secretKey.pollTransfer()).resolves.toBe("ready");
 
     await expect(mgr.login(account.email, account.password)).resolves.toEqual({ status: "unlocked" });
-    expect(device.secrets.get(account.accountId)).toEqual(secret);
+    expect(await device.load(secretKeyScope(account))).toEqual(secret);
   });
 
   it("shows a different SAS when the relay substitutes the recipient key", async () => {

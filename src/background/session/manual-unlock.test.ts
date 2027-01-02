@@ -141,6 +141,7 @@ describe("fresh manual password proof boundary", () => {
 
   it('restores and unlocks the durable own session on an explicitly approved remote HTTP API', async () => {
     const apiUrl = 'http://vault.example.test:8080/api';
+    await keepAccountSecretOnDevice(account, apiUrl);
     const storage = new FakeStorageArea();
     const store = new SessionStore(storage, undefined, () => ({ allowHttpApiUrls: [apiUrl] }));
     const make = () => new SessionManager({ store, now: () => 1_000_000,
