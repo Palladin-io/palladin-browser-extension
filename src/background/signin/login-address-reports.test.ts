@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ONE_CLICK_DISABLED_KEY, ONE_CLICK_MUTED_KEY } from '@shared/config/one-click-preferences';
 import { LOGIN_ADDRESS_REPORTS_KEY, LoginAddressReports, type LoginAddressReport, type ReportAnswer } from './login-address-reports';
 
 const HOUR = 60 * 60_000;
@@ -13,7 +14,7 @@ function setup(random = 0) {
   const storage = { get: async () => structuredClone(data), set: async (values: Record<string, unknown>) => { Object.assign(data, structuredClone(values)); } };
   const create = () => { const reports = new LoginAddressReports(storage, () => clock.now, () => random); reports.open(session()); return reports; };
   const send = vi.fn(async (): Promise<ReportAnswer> => 'accepted');
-  return { data, clock, create, send, always: () => true };
+  return { data, clock, storage, create, send, always: () => true };
 }
 
 describe('login address reports', () => {
@@ -130,6 +131,49 @@ describe('login address reports', () => {
     t.clock.now = HOUR;
     await reports.sendDue(() => false, t.send); await reports.sendDue(t.always, t.send);
     expect(t.send).not.toHaveBeenCalled();
+  });
+  it('discards every waiting report when the toast was turned off meanwhile', async () => {
+    const t = setup(), reports = t.create();
+    await reports.schedule(report());
+    t.clock.now = HOUR / 2;
+    await reports.schedule(report('b.example.org'));
+    t.data[ONE_CLICK_DISABLED_KEY] = true;
+    t.clock.now = HOUR;
+    await reports.sendDue(t.always, t.send);
+    delete t.data[ONE_CLICK_DISABLED_KEY];
+    t.clock.now = 100 * HOUR;
+    await reports.sendDue(t.always, t.send); await reports.sendDue(t.always, t.send);
+    expect(t.send).not.toHaveBeenCalled();
+  });
+  it('discards the report of a site muted meanwhile and still sends the others', async () => {
+    const t = setup(), reports = t.create();
+    await reports.schedule(report()); await reports.schedule(report('example.com'));
+    t.data[ONE_CLICK_MUTED_KEY] = ['www.example.com'];
+    t.clock.now = HOUR;
+    await reports.sendDue(t.always, t.send);
+    delete t.data[ONE_CLICK_MUTED_KEY];
+    t.clock.now = 100 * HOUR;
+    await reports.sendDue(t.always, t.send);
+    expect(t.send).toHaveBeenCalledExactlyOnceWith(report('example.com'));
+  });
+  it('discards a correction for a muted site', async () => {
+    const t = setup(), reports = t.create();
+    await reports.schedule(report()); t.clock.now = HOUR; await reports.sendDue(t.always, t.send);
+    await reports.schedule({ ...report(), outcome: 'failed' });
+    t.data[ONE_CLICK_MUTED_KEY] = ['www.example.com'];
+    t.clock.now = 100 * HOUR;
+    await reports.sendDue(t.always, t.send);
+    expect(t.send).toHaveBeenCalledExactlyOnceWith(report());
+  });
+  it('sends nothing and keeps the report while the preferences cannot be read', async () => {
+    const t = setup(), reports = t.create();
+    await reports.schedule(report());
+    t.clock.now = HOUR;
+    vi.spyOn(t.storage, 'get').mockRejectedValueOnce(new Error('storage'));
+    await reports.sendDue(t.always, t.send);
+    expect(t.send).not.toHaveBeenCalled();
+    await reports.sendDue(t.always, t.send);
+    expect(t.send).toHaveBeenCalledExactlyOnceWith(report());
   });
   it('sends nothing after a lock and keeps accounts apart', async () => {
     const t = setup(), reports = t.create();

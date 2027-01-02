@@ -12,7 +12,7 @@ import { hasLiveLoginObstacle } from './agent-live-obstacles';
 import { isFillable } from './credential-form-analysis';
 import { clickWithGetGuard, performBoundFill, submitFilledLoginTarget, type LoginTarget } from './fill';
 import { autocompleteTokens, hasOneTimeCodeHint } from './form-semantics';
-import { MAX_ONE_CLICK_MUTED, ONE_CLICK_DISABLED_KEY, ONE_CLICK_MUTED_KEY, parseMutedHosts } from '@shared/config/one-click-preferences';
+import { isOneClickMuted, MAX_ONE_CLICK_MUTED, ONE_CLICK_DISABLED_KEY, ONE_CLICK_MUTED_KEY, parseMutedHosts } from '@shared/config/one-click-preferences';
 import { capturePageHasError, capturePageHasPasswordForm } from './credential-submission';
 import { credentialScopeFor } from './login-controls';
 import { composedForm, queryOpenElements } from './open-dom';
@@ -536,7 +536,7 @@ export function startOneClick(doc: Document, documentId: string, isOtherOwnedSur
     toast.setAppearance(resolveUiLocale(preferences.language, chrome.i18n.getUILanguage()), preferences.theme);
   };
   const applyMuted = (values: Record<string, unknown>) => {
-    muted = values[ONE_CLICK_DISABLED_KEY] === true || parseMutedHosts(values[ONE_CLICK_MUTED_KEY]).includes(host);
+    muted = isOneClickMuted(values, host);
     if (muted && running === null) toast.hide();
   };
   const storageChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
