@@ -29,8 +29,8 @@ export function EntryList({ client, entries, priorityEntries, selectedId, onSele
   const visibleCount = navigation?.state.visibleCount ?? localCount;
   const loadMoreRef = useRef<HTMLButtonElement | null>(null);
   const items = useMemo(() => {
-    const priority = new Set(priorityEntries?.map(entry => `${entry.vaultId}:${entry.id}`));
-    const rank = (entry: EntryMetadata) => priority.has(`${entry.vaultId}:${entry.id}`) ? 0 : 1;
+    const priority = new Map(priorityEntries?.map((entry, index) => [`${entry.vaultId}:${entry.id}`, index]));
+    const rank = (entry: EntryMetadata) => priority.get(`${entry.vaultId}:${entry.id}`) ?? priority.size;
     return [...entries].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   }, [entries, priorityEntries]);
   const visible = items.slice(0, visibleCount);

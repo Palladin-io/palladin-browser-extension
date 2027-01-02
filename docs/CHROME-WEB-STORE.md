@@ -254,6 +254,19 @@ Confirm the public privacy
 policy URL, required disclosures, support contact and reviewer access before
 submission; this document does not approve legal declarations.
 
+### Data-use disclosure: login addresses
+
+Before submitting a build with the shared login address catalog, the Privacy tab and the
+public privacy information must cover it. The extension sends the site host and the
+`https://` host and path of a login page, with the outcome `worked` or `failed`, to the
+configured Palladin API as the signed-in account, at least 1 hour after the event. It is sent only when
+the shared catalog lacks the address, the catalog's address failed, or an earlier report must be corrected.
+An address on
+another host than the site host is never sent. Review the **Web history** and
+**Website content** categories for this. It is not analytics, advertising or sale of data. The exact rules
+are in [TELEMETRY.md](TELEMETRY.md#shared-login-address-catalog). Firefox already declares
+`browsingActivity`. The wording and the category choice need the owner's approval.
+
 ## References
 
 - [Prepare an extension](https://developer.chrome.com/docs/webstore/prepare)

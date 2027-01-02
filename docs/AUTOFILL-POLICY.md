@@ -81,8 +81,8 @@ apart from the site of login Entries (`EntryMetadata.host`), so no matching rule
 1. If this tab successfully filled an exact-host Credential, preserve that
    selection through later same-host login and OTP stages. If it is missing,
    automatic fill stops rather than switching accounts.
-2. Otherwise promote the most recently filled exact-host Credential in the
-   unlocked session; absent one, use Entry name ascending.
+2. Otherwise use the exact-host Credential that the user used last in any of their
+   browsers, also before the last lock or restart; absent one, use Entry name ascending.
 3. Fill the first exact-host candidate into the first detected empty standard
    login form once for the current URL. Tomojdom may complete that same bound
    operation with the one-use password continuation described above.
@@ -109,8 +109,9 @@ same host and tab may fill that one Entry automatically, fill-only and without
 overwriting values. The worker accepts an automatic related request only when the
 requested Entry equals the tab selection; the content script cannot choose it.
 Another host, another tab, another Entry, lock, tab close or navigation to a
-different host requires a new explicit choice. Related selections never enter the
-cross-tab per-host recency and never authorize the first automatic fill of a host.
+different host requires a new explicit choice. A related selection counts as a use of
+that Entry, so it is suggested first next time, but it never authorizes the first
+automatic fill of a host.
 The final DOM write remains bound to the exact live host.
 
 TOTP detection accepts one-time-code autocomplete or authenticator/MFA labels,
@@ -125,9 +126,33 @@ remain unchanged. OTP fill never submits or automatically refreshes a filled cod
 Closed shadow roots are inaccessible. These guarantees are covered by synthetic
 fixtures and are not a claim of acceptance on a live service.
 
-The preference is held only in service-worker memory and is cleared on lock. It
-must never be persisted because that would create a plaintext host-to-Entry
-history outside the encrypted Vault.
+## Last used account
+
+Product-owner decision of 2026-12-20: the account used last on a site is filled first
+and listed first, also after a lock or browser restart. A use is a successful fill by
+the user (page menu, popup, automatic or one-click) or a submitted login that was not
+rejected and equals a saved Credential, also when it was typed by hand or the site is
+muted for save offers. Agent fills do
+not count. The same order applies to related suggestions and to the popup entries for
+the current site; it never adds a candidate or relaxes a gate below.
+
+The order is one encrypted document (`docs/entry-usage.md` in `palladin-crypto`) with
+Vault ID, Entry ID and time of the last use for at most 500 Entries. Its key is derived
+from the Member private key, so it can be read only while unlocked. The same sealed
+document is the only copy in `chrome.storage.local` (`palladin.entry-usage.v1`) and on
+the server (`/api/account/entry-usage`). Never store or send any part of it in plaintext.
+
+The worker downloads the document on unlock and with the 15-minute sync, merges it with
+its own copy (the latest use of each Entry wins) and uploads the result only when it
+differs. A conflicting write is merged and retried. A sign-in itself never causes an
+upload, because the server would learn its time. A browser without a local copy waits up
+to 2 seconds for the first download before it suggests an account. Offline, the local
+copy is used. The server can withhold or return an old document; that can only change
+the order of suggestions. A document from a newer client version is never overwritten.
+
+The order is dropped from memory on lock. "Remove account from this browser" deletes the
+local copy; other browsers keep theirs. Tab and host bindings remain memory-only. The
+document is not shared with Agents.
 
 During an active federated sign-in flow, a provider account that the user
 explicitly chose from a remembered sign-in method ranks before step 1 on the
@@ -261,7 +286,8 @@ recognized login step, or a visible sign-in control with no sign-out control in 
 DOM. A sign-in link folded into a collapsed account menu also counts when every such
 link leads to one destination and no sign-out control exists. A sign-out control also counts
 by its `title`, and a sign-in control inside `data-palladin-ignore="true"` is never
-evidence: there it signs in to another service, not to this site. Registration URLs and ambiguity produce no toast. Its countdown only hides it.
+evidence: there it signs in to another service, not to this site. A visible link to the
+site's known login address is evidence too (see "Login addresses"). Registration URLs and ambiguity produce no toast. Its countdown only hides it.
 
 One trusted, unobstructed "Sign in" click authorizes one memory-only run in the
 worker. The run is bound to tab, Entry, unlocked session and 60 seconds, with at most
@@ -297,6 +323,58 @@ into automatic fill without the user's explicit choice in that tab, trigger form
 world gates. Those are security boundaries. The absence of a focus/click
 requirement for the canonical first exact-host fill is the documented UX choice.
 
+### Login addresses
+
+Product-owner decision of 2026-12-29. Palladin remembers where a site's login form lives,
+so a one-click sign-in works from any page of the site and in any language. An address is
+`https://` host and path only. Userinfo, port, query, fragment, percent-encoding, IP and
+local hosts, paths over 200 characters, segments that look one-time and sign-out or
+registration paths are refused.
+
+Lookup order: the user's own address, then the shared catalog, then clicking the page's
+sign-in control.
+
+- **Own addresses** are part of the encrypted usage document described in "Last used
+  account": at most 150, one per Entry host, in this browser and on the server only as
+  ciphertext. One is learned only after a recognized login form was submitted for a saved
+  Credential and, within 5 minutes, a page of the same registrable domain without a login form
+  proved the sign-in. The proof is a sign-out control or, after a password was sent, a page that
+  stays for 5 seconds without a login, password, code or CAPTCHA step, an error message, a sign-in
+  control or a link back to the login form. That page must have loaded with a known 2xx status.
+  Many sites build the menu with their sign-out control only when it is opened.
+  A form opened by a click on the same page, a route in the fragment and a
+  password-only page are not learned. A failed address stays in the document marked as failed,
+  so that another browser does not bring it back.
+- **The shared catalog** (`GET /api/login-addresses/catalog`) is always downloaded whole, at
+  most once a day while unlocked, so the server does not learn which site is visited. It is
+  public data and stored in plaintext (`palladin.login-catalog.v1`). Its items come from other
+  users: each is validated again, and an invalid one is skipped.
+
+An address is a hint, never an authority:
+
+- Knowing an address is not evidence of being signed out. A visible link on the page whose
+  destination equals it is, whatever its text or icon; a sign-out control still wins.
+- The worker chooses and opens the address. The page cannot supply or read one. The content
+  script only sends the visible links of the page and learns which of them matches.
+- Only a run started by a trusted "Sign in" click may navigate, at most once and only before any
+  other action of that run. A failed address is never followed by a second navigation.
+- **A catalog address is used only when its host equals the Entry host exactly**, for navigation
+  and as evidence. A visible link on the page does not extend this: whoever poisons the catalog
+  could also post that link and so send a password to a sibling subdomain. An own address may use
+  any host of the same registrable domain.
+- Every run, host-move and fill gate above stays unchanged after the navigation.
+
+An address fails when it answers 404 or 410, or loads without a recognized login form while the
+page does not look signed in. It is then no longer used, and the run continues by clicking the
+sign-in control of the page it reached; without one it hands over to the user. No network, another
+HTTP error, a CAPTCHA, a rejected password and Stop are never failures. A redirect to a page without
+any sign-in evidence is not one either, because the user may be signed in. A browser that does not
+expose the HTTP status reports no failure.
+
+An own address on another host than the Entry host is never reported, because no other user could use it.
+What is sent to the shared catalog, and when, is defined in [TELEMETRY.md](TELEMETRY.md). Muted
+sites, a turned-off toast and private windows teach and send nothing.
+
 ## Implementation anchors
 
 - `src/content/isolated/inline-autofill.ts` owns one-shot form discovery, empty-
@@ -305,14 +383,18 @@ requirement for the canonical first exact-host fill is the documented UX choice.
 - `src/content/isolated/fill.ts` revalidates that exact control pair immediately
   before each inline DOM write.
 - `src/background/vault/inline-runtime.ts` owns exact-before-related ordering,
-  the in-memory per-host recency preference and the per-tab stage continuation,
-  including authorization of a related continuation.
+  last-used ordering and the per-tab stage continuation, including authorization
+  of a related continuation.
+- `src/background/vault/entry-usage.ts` owns the encrypted order of used Entries, the user's own login
+  addresses and their merging. Fields it does not know are kept.
+- `src/background/signin/login-addresses.ts` decides which login address may be used and learns new ones;
+  `login-address-catalog.ts` and `login-address-reports.ts` own the shared catalog and the votes.
 - `src/background/vault/entry-metadata.ts` provides deterministic name ordering.
 - `src/background/vault/commands.ts` repeats HTTPS, host, tab/document, type, and
   pre-decrypt/pre-write gates.
 
 Tests must continue to cover automatic fill without focus/user activation,
-preference promotion and lock reset, existing-value protection, no repeat fill,
+last-used promotion across a lock, existing-value protection, no repeat fill,
 related-host exclusion without an explicit tab choice, related continuation only
 in the same tab and host, and no automatic submit.
 

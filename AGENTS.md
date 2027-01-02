@@ -53,9 +53,9 @@ treat any violation below as a Critical (blocking) finding.
 - **Automatic exact-host first-match autofill is intentional user UX.** While
   unlocked, passive detection of an empty standard login form may perform one
   fill-only operation (`submit: false`) without focus or a click. The canonical
-  order is the last successfully filled exact-host Credential for that host in
-  the current in-memory session, then the deterministic name-sorted first exact
-  match. During a federated sign-in flow, a provider account the user explicitly
+  order is the exact-host Credential the user used last in any of their browsers
+  (stored locally and on the server only as one client-encrypted document), then the
+  deterministic name-sorted first exact match. During a federated sign-in flow, a provider account the user explicitly
   chose from a remembered sign-in method ranks first on that provider's own page
   (`docs/FEDERATED-SIGNIN.md`). One explicit one-click
   sign-in may submit its own bounded stages (`docs/AUTOFILL-POLICY.md`). The page never chooses the Entry or widens the
@@ -262,7 +262,8 @@ anonymous site-compatibility report (`ex:autofill:submit-action-missing` and
 public hostname from the browser-authenticated frame, extension version, random
 per-event ID, no person profile). Adding any other event or property requires a
 new product decision and an updated allowlist; see `docs/TELEMETRY.md`.
-Autofill and synchronization remain independent.
+Autofill and synchronization remain independent. Login address votes to the Palladin
+API are a separate product feature with their own allowlist in the same document.
 
 Follow the Palladin convention `{component}:{module}:{event}` with the extension
 component prefix **`ex`** (e.g. `ex:vault:autofill-used`,
@@ -327,6 +328,20 @@ GitHub Actions on pull requests to `main`:
   permitted.
 
 **All changes go through PRs** - CI must pass before merge.
+
+## Review guidelines
+
+Report only defects worth changing this pull request for. Every finding must state a realistic trigger and its lasting harm; omit it if you cannot name both. No findings is a good result.
+
+Do not report:
+
+- rare timing or concurrency cases, or chains of independent failures, whose effect a retry, reload or later run repairs;
+- hypothetical configurations, future uses or misuse by a trusted operator;
+- extra hardening, abstractions, fallbacks, locks or tests without a concrete defect behind them.
+
+Low likelihood never excuses exposed secrets or plaintext, a broken zero-knowledge or authorization boundary, permanent data loss, or a case an attacker can trigger on purpose for a real gain. Report those.
+
+Suggest the smallest fix. If it costs more complexity than the defect justifies, do not report the finding.
 
 ## Compatibility file
 

@@ -55,7 +55,7 @@ const session: Protocol2SessionAccessor = {
 export const keyEpochFloor = new VaultKeyEpochFloor();
 sessionManager.hooks.onLocked(() => keyEpochFloor.clear());
 
-const protocol2Client = new Protocol2VaultClient((...args) => fetch(...args), () => serverConfig.networkApiUrl);
+export const protocol2Client = new Protocol2VaultClient((...args) => fetch(...args), () => serverConfig.networkApiUrl);
 export const vaultData = new Protocol2VaultDataService({
   client: protocol2Client,
   cache: new IndexedDbProtocol2Cache(),

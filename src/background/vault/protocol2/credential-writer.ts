@@ -83,7 +83,8 @@ export class Protocol2CredentialWriter {
 
   async choices(credential: SubmittedCredential, url: string): Promise<CredentialCaptureChoices> {
     this.secureUrl(url)
-    if (!(await this.deps.canWrite())) return { identical: false, targets: [], defaultIndex: null }
+    // A member who may only read is offered no target, but the used login is still recognized.
+    const canWrite = await this.deps.canWrite()
     const { memberKey, userId } = await this.context()
     const metadata = await this.deps.data.refresh()
     const vaults = await this.withAuth((token) => this.deps.client.listVaults(token))
@@ -93,6 +94,7 @@ export class Protocol2CredentialWriter {
     // authorizes a write, adds an update target, or changes autofill policy.
     const comparisonScope = credential.kind === 'login' ? 'related-login-comparison' : 'exact-host'
     let personalIndex: number | null = null
+    let relatedIdentical: CredentialCaptureChoices['identicalEntry']
     for (const listed of vaults) {
       const vault = await this.withAuth((token) => this.deps.client.getVault(token, listed.id))
       const opened = await this.deps.keyEpochFloor.observe(userId, vault,
@@ -106,8 +108,15 @@ export class Protocol2CredentialWriter {
           const detail = await this.withAuth((token) => this.deps.client.getEntry(token, vault.id, entry.id))
           const secret = await this.openCredential(detail, vault, entry.id, opened.vaultKey, url, comparisonScope)
           const exactAccount = credential.username.length > 0 && secret.content.username === credential.username
-          const unknownAccount = credential.kind === 'login' && credential.username.length === 0
-          if ((exactAccount || unknownAccount) && secret.content.password === credential.password) {
+          if (exactAccount && secret.content.password === credential.password) {
+            const identicalEntry = { vaultId: vault.id, entryId: entry.id }
+            if (matchesTab(url, entry.urlDomain)) return { identical: true, identicalEntry, targets: [], defaultIndex: null }
+            // The same login saved for this exact host names the used Entry better than a related copy.
+            relatedIdentical ??= identicalEntry
+            continue
+          }
+          // Without a named account the used Entry stays unknown: two logins may share a password.
+          if (credential.kind === 'login' && credential.username.length === 0 && secret.content.password === credential.password) {
             return { identical: true, targets: [], defaultIndex: null }
           }
           if (!matchesTab(url, entry.urlDomain) || !matchesTab(url, secret.content.urlDomain)) continue
@@ -124,6 +133,8 @@ export class Protocol2CredentialWriter {
         }
       } finally { opened.vaultKey.free() }
     }
+    if (relatedIdentical) return { identical: true, identicalEntry: relatedIdentical, targets: [], defaultIndex: null }
+    if (!canWrite) return { identical: false, targets: [], defaultIndex: null }
     const updates = targets.filter(target => target.action === 'update')
     if (updates.length > 0) return { identical: false, targets: updates, defaultIndex: updates.length === 1 ? 0 : null }
     return { identical: false, targets, defaultIndex: personalIndex }
