@@ -39,6 +39,8 @@ jobs:
         run: npm run test:browser:inline
       - name: Verify the last used account follows the user to another browser
         run: npm run test:browser:entry-usage
+      - name: Verify one-click sign-in and learned login addresses
+        run: npm run test:browser:one-click
       - name: Verify inline UI survives extension reload
         run: node tests/browser/inline-extension-reload.mjs
       - name: Verify encrypted credential capture
