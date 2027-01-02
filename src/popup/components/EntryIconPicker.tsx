@@ -43,7 +43,8 @@ export function EntryIconPicker({ value, onChange, type, disabled }: {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [open, tab, apiUrl, query]);
   function close(): void { setOpen(false); trigger.current?.focus(); }
-  return <>
+  return <div className="entry-icon-field">
+    <span className="field-label" aria-hidden="true">{t('icon.label')}</span>
     <button ref={trigger} type="button" className="entry-icon-trigger" aria-label={t('icon.choose')} aria-haspopup="dialog" disabled={disabled} onClick={() => setOpen(true)}>
       <EntryIcon name={t('icon.choose')} type={type} {...value} />
     </button>
@@ -67,5 +68,5 @@ export function EntryIconPicker({ value, onChange, type, disabled }: {
         <div className="entry-icon-picker-footer"><button type="button" className="link-btn" onClick={() => onChange({})}>{t('icon.automatic')}</button><button type="button" className="btn btn--subtle" onClick={close}>{t('icon.close')}</button></div>
       </div>
     </dialog>, document.body) : null}
-  </>;
+  </div>;
 }

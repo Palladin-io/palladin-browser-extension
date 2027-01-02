@@ -21,7 +21,7 @@ export async function updateMcpServer(
   const { secret: previous, detail } = current;
   const { config, newKey } = change;
   const name = change.name?.trim().normalize('NFC') ?? previous.memberLabel;
-  const { icon } = await vault.chooseIcon(change.icon, config?.host ?? previous.content.server.host, previous);
+  const { icon } = await vault.chooseIcon(change.icon, config?.host ?? previous.content.server.host, { icon: previous.icon, host: previous.content.server.host });
   const secret: McpMemberSecret = {
     ...previous, memberLabel: name, icon, color: change.color === undefined ? previous.color : change.color,
     agentLabel: previous.agentLabel === previous.memberLabel ? name : previous.agentLabel,

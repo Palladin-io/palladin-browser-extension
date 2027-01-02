@@ -1,6 +1,6 @@
 import { isManualEntrySaveInput } from '../../background/vault/commands';
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -50,8 +50,7 @@ describe("AddEntryForm", () => {
     render(<AddEntryForm client={client(saveEntry)} />);
     await user.click(screen.getByRole('button', { name: 'Add a sign-in method' }));
     await user.click(screen.getByRole('button', { name: /^Save$/ }));
-    await user.click(screen.getByRole('combobox', { name: 'Entry type' }));
-    await user.click(screen.getByRole('option', { name: 'API key' }));
+    await user.click(screen.getByRole('button', { name: 'API key' }));
     await user.type(screen.getByLabelText('Name'), 'API');
     await user.type(screen.getByLabelText('Secret value'), 'synthetic');
     await user.click(screen.getByRole('button', { name: 'Save entry' }));
@@ -75,12 +74,11 @@ describe("AddEntryForm", () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Entry saved securely');
   });
 
-  it("offers every canonical entry type", async () => {
-    render(<AddEntryForm client={client()} />);
-    await userEvent.setup().click(screen.getByRole("combobox", { name: "Entry type" }));
-    const options = screen.getAllByRole("option");
-    expect([...options].map((option) => option.textContent)).toEqual([
-      "Login", "API key", "Script", "Payment card", "Bank account",
+  it("offers every entry type a member can add by hand", () => {
+    render(<AddEntryForm client={client()} onSelectMcp={vi.fn()} />);
+    const types = within(screen.getByRole("group", { name: "Entry type" })).getAllByRole("button");
+    expect(types.map((type) => type.textContent)).toEqual([
+      "Login", "API key", "Payment card", "Bank account", "Script", "MCP server",
     ]);
   });
 
@@ -159,12 +157,32 @@ describe("AddEntryForm", () => {
     })));
   });
 
+  it("reveals stored hidden fields without changing what is saved", async () => {
+    const customFields = [
+      { id: "custom:11111111", label: "PIN", type: "concealed" as const, value: "4821" },
+      { id: "custom:22222222", label: "Private key", type: "concealed" as const, value: "line one\nline two" },
+    ];
+    const entry = { entryType: "key" as const, label: "Stored", value: "secret", customFields };
+    const onSave = vi.fn(async () => ({ status: "saved" }) as const);
+    render(<AddEntryForm client={client()} initialEntry={entry} onSave={onSave} />);
+    const user = userEvent.setup();
+    const field = (number: number) => screen.getByRole("textbox", { name: `Value of additional field ${number}` });
+    expect(screen.getByLabelText("Value of additional field 1")).toHaveAttribute("type", "password");
+    expect(field(2)).toHaveClass("entry-form-textarea--concealed");
+    await user.click(screen.getByRole("button", { name: "Show Value of additional field 1" }));
+    expect(field(1)).toHaveValue("4821");
+    expect(field(2)).toHaveClass("entry-form-textarea--concealed");
+    await user.click(screen.getByRole("button", { name: "Show Value of additional field 2" }));
+    expect(field(2)).not.toHaveClass("entry-form-textarea--concealed");
+    await user.click(screen.getByRole("button", { name: "Save entry" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ customFields })));
+  });
+
   // Browsers compile `pattern` with the `v` flag; an invalid one is ignored and logs a console error.
   it("uses card field patterns that compile as browser v-flag expressions", async () => {
     render(<AddEntryForm client={client()} />);
     const user = userEvent.setup();
-    await user.click(screen.getByLabelText("Entry type"));
-    await user.click(screen.getByRole("option", { name: "Payment card" }));
+    await user.click(screen.getByRole("button", { name: "Payment card" }));
     const patterns = [...document.querySelectorAll<HTMLInputElement>("input[pattern]")].map(input => input.pattern);
     expect(patterns.length).toBeGreaterThan(0);
     for (const pattern of patterns) expect(() => new RegExp(`^(?:${pattern})$`, "v")).not.toThrow();
@@ -177,24 +195,20 @@ describe("AddEntryForm", () => {
     const saveEntry = vi.fn(async () => ({ status: "saved" }) as const);
     render(<AddEntryForm client={client(saveEntry)} />);
     const user = userEvent.setup();
-    const type = screen.getByLabelText("Entry type");
 
-    await user.click(type);
-    await user.click(screen.getByRole("option", { name: "API key" }));
+    await user.click(screen.getByRole("button", { name: "API key" }));
     await user.type(screen.getByLabelText("Name"), "API token");
     await user.type(screen.getByLabelText("Secret value"), "secret-key");
     await user.click(screen.getByRole("button", { name: "Save entry" }));
     await waitFor(() => expect(saveEntry).toHaveBeenLastCalledWith({ entryType: "key", label: "API token", value: "secret-key" }));
 
-    await user.click(type);
-    await user.click(screen.getByRole("option", { name: "Script" }));
+    await user.click(screen.getByRole("button", { name: "Script" }));
     await user.type(screen.getByLabelText("Name"), "Deploy");
     await user.type(screen.getByLabelText("Script source"), "echo ok");
     await user.click(screen.getByRole("button", { name: "Save entry" }));
     await waitFor(() => expect(saveEntry).toHaveBeenLastCalledWith({ entryType: "script", label: "Deploy", source: "echo ok", interpreter: "bash" }));
 
-    await user.click(type);
-    await user.click(screen.getByRole("option", { name: "Payment card" }));
+    await user.click(screen.getByRole("button", { name: "Payment card" }));
     await user.type(screen.getByLabelText("Name"), "Personal card");
     await user.type(screen.getByLabelText("Cardholder name"), "Ada Lovelace");
     await user.type(screen.getByLabelText("Card number"), "4111 1111 1111 1111");
@@ -236,7 +250,7 @@ it('keeps capture details and custom fields collapsed and delegates the submit f
   expect(screen.queryByRole('button', { name: 'Save entry' })).toBeNull();
   expect(screen.getByText('Additional details').closest('details')).not.toHaveAttribute('open');
   expect(screen.getByText('Additional fields', { selector: 'summary' }).closest('details')).not.toHaveAttribute('open');
-  expect(screen.queryByRole('combobox', { name: 'Entry type' })).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Entry type' })).toBeNull();
 });
 
 it('edits authenticator additional fields masked and saves canonical configuration', async () => {

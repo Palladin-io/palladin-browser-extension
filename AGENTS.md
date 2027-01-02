@@ -125,6 +125,9 @@ add or change such a surface, add or update its entry in
 and check it there in both themes. The popup itself is covered by
 `design/workbench/extension.html`, not by this map.
 
+New Entry type: follow `docs/ADDING-ENTRY-TYPE.md`. Every type a member can add by
+hand must appear in the type list beside the Add entry form.
+
 Extension references: start with `docs/COMPONENT-CATALOG.md`, then
 `docs/POPUP-DESIGN.md` and the selected component source/current consumer.
 Style sources are `src/popup/popup.css`, `src/popup/redesign.css` and
@@ -148,8 +151,8 @@ page main world  <-- window.postMessage -->  isolated world  <-- chrome Port -->
   trust boundary: it never performs a security-sensitive action on the strength
   of a page-originated message alone.
 - **Popup** (`src/popup/`) - thin React surface (unlock, list, search, generator,
-  settings, grants, encrypted sharing and audit). Entry editing deep-links to
-  the web panel; workspace operations use the worker-owned typed command channel.
+  settings, grants, encrypted sharing and audit). Entries are edited in the
+  add-entry form; workspace operations use the worker-owned typed command channel.
 - **Isolated-world content script** (`src/content/isolated/`) - runs in the
   extension's isolated world; the enforcement point. Validates every main-world
   message (source + origin + nonce + direction + payload type) before relaying it

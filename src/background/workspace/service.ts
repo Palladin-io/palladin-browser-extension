@@ -156,6 +156,8 @@ export class WorkspaceService {
       case 'workspace/review-grant':
       case 'workspace/approve-grant':
       case 'workspace/detail':
+      case 'workspace/entry-edit-load':
+      case 'workspace/entry-edit-save':
       case 'workspace/sign-in':
       case 'workspace/field':
       case 'workspace/passkey-cxf':

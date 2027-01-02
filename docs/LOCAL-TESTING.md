@@ -271,8 +271,8 @@ reviewed capture flow.
 Use dummy values only. A suitable non-production test number is Visa's common
 test value `4111111111111111`; it is not a real payment card.
 
-1. In the popup choose **Add entry**. Confirm the type selector offers Login,
-   API key, Script, and Payment card.
+1. In the popup choose **Add entry**. Confirm the type list beside the form offers
+   Login, API key, Payment card, Bank account, Script, and MCP server.
 2. Add text, multiline, and concealed custom fields to a disposable entry,
    reorder them with the up/down controls, then save one disposable entry of
    each type. Confirm the saved field order and values are preserved, every entry appears in the
