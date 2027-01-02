@@ -23,6 +23,7 @@ export class LiveLogin {
   private targetUrl = '';
   private expiresAt = 0;
   private inspectionOutcome: 'no-form' | 'challenge' = 'no-form';
+  private accountIdentity: HTMLInputElement | null = null;
   private bindings: { selector: string; element: HTMLElement; signature: string; owner: HTMLFormElement | null }[] = [];
   constructor(private readonly doc: Document, private readonly documentId: string,
     private readonly url: () => string, private readonly top: () => boolean, private readonly dom: AgentInjectDomAccess) {
@@ -34,6 +35,7 @@ export class LiveLogin {
     if (!normal) return this.inspectionOutcome === 'challenge' ? null : this.deferred.inspect(targetUrl);
     if (normal.steps[0]!.fields.some(field => field.entryFieldId === 'credential.totp')) return normal;
     const bindings = [...this.bindings];
+    const accountIdentity = this.accountIdentity;
     const fields: DeferredField[] = normal.steps[0]!.fields.map(field => ({
       input: bindings.find(binding => binding.selector === field.selector)!.element as HTMLInputElement,
       fieldId: field.entryFieldId as DeferredField['fieldId'], mode: 'write',
@@ -41,9 +43,12 @@ export class LiveLogin {
     const scope = credentialScopeFor(fields[0]!.input);
     const action = bindings.find(binding => binding.selector === normal.steps[0]!.submit.selector)?.element;
     if (!scope || !action || !(isNativeLoginAction(action) || isCustomLoginAction(action))) return null;
-    const carriedIdentities = () => scopeInputs(scope).filter(input => isIdentifiedUsername(input)
-      && !isSubscriptionIdentity(input) && !isEmailConfirmationControl(input) && (input.disabled || input.readOnly));
+    const carriedIdentities = () => scopeInputs(scope).filter(input => input === accountIdentity
+      || (isIdentifiedUsername(input) && !isSubscriptionIdentity(input) && !isEmailConfirmationControl(input)
+        && (input.disabled || input.readOnly)));
     const identities = carriedIdentities();
+    // A detector-bound account must be compared; never fall back to a password-only plan.
+    if (accountIdentity && !identities.includes(accountIdentity)) return null;
     const identity = identities[0];
     if (identities.length > 1 || (identity && (fields.some(field => field.fieldId === 'credential.username')
       || !this.dom.isVisible(identity) || !isVisibleScopeHint(identity)))) return null;
@@ -78,9 +83,16 @@ export class LiveLogin {
     const targets = inputs.map(loginTargetFor).filter(target => target !== null);
     let fields: { input: HTMLInputElement; fieldId: string; control: AgentInjectFormField['control'] }[];
     let scope: HTMLElement | null;
+    let container: HTMLElement | null = null;
+    let accountIdentity: HTMLInputElement | null = null;
     if (targets.length === 1) {
       const target = targets[0]!;
-      scope = target.form;
+      accountIdentity = target.accountIdentity ?? null;
+      // A site adapter may bind a wider container than the scope owning the action;
+      // extra fields anywhere in that container still reject the stage.
+      container = target.form;
+      scope = accountIdentity ? credentialScopeFor(accountIdentity) : target.form;
+      if (target.password && accountIdentity && credentialScopeFor(target.password) !== scope) { this.clear(); return null; }
       fields = [];
       if (target.username) fields.push({ input: target.username, fieldId: 'credential.username', control: 'username' });
       if (target.password) fields.push({ input: target.password, fieldId: 'credential.password', control: 'password' });
@@ -94,9 +106,9 @@ export class LiveLogin {
         || /\bsms|text message|sent (?:a |the )?code|recovery code|backup code|kod.{0,20}(?:sms|e-mail)/i.test(text)) { this.inspectionOutcome = 'challenge'; this.clear(); return null; }
       fields = [{ input: otp[0]!, fieldId: 'credential.totp', control: 'otp' }];
     }
-    if (!scope || scopeInputs(scope).filter(isFillable).some(input =>
+    if (!scope || [...scopeInputs(scope), ...(container ? scopeInputs(container) : [])].filter(isFillable).some(input =>
       !['hidden', 'checkbox', 'radio', 'button', 'submit'].includes(input.type)
-      && !fields.some(field => field.input === input))) { this.clear(); return null; }
+      && input !== accountIdentity && !fields.some(field => field.input === input))) { this.clear(); return null; }
     if (hasLiveLoginObstacle(this.doc, scope, this.dom)) {
       this.inspectionOutcome = 'challenge'; this.clear(); return null;
     }
@@ -123,6 +135,7 @@ export class LiveLogin {
     this.registry.clear();
     this.expiresAt = Date.now() + AGENT_FORM_LIMITS.lifetimeMs;
     this.targetUrl = targetUrl;
+    this.accountIdentity = accountIdentity;
     this.plan = { version: 1, steps: [{ fields: planned, submit: { action: 'click', selector: ref(actions[0]!.control.ref) } }] };
     return this.plan;
   }
@@ -207,7 +220,7 @@ export class LiveLogin {
   clear(): void {
     this.deferred.clear();
     this.registry.clear(); this.plan = null; this.targetUrl = '';
-    this.bindings = []; this.expiresAt = 0;
+    this.bindings = []; this.expiresAt = 0; this.accountIdentity = null;
   }
 }
 
