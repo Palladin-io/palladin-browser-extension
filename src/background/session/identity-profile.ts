@@ -64,12 +64,11 @@ export function isSecretKeyProfile(securityVersion: number, profileId: string): 
  */
 export interface AccountSecretDevice {
   load(scope: SecretKeyScope): Promise<Uint8Array | null>;
-  /** Also drops the account's record without an origin, which this one replaces. */
   store(scope: SecretKeyScope, accountSecret: Uint8Array): Promise<void>;
-  /** Also drops the account's record without an origin. */
   delete(scope: SecretKeyScope): Promise<void>;
   /** A record written before origins were kept. It does not say which server it belongs to. */
   loadWithoutOrigin(accountId: string): Promise<Uint8Array | null>;
+  deleteWithoutOrigin(accountId: string): Promise<void>;
 }
 
 /**
@@ -87,15 +86,10 @@ async function deviceRecordId({ accountId, apiUrl }: SecretKeyScope): Promise<st
 
 export const browserAccountSecretDevice: AccountSecretDevice = {
   load: async (scope) => loadAccountSecretFromDevice(await deviceRecordId(scope)),
-  store: async (scope, accountSecret) => {
-    await storeAccountSecretOnDevice(await deviceRecordId(scope), accountSecret);
-    await deleteAccountSecretFromDevice(scope.accountId);
-  },
-  delete: async (scope) => {
-    await deleteAccountSecretFromDevice(await deviceRecordId(scope));
-    await deleteAccountSecretFromDevice(scope.accountId);
-  },
+  store: async (scope, accountSecret) => storeAccountSecretOnDevice(await deviceRecordId(scope), accountSecret),
+  delete: async (scope) => deleteAccountSecretFromDevice(await deviceRecordId(scope)),
   loadWithoutOrigin: loadAccountSecretFromDevice,
+  deleteWithoutOrigin: deleteAccountSecretFromDevice,
 };
 
 /** An unreadable wrapper is treated as absent: the user re-provides the Secret Key. */

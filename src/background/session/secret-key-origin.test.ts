@@ -98,6 +98,17 @@ describe("Secret Key kept for the server it was enrolled for", () => {
     await expect(b.login()).resolves.toEqual({ status: "unlocked" });
   });
 
+  it.each(["enrolling", "removing"] as const)("keeps the older Secret Key of one server when %s the same account on another", async (action) => {
+    await storeAccountSecretOnDevice(account.accountId, account.accountSecret);
+    const b = await browser(account);
+    await b.connect(SERVER_B);
+    await expect(b.enroll()).resolves.toEqual({ status: "unlocked" });
+    if (action === "removing") await b.manager.removeAccountFromBrowser();
+
+    await b.connect(SERVER_A);
+    await expect(b.login()).resolves.toEqual({ status: "unlocked" });
+  });
+
   it.each([
     ["a saved connection", { [CONNECTIONS_CONFIG_KEY]: { connections: [connection(SERVER_B)], activeApiUrl: SERVER_B } }, SERVER_B],
     ["a saved server address", { [SERVER_CONFIG_KEY]: SERVER_B }, SERVER_B],

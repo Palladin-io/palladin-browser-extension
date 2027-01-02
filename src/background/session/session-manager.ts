@@ -820,7 +820,7 @@ export class SessionManager {
           assertSecretKeyProfile({ profileId: keyContext.kdfProfileId, securityVersion: keyContext.securityVersion, kdfSalt: keyContext.kdfSalt });
           assertCurrent();
           storedAccountSecret = true;
-          await this.accountSecrets.store({ accountId: context.accountId, apiUrl }, accountSecret);
+          await this.keepAccountSecret({ accountId: context.accountId, apiUrl }, accountSecret);
           assertCurrent();
           const issuedAt = this.now();
           envelope = await this.sealDurablePayload({ state: "active", ...tokens, memberKeyVersion: keyContext.memberKeyVersion }, masterKey, {
@@ -1114,7 +1114,7 @@ export class SessionManager {
       // The private-key unwrap just proved this Secret Key for the account.
       try {
         storedAccountSecretFor = material.accountId;
-        await this.accountSecrets.store({ accountId: material.accountId, apiUrl }, accountSecret);
+        await this.keepAccountSecret({ accountId: material.accountId, apiUrl }, accountSecret);
       } catch {
         throw new SessionError("network", "Secret Key could not be kept on this browser");
       }
@@ -1165,7 +1165,7 @@ export class SessionManager {
       // An account removal that ran before this login published its session could
       // not name the account, so it is this login's job to forget the Secret Key.
       if (!handedToSession && storedAccountSecretFor && accountRemovalGeneration !== this.accountRemovalGeneration) {
-        await this.accountSecrets.delete({ accountId: storedAccountSecretFor, apiUrl }).catch(() => undefined);
+        await this.forgetAccountSecret({ accountId: storedAccountSecretFor, apiUrl }).catch(() => undefined);
       }
     }
   }
@@ -1318,13 +1318,30 @@ export class SessionManager {
       : loadDeviceAccountSecret(this.accountSecrets, scope);
   }
 
+  private async keepAccountSecret(scope: SecretKeyScope, accountSecret: Uint8Array): Promise<void> {
+    await this.accountSecrets.store(scope, accountSecret);
+    await this.dropSecretWithoutOrigin(scope);
+  }
+
+  private async forgetAccountSecret(scope: SecretKeyScope): Promise<void> {
+    await this.accountSecrets.delete(scope);
+    await this.dropSecretWithoutOrigin(scope);
+  }
+
+  /** Leaves the older record alone when it belongs to another server that names the same account. */
+  private async dropSecretWithoutOrigin(scope: SecretKeyScope): Promise<void> {
+    const origin = this.unboundSecretOrigin();
+    if (origin === null || origin === new URL(scope.apiUrl).origin) await this.accountSecrets.deleteWithoutOrigin(scope.accountId);
+  }
+
   /** Best effort: a failed write keeps the older record for the next unlock. */
   private async bindKeptAccountSecret(scope: SecretKeyScope): Promise<void> {
     const accountRemovalGeneration = this.accountRemovalGeneration;
-    await bindAccountSecretToOrigin(this.accountSecrets, scope).catch(() => undefined);
+    await bindAccountSecretToOrigin(this.accountSecrets, scope)
+      .then(() => this.dropSecretWithoutOrigin(scope)).catch(() => undefined);
     // An account removal that ran meanwhile must not be undone by this write.
     if (accountRemovalGeneration !== this.accountRemovalGeneration) {
-      await this.accountSecrets.delete(scope).catch(() => undefined);
+      await this.forgetAccountSecret(scope).catch(() => undefined);
     }
   }
 
@@ -1499,7 +1516,7 @@ export class SessionManager {
         this.secretKey.cancel();
         if (durable && forgetAccountSecret) {
           try {
-            await this.accountSecrets.delete(durable);
+            await this.forgetAccountSecret(durable);
           } catch (error) {
             accountSecretRemovalError = error;
           }

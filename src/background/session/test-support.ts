@@ -129,6 +129,9 @@ export class FakeAccountSecretDevice implements AccountSecretDevice {
   loadWithoutOrigin(): Promise<Uint8Array | null> {
     return Promise.resolve(null);
   }
+  deleteWithoutOrigin(): Promise<void> {
+    return Promise.resolve();
+  }
   private key({ accountId, apiUrl }: SecretKeyScope): string {
     return `${new URL(apiUrl).origin} ${accountId}`;
   }
