@@ -15,12 +15,18 @@ const vaultCrypto = vi.hoisted(() => ({
   openMemberVaultProjection: vi.fn(), openVaultDiscoveryKey: vi.fn(), openCurrentMemberSecret: vi.fn(),
   sealCurrentCanonicalEntry: vi.fn(), buildCanonicalGrantEnvelopeV3: vi.fn(),
 }));
-vi.mock('@palladin/crypto', async original => ({
-  ...await original<typeof import('@palladin/crypto')>(),
-  openCurrentMemberSecret: vaultCrypto.openCurrentMemberSecret,
-  sealCurrentCanonicalEntry: vaultCrypto.sealCurrentCanonicalEntry,
-  buildCanonicalGrantEnvelopeV3: vaultCrypto.buildCanonicalGrantEnvelopeV3,
-}));
+const core = vi.hoisted(() => ({ openSubmissionAsApprover: vi.fn() }));
+vi.mock('@palladin/crypto', async original => {
+  const real = await original<typeof import('@palladin/crypto')>();
+  core.openSubmissionAsApprover.mockImplementation(real.openSubmissionAsApprover);
+  return {
+    ...real,
+    openSubmissionAsApprover: core.openSubmissionAsApprover,
+    openCurrentMemberSecret: vaultCrypto.openCurrentMemberSecret,
+    sealCurrentCanonicalEntry: vaultCrypto.sealCurrentCanonicalEntry,
+    buildCanonicalGrantEnvelopeV3: vaultCrypto.buildCanonicalGrantEnvelopeV3,
+  };
+});
 vi.mock('../../shared/crypto/member-key', () => ({ openMemberVaultProjection: vaultCrypto.openMemberVaultProjection }));
 vi.mock('../vault/protocol2/vault-keys', () => ({ openVaultDiscoveryKey: vaultCrypto.openVaultDiscoveryKey }));
 
@@ -191,6 +197,18 @@ describe('agent submission review in the worker', () => {
         grantEntry: 'grant-envelope', fieldSelectionMode: 'all', methods: 'Inject' } }),
     } }]);
     expect(vaultCrypto.buildCanonicalGrantEnvelopeV3).toHaveBeenCalledTimes(covered ? 0 : 1);
+  });
+
+  it('reviews and saves a v4 address that is not a website without looking up its icon', async () => {
+    const url = 'ssh://deploy@build.example.invalid:22';
+    const payload = { schema: 'palladin.agent-submission-payload.v4', identity: { entryType: 1 }, label: 'Build',
+      content: { username: 'deploy', password: PASSWORD, url } };
+    core.openSubmissionAsApprover.mockResolvedValueOnce(payload).mockResolvedValueOnce(payload);
+    await expect(run({ type: 'workspace/review-submission', submissionId: NEW_ID })).resolves.toMatchObject({
+      data: { canCreate: true, icon: null, content: { url, urlDomain: null } } });
+    await run({ type: 'workspace/approve-submission', mode: 'new', submissionId: NEW_ID, vaultId: VAULT, label: 'Build' });
+    expect(vaultCrypto.sealCurrentCanonicalEntry.mock.calls[0]![1]).toMatchObject({ content: { url, urlDomain: null, password: PASSWORD } });
+    expect(client.resolveWebsiteIcon).not.toHaveBeenCalled();
   });
 
   it('merges only the proposed password into the signed target revision', async () => {

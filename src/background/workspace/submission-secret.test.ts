@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeSubmissionUpdate, newEntrySecretFromSubmission, submissionCanCreateEntry, type AgentSubmissionPayload } from './submission-secret';
 
 const V2 = 'palladin.agent-submission-payload.v2';
+const V4 = 'palladin.agent-submission-payload.v4';
 const credential = (content: AgentSubmissionPayload['content'], schema = 'palladin.agent-submission-payload.v1'): AgentSubmissionPayload =>
   ({ schema, identity: { entryType: 1 }, content });
 const existing = createCapturedCredentialSecret({ label: 'Mail', username: 'alice', password: 'old', url: 'https://mail.example.com', urlDomain: 'mail.example.com' });
@@ -38,8 +39,22 @@ describe('agent submission to Entry plaintext', () => {
     expect(apply).toThrow(new AgentSubmissionCryptoError(code as 'secret-not-nfc'));
   });
 
-  it('allows saving a sparse v2 update as a new Entry only when it is complete', () => {
-    expect(submissionCanCreateEntry(credential({ password: 'p' }, V2))).toBe(false);
-    expect(submissionCanCreateEntry(credential({ username: 'u', password: 'p' }, V2))).toBe(true);
+  it.each([V2, V4])('allows saving a sparse update as a new Entry only when it is complete (%s)', schema => {
+    expect(submissionCanCreateEntry(credential({ password: 'p' }, schema))).toBe(false);
+    expect(submissionCanCreateEntry(credential({ username: 'u', password: 'p' }, schema))).toBe(true);
+  });
+
+  it.each(['ssh://deploy@build.example.com:22', 'db.example.com:5432', 'nas.local'])('keeps the v4 address %s without a website host', url => {
+    const customFields = [{ id: 'custom:port', label: 'Port', type: 'text' as const, value: '22' }];
+    const payload = { ...credential({ username: 'u', password: 'p', url, customFields }, V4), description: 'Build host' };
+    expect(newEntrySecretFromSubmission(payload, 'Build')).toMatchObject({ description: 'Build host', content: { url, urlDomain: null, customFields } });
+    expect(mergeSubmissionUpdate(existing, payload)).toMatchObject({ description: 'Build host', content: { url, urlDomain: null, customFields } });
+  });
+
+  it.each(['palladin.agent-submission-payload.v3', 'palladin.agent-submission-payload.v5'])('refuses the schema %s', schema => {
+    const payload = credential({ username: 'u', password: 'p' }, schema);
+    expect(submissionCanCreateEntry(payload)).toBe(false);
+    expect(() => newEntrySecretFromSubmission(payload, 'X')).toThrow(new AgentSubmissionCryptoError('unsupported-version'));
+    expect(() => mergeSubmissionUpdate(existing, payload)).toThrow(new AgentSubmissionCryptoError('unsupported-version'));
   });
 });
