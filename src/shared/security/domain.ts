@@ -16,7 +16,8 @@ export interface MatchOptions {
   readonly exactSubdomain?: boolean;
 }
 
-function matchableHost(input: string | undefined | null): string | null {
+/** Lowercase host of a URL or a stored domain; null when it is not under a registrable domain. */
+export function matchableHost(input: string | undefined | null): string | null {
   if (!input || getDomain(input, PSL_OPTIONS) === null) return null;
   return getHostname(input, PSL_OPTIONS)?.toLowerCase().replace(/\.$/, "") ?? null;
 }

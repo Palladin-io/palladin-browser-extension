@@ -72,6 +72,7 @@ import { credentialCaptureCoordinator, credentialCaptureSource } from "./capture
 import { isFederatedSignInCommand } from "@shared/messaging/federated-signin";
 import { federatedSignIn, federatedSignInSource } from "./signin/runtime";
 import { OneClickRuns } from "./signin/one-click";
+import { forgetLoginAddressReports, loginAddresses, syncLoginAddresses } from "./signin/login-address-runtime";
 import { isOneClickCommand } from "@shared/messaging/one-click";
 
 import { startChromiumSharedUnlockBrowser } from "./shared-unlock/chromium-browser";
@@ -110,10 +111,10 @@ import { logger } from "./telemetry/logger";
 import { isTrustedExtensionPage } from "./trusted-sender";
 import { fillInlineSelectedEntry, handleVaultRuntimeMessage } from "./vault/commands";
 import {
-  InMemoryInlineAutofillRecency,
   handleInlineAutofillContentMessage,
   inlineAutofillSource,
 } from "./vault/inline-runtime";
+import { forgetUsageAfter, inlineAutofillRecency, syncEntryUsage } from "./vault/inline-recency-runtime";
 import { credentialWriter, clipboardGuard, vaultCommandDeps, vaultData } from "./vault/runtime";
 import { legacyFirefoxDocuments } from "./vault/firefox-legacy-runtime";
 import { FIREFOX_LEGACY_FILL_PORT } from "../shared/messaging/firefox-legacy-fill";
@@ -126,7 +127,6 @@ const SYNC_ALARM = "palladin.sync";
 const SYNC_PERIOD_MINUTES = 15;
 const serverOperations = new ServerOperationBarrier();
 const sessionLiveness = new SessionLivenessPublisher();
-const inlineAutofillRecency = new InMemoryInlineAutofillRecency();
 const SESSION_NOTICE_KEY = "palladin.one-click.session-notice-at.v1";
 const oneClickRuns = new OneClickRuns({
   now: () => Date.now(),
@@ -139,6 +139,13 @@ const oneClickRuns = new OneClickRuns({
     return typeof value === "number" ? value : null;
   },
   rememberSessionNotice: (at) => chrome.storage.session.set({ [SESSION_NOTICE_KEY]: at }),
+  addresses: loginAddresses,
+  filledEntry: (tabId, url) => inlineAutofillRecency.preferredForTab(tabId, url),
+  openAddress: async (source, url) => {
+    if (browserDocumentIdForTab(source.id) !== source.browserDocumentId) return false;
+    await chrome.tabs.update(source.id, { url });
+    return true;
+  },
 });
 const shareSave = new ShareSaveCoordinator({
   now: () => Date.now(),
@@ -353,7 +360,6 @@ sessionManager.hooks.onLocked(() => {
   vaultRealtime.stop();
   vaultInvalidations.clear();
 });
-sessionManager.hooks.onLocked(() => inlineAutofillRecency.clear());
 sessionManager.hooks.onLocked(() => oneClickRuns.clear());
 
 // Sync the vault metadata cache on unlock (plan §6 trigger). Metadata + wrapped
@@ -363,6 +369,8 @@ sessionManager.hooks.onUnlocked(() => {
     () => vaultData.repair().then(() => publishSurfaceState(vaultChanged())),
     "vault refresh on unlock failed",
   );
+  runServerOperation(syncEntryUsage, "entry usage sync on unlock failed");
+  runServerOperation(syncLoginAddresses, "login address sync on unlock failed");
 });
 // On a full sign-out (not a plain lock), drop the cached metadata + wrapped keys.
 sessionManager.hooks.onLocked(({ userId }) => {
@@ -927,7 +935,10 @@ chrome.runtime.onMessage.addListener(runtimeMessageAfterCryptoCore((raw, sender,
           && ['workspace/approve-grant', 'workspace/deny', 'workspace/revoke-grant'].includes(String(raw.type))) publishWorkspaceChanged();
         return;
       }
-      const sessionResult = await handleRuntimeMessage(sessionManager, raw);
+      const removesAccount = typeof raw === 'object' && raw !== null && 'type' in raw && raw.type === 'session/removeAccount';
+      const sessionResult = removesAccount
+        ? await forgetUsageAfter(() => handleRuntimeMessage(sessionManager, raw), forgetLoginAddressReports)
+        : await handleRuntimeMessage(sessionManager, raw);
       if (sessionResult !== null) {
         sendResponse(sessionResult);
         return;
@@ -1010,5 +1021,7 @@ chrome.alarms.onAlarm.addListener(deferUntilCryptoCore((alarm) => {
       },
       "vault refresh on alarm failed",
     );
+    runServerOperation(syncEntryUsage, "entry usage sync on alarm failed");
+    runServerOperation(syncLoginAddresses, "login address sync on alarm failed");
   });
 }));

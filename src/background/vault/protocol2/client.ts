@@ -2,6 +2,7 @@ import type { currentVaultPlaintext, CanonicalEntryEnvelopes, buildCanonicalGran
 import type { EntryGrantContext } from './grant-context'
 import { z } from 'zod'
 
+import type { LoginAddressReport, ReportAnswer } from '../../signin/login-address-reports'
 import { VaultClientError, type FetchLike } from '../transport'
 import {
   canonicalEntryDetailSchema,
@@ -54,6 +55,16 @@ const creationChallengeSchema = z.object({
     expiresAt: z.string(),
   }).strict()).min(1).max(500),
 }).strict()
+
+const entryUsageSchema = z.object({
+  revision: z.number(),
+  memberKeyVersion: z.number().nullable(),
+  payload: z.string().nullable(),
+})
+type EntryUsageDocument = z.infer<typeof entryUsageSchema>
+
+/** The items are supplied by other users; `LoginAddressCatalog` checks each one. */
+const loginCatalogSchema = z.object({ items: z.array(z.unknown()) })
 
 const createEntryResponseSchema = z.object({
   id: z.string().uuid(),
@@ -178,6 +189,46 @@ export class Protocol2VaultClient {
       if (error instanceof VaultClientError) throw error
       throw new VaultClientError('network', 'Vault response failed strict validation')
     }
+  }
+
+  /** The account's encrypted Entry usage document; see `docs/AUTOFILL-POLICY.md`. */
+  async getEntryUsage(accessToken: string, signal: AbortSignal): Promise<EntryUsageDocument> {
+    return this.parse(await this.request('/api/account/entry-usage', accessToken, { signal }), entryUsageSchema)
+  }
+
+  /** False when the expected revision or member key version is no longer current. */
+  async putEntryUsage(
+    accessToken: string,
+    document: { expectedRevision: number; memberKeyVersion: number; payload: string },
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const response = await this.request('/api/account/entry-usage', accessToken, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(document), signal,
+    })
+    if (response.status === 409) return false
+    if (!response.ok) throw new VaultClientError('network', 'Entry usage update failed')
+    return true
+  }
+
+  /** The whole published catalog, or null when `etag` is still current. */
+  async getLoginAddressCatalog(
+    accessToken: string,
+    etag: string | null,
+    signal: AbortSignal,
+  ): Promise<{ etag: string | null; items: unknown[] } | null> {
+    const response = await this.request('/api/login-addresses/catalog', accessToken, {
+      cache: 'no-store', signal, ...(etag === null ? {} : { headers: { 'if-none-match': etag } }),
+    })
+    if (response.status === 304) return null
+    const { items } = await this.parse(response, loginCatalogSchema)
+    return { etag: response.headers.get('etag'), items }
+  }
+
+  async reportLoginAddress(accessToken: string, report: LoginAddressReport, signal: AbortSignal): Promise<ReportAnswer> {
+    const response = await this.request('/api/login-addresses/observations', accessToken, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(report), signal,
+    })
+    return response.ok ? 'accepted' : response.status === 400 ? 'rejected' : 'later'
   }
 
   async getCatalogIcon(accessToken: string, assetId: string): Promise<currentVaultPlaintext.PublicAssetVaultIconV1> {

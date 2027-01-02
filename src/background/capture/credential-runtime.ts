@@ -3,6 +3,8 @@ import type { CredentialCaptureCommand } from '@shared/messaging/credential-capt
 import { initializeServerConfig, serverConfig } from '../config/server-runtime'
 import { sessionManager } from '../session/runtime'
 import { browserDocumentIdForTab } from '../tab-documents'
+import { recognizeLoginAccount } from '../signin/login-address-runtime'
+import { rememberSubmittedLogin } from '../vault/inline-recency-runtime'
 import { credentialWriter } from '../vault/runtime'
 import { CredentialCaptureCoordinator, type CredentialCaptureSource } from './credential-coordinator'
 import { captureSourceFromSender } from './runtime'
@@ -26,6 +28,10 @@ export const credentialCaptureCoordinator = new CredentialCaptureCoordinator({
   choices: (credential, url) => credentialWriter.choices(credential, url),
   save: (credential, url, target, stillAuthorized, review) => credentialWriter.save(credential, url, target, stillAuthorized, review),
   preferences: capturePreferences,
+  used: (tabId, url, vaultId, entryId) => {
+    void rememberSubmittedLogin(tabId, url, vaultId, entryId).catch(() => undefined)
+    void recognizeLoginAccount(tabId, url, vaultId, entryId).catch(() => undefined)
+  },
 })
 
 sessionManager.hooks.onLocked(() => { sessionGeneration += 1; credentialCaptureCoordinator.clear() })

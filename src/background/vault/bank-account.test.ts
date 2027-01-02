@@ -88,7 +88,7 @@ describe('bank account suggestions', () => {
     const recency = new InMemoryInlineAutofillRecency(); const service = deps({ recency });
     expect(await handleInlineAutofillContentMessage(service, fill, sender, 'ext')).toEqual({ ok: true, kind: 'fill', status: 'filled' });
     expect(vi.mocked(service.fill).mock.calls[0]!.slice(1)).toEqual(['v', 'bank-1', 'exact', 'iban-1', 'manual', 'iban']);
-    expect(recency.preferred(tab.url)).toBeNull(); expect(recency.preferredForTab(7, tab.url)).toBeNull();
+    expect(recency.rank('v', 'bank-1')).toBe(-1); expect(recency.preferredForTab(7, tab.url)).toBeNull();
     expect(isInlineAutofillCommand({ ...fill, intent: 'automatic' })).toBe(false);
     expect(isInlineAutofillCommand({ ...fill, scope: 'related' })).toBe(false);
   });

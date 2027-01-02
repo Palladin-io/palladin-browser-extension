@@ -140,8 +140,8 @@ and the current runtime acceptance evidence.
   worker entry. Firefox uses the background script because it does not run
   `background.service_worker`; current Chromium uses the service worker.
 - Firefox's installation-time data declaration lists `authenticationInfo` and
-  `browsingActivity`. Palladin transmits encrypted account and credential data to
-  Palladin services. Agent Inject is not enabled for Firefox yet.
+  `browsingActivity`. Palladin transmits encrypted account and credential data and
+  login page addresses (`docs/TELEMETRY.md`) to Palladin services. Agent Inject is not enabled for Firefox yet.
 - Firefox does not request `management` or inspect installed add-ons. Its
   first-run guidance links to Firefox-owned password and add-on settings.
 - The target does not request `offscreen`, which Firefox does not implement.
