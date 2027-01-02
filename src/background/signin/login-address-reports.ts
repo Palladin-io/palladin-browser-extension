@@ -1,4 +1,6 @@
 import { isOneClickMuted, ONE_CLICK_DISABLED_KEY, ONE_CLICK_MUTED_KEY } from '@shared/config/one-click-preferences';
+import { registrableDomain } from '@shared/security/domain';
+import type { CapturePreferenceStore } from '../capture/preferences';
 import type { EntryUsageSession } from '../vault/entry-usage';
 import { SealedProfiles, type ProfileStorage } from '../vault/sealed-profiles';
 
@@ -35,7 +37,8 @@ export class LoginAddressReports {
   private operations: Promise<void> = Promise.resolve();
   private readonly profiles: SealedProfiles;
 
-  constructor(private readonly storage: ProfileStorage, private readonly now: () => number, private readonly random: () => number) {
+  constructor(private readonly storage: ProfileStorage, private readonly now: () => number, private readonly random: () => number,
+    private readonly capture: Pick<CapturePreferenceStore, 'getProfile'>) {
     this.profiles = new SealedProfiles(LOGIN_ADDRESS_REPORTS_KEY, storage);
   }
 
@@ -70,15 +73,19 @@ export class LoginAddressReports {
   /**
    * Sends at most one report, so that several sites never leave together. `needed` says whether the
    * catalog needs the vote; a correction of an earlier vote is sent without it. Votes for a site muted
-   * since, or all of them if the toast was turned off, are discarded. Unread preferences send nothing.
+   * since, for the toast or for saving, or all of them if the toast was turned off, are discarded.
+   * Unread preferences send nothing.
    */
   sendDue(needed: (report: LoginAddressReport) => boolean, send: (report: LoginAddressReport) => Promise<ReportAnswer>): Promise<void> {
     return this.enqueue(async () => {
       const { session } = this;
       if (session === null) return;
-      const preferences = await this.storage.get([ONE_CLICK_DISABLED_KEY, ONE_CLICK_MUTED_KEY]);
+      const [oneClick, { mutedSites }] = await Promise.all([
+        this.storage.get([ONE_CLICK_DISABLED_KEY, ONE_CLICK_MUTED_KEY]), this.capture.getProfile(session.profileId),
+      ]);
       if (this.session !== session) return;
-      const allowed = this.state.waiting.filter((item) => !isOneClickMuted(preferences, item.siteHost));
+      const allowed = this.state.waiting.filter(({ siteHost }) => !isOneClickMuted(oneClick, siteHost)
+        && !mutedSites.includes(registrableDomain(siteHost) ?? siteHost));
       if (allowed.length < this.state.waiting.length) await this.save(session, { ...this.state, waiting: allowed });
       const unneeded = this.state.waiting.filter((item) => item.dueAt <= this.now() && !needed(item) && !corrects(this.state, item));
       if (unneeded.length > 0) await this.save(session, { ...this.state, waiting: this.state.waiting.filter((item) => !unneeded.includes(item)) });

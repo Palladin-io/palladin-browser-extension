@@ -1,4 +1,5 @@
 import { siteHostOf } from '@shared/security/login-address';
+import { capturePreferences } from '../capture/preferences-runtime';
 import { serverConfig } from '../config/server-runtime';
 import { sessionManager } from '../session/runtime';
 import { entryUsage, unlockedAccount, type UnlockedAccount } from '../vault/inline-recency-runtime';
@@ -22,7 +23,7 @@ const current = (): UnlockedAccount => {
 
 const catalog = new LoginAddressCatalog(storage, () => serverConfig.apiUrl,
   (etag) => current().request((token, signal) => protocol2Client.getLoginAddressCatalog(token, etag, signal)), now);
-const reports = new LoginAddressReports(storage, now, random);
+const reports = new LoginAddressReports(storage, now, random, capturePreferences);
 export const loginAddresses = new LoginAddresses({ usage: entryUsage, catalog, reports, now });
 
 sessionManager.hooks.onUnlocked(({ userId }) => {

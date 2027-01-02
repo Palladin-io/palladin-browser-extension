@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ONE_CLICK_DISABLED_KEY, ONE_CLICK_MUTED_KEY } from '@shared/config/one-click-preferences';
+import { CAPTURE_PREFERENCES_KEY, CapturePreferenceStore } from '../capture/preferences';
 import { LOGIN_ADDRESS_REPORTS_KEY, LoginAddressReports, type LoginAddressReport, type ReportAnswer } from './login-address-reports';
 
 const HOUR = 60 * 60_000;
@@ -12,9 +13,10 @@ function setup(random = 0) {
   const data: Record<string, unknown> = {};
   const clock = { now: 0 };
   const storage = { get: async () => structuredClone(data), set: async (values: Record<string, unknown>) => { Object.assign(data, structuredClone(values)); } };
-  const create = () => { const reports = new LoginAddressReports(storage, () => clock.now, () => random); reports.open(session()); return reports; };
+  const capture = new CapturePreferenceStore(storage);
+  const create = () => { const reports = new LoginAddressReports(storage, () => clock.now, () => random, capture); reports.open(session()); return reports; };
   const send = vi.fn(async (): Promise<ReportAnswer> => 'accepted');
-  return { data, clock, storage, create, send, always: () => true };
+  return { data, clock, storage, capture, create, send, always: () => true };
 }
 
 describe('login address reports', () => {
@@ -165,12 +167,30 @@ describe('login address reports', () => {
     await reports.sendDue(t.always, t.send);
     expect(t.send).toHaveBeenCalledExactlyOnceWith(report());
   });
-  it('sends nothing and keeps the report while the preferences cannot be read', async () => {
+  it('discards reports and corrections of a site this account muted for saving and still sends the others', async () => {
+    const t = setup(), reports = t.create(), other = report('b.example.org');
+    await reports.schedule(report()); t.clock.now = HOUR; await reports.sendDue(t.always, t.send);
+    await reports.schedule({ ...report(), outcome: 'failed' });
+    await reports.schedule(report('shop.example.com')); await reports.schedule(other);
+    await t.capture.mute('api:user', 'example.com');
+    await t.capture.mute('api:other', 'example.org');
+    t.clock.now = 100 * HOUR;
+    await reports.sendDue(t.always, t.send);
+    await t.capture.unmute('api:user', 'example.com');
+    t.clock.now = 200 * HOUR;
+    await reports.sendDue(t.always, t.send); await reports.sendDue(t.always, t.send);
+    expect(t.send.mock.calls).toEqual([[report()], [other]]);
+  });
+  it.each([ONE_CLICK_MUTED_KEY, CAPTURE_PREFERENCES_KEY])('sends nothing and keeps the report while %s cannot be read', async key => {
     const t = setup(), reports = t.create();
     await reports.schedule(report());
     t.clock.now = HOUR;
-    vi.spyOn(t.storage, 'get').mockRejectedValueOnce(new Error('storage'));
+    const get = vi.spyOn(t.storage, 'get').mockImplementation(async (...[keys]: unknown[]) => {
+      if ((keys as string[]).includes(key)) throw new Error('storage');
+      return structuredClone(t.data);
+    });
     await reports.sendDue(t.always, t.send);
+    get.mockRestore();
     expect(t.send).not.toHaveBeenCalled();
     await reports.sendDue(t.always, t.send);
     expect(t.send).toHaveBeenCalledExactlyOnceWith(report());

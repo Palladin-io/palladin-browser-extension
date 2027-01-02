@@ -110,9 +110,11 @@ When:
 - 1 to 24 hours after the event (random), or after the end of those 7 days if that is later, at most
   one per 15-minute sync, only while unlocked. The waiting list survives a restart only sealed with a key
   derived from the Member private key (`palladin.login-address-reports.v1`).
-- Never from a private window, a muted site or with the sign-in toast turned off. This is checked again
-  before sending: waiting votes of a site muted meanwhile, or all of them if the toast was turned off, are
-  discarded, corrections included.
+- Never from a private window, a muted site or with the sign-in toast turned off. A site is muted if its exact
+  host is on the sign-in toast's list ("Ignored sites") or its registrable domain is on this account's save
+  list ("Muted sites"). Both lists and the toast setting are read right before sending: waiting votes of a
+  muted site, or all of them if the toast is off, are discarded, corrections included. If they cannot be
+  read, nothing is sent.
 
 Received, `GET /api/login-addresses/catalog`: the whole published catalog, at most daily while
 unlocked. There is no request per site.
