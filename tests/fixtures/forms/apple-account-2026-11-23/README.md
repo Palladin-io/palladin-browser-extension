@@ -35,3 +35,10 @@ In both steps the nearest credential scope of `#sign-in` is the inner wrapper
 Apple detector. The earlier flat synthetic fixture hid that difference.
 
 Fixture RED/GREEN and real-site acceptance are reported separately in the PR.
+
+Agent adapter, 2027-01-02: `password.html` is also the regression specimen for
+Agent Inject, which reported `no-form` here because the identifier stays editable
+and the action's scope is the inner wrapper. The earlier synthetic Agent step used
+a readonly identifier and hid both. `apple-agent-login.test.ts` and the
+`observed-password-step` scenario of `test:browser:agent-frames` cover it with
+synthetic values; real Apple sign-in with an installed build remains unverified.

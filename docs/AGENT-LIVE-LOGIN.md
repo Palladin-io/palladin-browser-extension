@@ -49,6 +49,11 @@ runtime grant policy changes. Native lifecycle gating also wraps the selected
 frame dependencies, and cancellation targets the original document even when it
 becomes hidden. No credential-bearing request is broadcast or retried.
 
+Apple's password step keeps the account identifier editable beside the password.
+The Agent plan treats that identifier as comparison-only: it must equal the
+approved username before the password is written and again before submit, and it
+is never rewritten. This changes neither the frame rule nor the Entry host gate.
+
 The observed Apple identifier fixture and reductions are recorded in
 [its regression report](../tests/fixtures/forms/apple-id-2026-10-02/README.md).
 Form-less identifier stages require a hidden existing-password field and exactly

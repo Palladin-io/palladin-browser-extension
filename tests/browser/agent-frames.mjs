@@ -8,6 +8,7 @@ import { build } from 'vite';
 import { chromium } from 'playwright';
 import { cacheBustContentLoaders } from '../../scripts/cache-bust-content-loaders.mjs';
 const specimen = await readFile('tests/fixtures/forms/apple-id-2026-10-02/page.html', 'utf8');
+const passwordSpecimen = await readFile('tests/fixtures/forms/apple-account-2026-11-23/password.html', 'utf8');
 const profile = await mkdtemp(path.join(tmpdir(), 'palladin-frames-'));
 let context;
 try {
@@ -67,7 +68,7 @@ try {
   }
   function injection(plan, expectedDomain='idmsa.apple.com') { return { protocol:'palladin.inject-provider.v1',type:'inject',transactionId:`tx-${++serial}`,grantId:'grant',entryId:'entry',
     expectedDomain,form:plan,continueLive:true,expiresAt:Date.now()+10_000,values:[{entryFieldId:'credential.username',value:'synthetic@example.test'}] }; }
-  for(const scenario of ['success','stays-disabled','enabled-pointer-blocked','hide-before-submit','hidden','duplicate','navigate-child','replace-child','navigate-top','wrong-entry-host']) {
+  for(const scenario of ['success','observed-password-step','stays-disabled','enabled-pointer-blocked','hide-before-submit','hidden','duplicate','navigate-child','replace-child','navigate-top','wrong-entry-host']) {
     await page.goto('https://appstoreconnect.apple.com/login');
     const prepared=await prepare(); assert.equal(prepared?.outcome,'ready',`prepare ${scenario}`);
     assert.equal(prepared.currentUrl,'https://idmsa.apple.com/appleauth/auth/signin');
@@ -82,25 +83,31 @@ try {
     if (scenario === 'enabled-pointer-blocked') await child.locator('#sign-in').evaluate(el => { el.style.pointerEvents = 'none'; });
     const request=injection(prepared.liveForm,scenario==='wrong-entry-host'?'appstoreconnect.apple.com':'idmsa.apple.com');
     const filled=await send(request);
-    if(scenario==='success' || scenario==='hide-before-submit') {
+    if(scenario==='success' || scenario==='observed-password-step' || scenario==='hide-before-submit') {
       assert.equal(filled.outcome,'submit-ready');
       assert.equal(await child.locator('#account_name_text_field').inputValue(),'synthetic@example.test');
       assert.equal(await child.locator('#password_text_field').inputValue(),'');
       assert.equal(await child.evaluate(()=>globalThis.clicks),0);
       if(scenario==='hide-before-submit') await page.locator('#login').evaluate(el=>el.style.display='none');
       // End at a challenge after one separately authorized click; no retries.
-      await child.evaluate(()=>document.querySelector('#sign-in').addEventListener('click',()=>{
-        if(globalThis.clicks===1) {
+      await child.evaluate(observed=>document.querySelector('#sign-in').addEventListener('click',()=>{
+        if(globalThis.clicks===1 && observed) {
+          document.body.innerHTML=observed;
+          // The identifier page's reduced CSS collapses this wrapper; the observed password step shows it.
+          document.querySelector('.password .form-cell-wrapper').style.height='40px';
+          document.querySelector('#account_name_text_field').value='synthetic@example.test';
+          document.querySelector('#sign-in').addEventListener('click',()=>{ globalThis.clicks++; document.body.innerHTML='<div data-sitekey="synthetic">Challenge</div>'; });
+        } else if(globalThis.clicks===1) {
           document.querySelector('#sign_in_form').classList.remove('hide-password');
           document.querySelector('.password .form-cell-wrapper').style.height='40px';
           document.querySelector('#account_name_text_field').readOnly=true;
           const button=document.querySelector('#sign-in'); button.disabled=true; button.textContent='Zaloguj się';
           document.querySelector('#password_text_field').addEventListener('input',()=>button.disabled=false);
         } else document.body.innerHTML='<div data-sitekey="synthetic">Challenge</div>';
-      }));
+      }),scenario==='observed-password-step'?passwordSpecimen:null);
       const committed=await send({protocol:'palladin.inject-provider.v1',type:'submit',transactionId:`tx-${++serial}`,preparedTransactionId:request.transactionId,
         grantId:'grant',entryId:'entry',expectedDomain:'idmsa.apple.com',submitReady:filled.submitReady,expiresAt:Date.now()+1000});
-      if(scenario==='success') {
+      if(scenario!=='hide-before-submit') {
         assert.equal(committed.outcome,'injected'); assert.equal(committed.continuation.outcome,'ready');
         assert.deepEqual(committed.continuation.liveForm.steps[0].fields.map(field=>field.entryFieldId),['credential.username','credential.password']);
         assert.equal(await child.evaluate(()=>globalThis.clicks),1);

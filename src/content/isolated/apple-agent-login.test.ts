@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://idmsa.apple.com/appleauth/auth/signin"}
 import { readFileSync } from 'node:fs';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { AgentInjectForm } from '@shared/messaging';
+import type { DeferredFillMessage } from '@shared/messaging/agent-deferred';
 import { loginTargetFor } from './credential-form-analysis';
 import { LiveLogin } from './agent-live-login';
 import { isVisibleScopeHint } from './login-controls';
@@ -63,4 +65,75 @@ it('refuses the password when the carried Apple identifier no longer matches the
       { entryFieldId: 'credential.password', value: 'Synthetic-only-password!42' }] });
   expect(response.ok).toBe(false);
   expect(document.querySelector<HTMLInputElement>('#password_text_field')!.value).toBe('');
+});
+
+const passwordStep = readFileSync('tests/fixtures/forms/apple-account-2026-11-23/password.html', 'utf8');
+const USERNAME = 'synthetic@example.test';
+const PASSWORD = 'Synthetic-only-password!42';
+function observedPasswordStep() {
+  document.body.innerHTML = passwordStep;
+  const username = document.querySelector<HTMLInputElement>('#account_name_text_field')!;
+  const password = document.querySelector<HTMLInputElement>('#password_text_field')!;
+  const action = document.querySelector<HTMLButtonElement>('#sign-in')!;
+  username.value = USERNAME;
+  const clicked = vi.fn(); action.addEventListener('click', clicked);
+  live = new LiveLogin(document, 'd'.repeat(32), () => url, () => true, { isVisible: isVisibleScopeHint });
+  return { username, password, action, clicked, live };
+}
+function fillMessage(form: AgentInjectForm): DeferredFillMessage {
+  return { channel: 'palladin.agent-live/deferred-fill', pendingId: 'a'.repeat(32), documentId: 'd'.repeat(32),
+    expectedDomain: 'idmsa.apple.com', form, expiresAt: Date.now() + 10_000,
+    values: [{ entryFieldId: 'credential.username', value: USERNAME }, { entryFieldId: 'credential.password', value: PASSWORD }] };
+}
+
+it('fills the observed password step beside its editable account identifier, then submits once', async () => {
+  const { username, password, clicked, live } = observedPasswordStep();
+  const edited = vi.fn(); username.addEventListener('input', edited);
+  const probe = live.probe(url);
+  expect(probe.outcome).toBe('ready');
+  if (probe.outcome !== 'ready') return;
+  expect(probe.form.steps[0]!.fields.map(field => field.entryFieldId)).toEqual(['credential.username', 'credential.password']);
+  const filled = await live.fillDeferred(fillMessage(probe.form));
+  expect(filled.ok).toBe(true);
+  expect(password.value).toBe(PASSWORD);
+  expect(edited).not.toHaveBeenCalled();
+  expect(clicked).not.toHaveBeenCalled();
+  if (!filled.ok) return;
+  expect(live.commitDeferred({ channel: 'palladin.agent-live/deferred-commit', expectedDomain: 'idmsa.apple.com',
+    submitReady: filled.submitReady, expiresAt: Date.now() + 10_000 }).ok).toBe(true);
+  expect(clicked).toHaveBeenCalledOnce();
+});
+
+it.each(['different-account', 'empty-account', 'prefilled-password', 'replaced-identifier'])('releases no password on the observed step with %s', async mutation => {
+  const { username, password, clicked, live } = observedPasswordStep();
+  const plan = live.inspect(url)!;
+  expect(plan).not.toBeNull();
+  if (mutation === 'different-account') username.value = 'different@example.test';
+  if (mutation === 'empty-account') username.value = '';
+  if (mutation === 'prefilled-password') password.value = 'page-value';
+  if (mutation === 'replaced-identifier') {
+    const copy = username.cloneNode(true) as HTMLInputElement; copy.value = USERNAME; username.replaceWith(copy);
+  }
+  expect((await live.fillDeferred(fillMessage(plan))).ok).toBe(false);
+  expect(password.value).toBe(mutation === 'prefilled-password' ? 'page-value' : '');
+  expect(clicked).not.toHaveBeenCalled();
+});
+
+it('does not submit when the editable account changes after the password was written', async () => {
+  const { username, password, clicked, live } = observedPasswordStep();
+  const filled = await live.fillDeferred(fillMessage(live.inspect(url)!));
+  expect(filled.ok).toBe(true);
+  if (!filled.ok) return;
+  username.value = 'different@example.test';
+  expect(live.commitDeferred({ channel: 'palladin.agent-live/deferred-commit', expectedDomain: 'idmsa.apple.com',
+    submitReady: filled.submitReady, expiresAt: Date.now() + 10_000 }).ok).toBe(false);
+  expect(password.value).toBe('');
+  expect(clicked).not.toHaveBeenCalled();
+});
+
+it.each(['extra-field', 'competing-action'])('rejects the observed password step with %s', mutation => {
+  const { username, action, live } = observedPasswordStep();
+  if (mutation === 'extra-field') username.after(document.createElement('input'));
+  if (mutation === 'competing-action') action.after(action.cloneNode(true));
+  expect(live.inspect(url)).toBeNull();
 });
