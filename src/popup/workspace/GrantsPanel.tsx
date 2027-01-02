@@ -14,7 +14,7 @@ import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { WorkspaceError } from './WorkspaceError';
 import { useEffect, useRef, useState } from 'react';
 import type { EntryMetadata } from '../../background/vault/entry-metadata';
-import type { AgentIdentity, OrgGrant } from '../../shared/workspace/contracts';
+import type { AgentIdentity, MemberIdentity, OrgGrant } from '../../shared/workspace/contracts';
 import type {
   GrantReview,
   SubmissionListItem,
@@ -26,12 +26,16 @@ import { isGenericEntryType, isGrantableEntryType } from '../vault/entry-type';
 import { McpGrantScopeForm } from '../mcp/McpGrantScopeForm';
 import { useI18n, type TranslationKey } from '../i18n';
 import { AgentIcon } from '../components/AgentIcon';
-import { SubmissionDetail } from './SubmissionDetail';
+import { SubmissionDetail, submissionEntry } from './SubmissionDetail';
+import { NameLink } from '../components/NameLink';
 import type { VaultClient } from '../vault/client';
 import { PinnedActions } from '../components/PinnedActions';
 
 const MCP_ACCESS = 'mcpAccess';
 type Approval = Extract<WorkspaceCommand, { type: 'workspace/approve-grant' }>;
+const NO_STATUS_FILTER: string[] = [];
+// Submissions share the grant status filter and its colors.
+const submissionStatus = (state: string): string => ({ approved: 'active', trashed: 'denied' })[state] ?? 'pending';
 const states: Record<string, TranslationKey> = {
   pending: 'grant.pending',
   active: 'grant.active',
@@ -41,7 +45,6 @@ const states: Record<string, TranslationKey> = {
   consumed: 'grant.consumed',
   superseded: 'grant.superseded',
 };
-const shortId = (value: string) => `${value.slice(0, 8)}…${value.slice(-6)}`;
 // A Script request is approved only as requested; other requests may be widened to any channel the Entry can take.
 const approvableMethods = (review: GrantReview): number =>
   review.grant.type === 'scriptExecution'
@@ -58,11 +61,13 @@ export function GrantsPanel({
   vaultId,
   agent,
   vaultClient,
-  onBack, onShowLogs,
+  onBack, onShowLogs, onOpenAgent, onOpenEntry,
 }: {
   vaultClient?: VaultClient | undefined;
   agent?: AgentIdentity | null | undefined;
   onShowLogs?: ((target: AuditTarget) => void) | undefined;
+  onOpenAgent?: ((agent: AgentIdentity) => void) | undefined;
+  onOpenEntry?: ((entry: EntryMetadata) => void) | undefined;
   client: WorkspaceClient;
   revision: number;
   entries: readonly EntryMetadata[];
@@ -74,13 +79,16 @@ export function GrantsPanel({
   const agentId = agent?.agentId;
   const listRevision = useWorkspaceListRevision(client, 'workspace/grants');
   const [items, setItems] = useState<OrgGrant[]>([]);
-  const [status, setStatus] = useState<string[]>([]);
+  const [statusFilter, setStatus] = useState<string[]>([]);
+  // An Agent or Entry scope shows no filter, so the Inbox filter waits there for the return.
+  const status = agentId || entryId ? NO_STATUS_FILTER : statusFilter;
   const [cursor, setCursor] = useState<Record<string, string> | null>(null);
   const [selected, setSelectedGrant] = useState<OrgGrant | null>(null);
   const [submissions, setSubmissions] = useState<SubmissionListItem[]>([]);
   const [selectedSubmission, setSelectedSubmission] = useState<SubmissionListItem | null>(null);
   const showSubmissions = !entryId && !agentId;
   const [agents, setAgents] = useState<ReadonlyMap<string, AgentIdentity>>(new Map());
+  const [members, setMembers] = useState<MemberIdentity[]>([]);
   function setSelected(grant: OrgGrant | null) {
     setSelectedGrant(grant);
     if (grant) setSelectedSubmission(null);
@@ -89,18 +97,25 @@ export function GrantsPanel({
   async function loadSubmissions() {
     const run = ++submissionRun.current;
     if (!showSubmissions) { setSubmissions([]); return; }
-    // A member without submission review permission simply sees no submissions.
-    const pages = await Promise.all((['pending', 'trashed'] as const).map(state =>
+    // A state this member may not review, or the backend does not serve yet, simply shows no submissions.
+    const pages = await Promise.all((['pending', 'approved', 'trashed'] as const).map(state =>
       client.send({ type: 'workspace/submissions', state }).catch(() => ({ items: [] as SubmissionListItem[] }))));
     const loaded = pages.flatMap(page => page.items);
     if (!mounted.current || run !== submissionRun.current) return;
     setSubmissions(loaded);
     setSelectedSubmission(current => current && (loaded.find(item => item.submissionId === current.submissionId) ?? null));
-    // Submission rows carry only the Agent ID and name; icons come from the Agent directory.
-    if (!loaded.length) return;
-    const directory = await client.agents(loaded.map(item => item.agentId)).catch(() => [] as AgentIdentity[]);
-    if (mounted.current && run === submissionRun.current) setAgents(new Map(directory.map(agent => [agent.agentId, agent])));
   }
+  // Rows carry only names; icons and the link target come from the Agent directory, deciders from the member directory.
+  useEffect(() => {
+    let active = true;
+    const agentIds = [...submissions, ...items].flatMap(item => item.agentId ?? []);
+    const deciderIds = submissions.flatMap(item => item.decidedBy ?? []);
+    if (agentIds.length) void client.agents(agentIds)
+      .then(found => { if (active) setAgents(new Map(found.map(agent => [agent.agentId, agent]))); }).catch(() => undefined);
+    if (deciderIds.length) void client.members(deciderIds)
+      .then(found => { if (active) setMembers(found); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [client, submissions, items]);
   const [accessReason, setAccessReason] = useState<string | null>(null);
   const [reasonFailure, setReasonFailure] = useState<string | null>(null);
   const [reasonLoading, setReasonLoading] = useState(false);
@@ -159,6 +174,7 @@ export function GrantsPanel({
     setCursor(null);
     setLoading(true);
     setSelected(null);
+    setSelectedSubmission(null);
     setReview(null);
     return () => {
       generation.current++;
@@ -169,7 +185,7 @@ export function GrantsPanel({
     void loadSubmissions();
   }, [client, status, agentId, entryId, vaultId, revision, listRevision]);
   const visibleSubmissions = submissions.filter(item => !status.length
-    || status.includes(item.state === 'trashed' ? 'denied' : 'pending'));
+    || status.includes(submissionStatus(item.state)));
   const requestedEntry = (grant: OrgGrant) => entries.find(entry =>
     entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId);
   async function select(grant: OrgGrant) {
@@ -268,7 +284,58 @@ export function GrantsPanel({
   const entry = selected ? requestedEntry(selected) : null;
   // Agent access to a passkey is not available yet: such a request can only be denied.
   const denyOnly = !!entry && isGenericEntryType(entry.type) && !isGrantableEntryType(entry.type);
+  const selectedAgent = selected?.agentId ? agents.get(selected.agentId) : undefined;
+  const selectedAgentName = selected?.agentName ?? t('audit.unknownAgent');
+  const selectedResource = entry?.name ?? selected?.entryLabel ?? t(selected?.type === 'full' ? 'grant.wholeVault' : 'grant.entry');
   const selectedVaultName = entry?.vaultName ?? entries.find(item => item.vaultId === selected?.vaultId)?.vaultName ?? selected?.vaultName;
+  const submissionRow = (submission: SubmissionListItem) => {
+    const resource = submissionEntry(submission, entries)?.name ?? (submission.state === 'approved' ? '—' : t('submission.newEntry'));
+    return (
+      <button
+        key={submission.submissionId}
+        disabled={busy}
+        className="grant-row"
+        aria-pressed={selectedSubmission?.submissionId === submission.submissionId}
+        onClick={() => { setSelectedGrant(null); setSelectedSubmission(submission); }}
+      >
+        <AgentIcon name={submission.agentName} agentId={submission.agentId}
+          iconKey={agents.get(submission.agentId)?.iconKey} iconColor={agents.get(submission.agentId)?.iconColor} />
+        <span className="grant-row-content">
+          <strong title={submission.agentName}>{submission.agentName}</strong>
+          <span className="grant-list-resource">
+            <small title={resource}>{resource}</small>
+            <span className="grant-status" data-status={submissionStatus(submission.state)}
+              data-pending={submission.state === 'pending'}>
+              {t(submission.state === 'trashed' ? 'submission.denied' : submission.state === 'approved' ? 'submission.approved' : 'grant.pending')}
+            </span>
+          </span>
+        </span>
+      </button>
+    );
+  };
+  const grantRow = (grant: OrgGrant) => (
+    <button
+      key={grant.id}
+      disabled={busy}
+      className="grant-row"
+      aria-pressed={selected?.id === grant.id}
+      onClick={() => void select(grant)}
+    >
+      <AgentIcon iconKey={grant.agentIconKey} iconColor={grant.agentIconColor} name={grant.agentName} agentId={grant.agentId} />
+      <span className="grant-row-content">
+        <strong title={grant.agentName ?? t('audit.unknownAgent')}>{grant.agentName ?? t('audit.unknownAgent')}</strong>
+        <span className="grant-list-resource">
+          <small title={entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId)?.name ?? t('grant.entry')}>{entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId)?.name ?? t('grant.entry')}</small>
+          <span className="grant-status" data-status={grant.status} data-pending={grant.status === 'pending'}>{states[grant.status] ? t(states[grant.status]!) : grant.status}</span>
+        </span>
+      </span>
+    </button>
+  );
+  // Pending submissions stay on top; decided ones join the grants, newest first.
+  const history = [
+    ...visibleSubmissions.filter(item => item.state !== 'pending').map(item => ({ at: item.decidedAt ?? item.createdAt, row: () => submissionRow(item) })),
+    ...items.map(item => ({ at: item.createdAt, row: () => grantRow(item) })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return (
     <section
       className="workspace-panel grants-panel"
@@ -289,50 +356,8 @@ export function GrantsPanel({
             <RefreshButton busy={busy} onClick={() => { client.invalidate?.(['workspace/grants'], false); void load(); void loadSubmissions(); }} />
           </div>
           <div className="grant-list">
-          {visibleSubmissions.map((submission) => {
-            const target = entries.find(entry => entry.id === submission.target.entryId && entry.vaultId === submission.target.vaultId);
-            const resource = target?.name ?? t('submission.newEntry');
-            return (
-              <button
-                key={submission.submissionId}
-                disabled={busy}
-                className="grant-row"
-                aria-pressed={selectedSubmission?.submissionId === submission.submissionId}
-                onClick={() => { setSelectedGrant(null); setSelectedSubmission(submission); }}
-              >
-                <AgentIcon name={submission.agentName} agentId={submission.agentId}
-                  iconKey={agents.get(submission.agentId)?.iconKey} iconColor={agents.get(submission.agentId)?.iconColor} />
-                <span className="grant-row-content">
-                  <strong title={submission.agentName}>{submission.agentName}</strong>
-                  <span className="grant-list-resource">
-                    <small title={resource}>{resource}</small>
-                    <span className="grant-status" data-status={submission.state === 'trashed' ? 'denied' : 'pending'}
-                      data-pending={submission.state !== 'trashed'}>
-                      {t(submission.state === 'trashed' ? 'submission.denied' : 'grant.pending')}
-                    </span>
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-          {items.map((grant) => (
-            <button
-              key={grant.id}
-              disabled={busy}
-              className="grant-row"
-              aria-pressed={selected?.id === grant.id}
-              onClick={() => void select(grant)}
-            >
-              <AgentIcon iconKey={grant.agentIconKey} iconColor={grant.agentIconColor} name={grant.agentName} agentId={grant.agentId} />
-              <span className="grant-row-content">
-                <strong title={grant.agentName ?? (grant.agentId ? shortId(grant.agentId) : t('grant.agent'))}>{grant.agentName ?? (grant.agentId ? shortId(grant.agentId) : t('grant.agent'))}</strong>
-                <span className="grant-list-resource">
-                  <small title={entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId)?.name ?? t('grant.entry')}>{entries.find(entry => entry.id === (grant.entryId ?? grant.scriptEntryId) && entry.vaultId === grant.vaultId)?.name ?? t('grant.entry')}</small>
-                  <span className="grant-status" data-status={grant.status} data-pending={grant.status === 'pending'}>{states[grant.status] ? t(states[grant.status]!) : grant.status}</span>
-                </span>
-              </span>
-            </button>
-          ))}
+          {visibleSubmissions.filter(item => item.state === 'pending').map(submissionRow)}
+          {history.map(({ row }) => row())}
           {busy && !items.length && !visibleSubmissions.length ? <LoadingSkeleton /> : !error && !items.length && !visibleSubmissions.length ? <p className="workspace-empty">{t('grant.empty')}</p> : null}
           {cursor ? (
             <Button
@@ -348,20 +373,21 @@ export function GrantsPanel({
         {selectedSubmission ? (
           <SubmissionDetail key={`${selectedSubmission.submissionId}:${selectedSubmission.state}`} client={client} vaultClient={vaultClient}
             item={selectedSubmission} entries={entries}
-            agent={agents.get(selectedSubmission.agentId)}
+            agent={agents.get(selectedSubmission.agentId)} onOpenAgent={onOpenAgent} onOpenEntry={onOpenEntry}
+            decidedByName={members.find(member => member.userId === selectedSubmission.decidedBy)?.displayName}
             onDecided={() => { setSelectedSubmission(null); void loadSubmissions(); }} />
         ) : selected ? (
           <div className="entry-detail grant-detail pinned-detail">
             <div className="grant-information">
             <div className="grant-summary-card"><div className="grant-identities">
-<div className="grant-identity-column"><h4>{t('grant.agent')}</h4>            <div className="grant-agent-line"><AgentIcon iconKey={selected.agentIconKey} iconColor={selected.agentIconColor} name={selected.agentName} agentId={selected.agentId} /><span className="grant-agent-identity"><strong title={selected.agentName ?? t('grant.agent')}>{selected.agentName ?? t('grant.agent')}</strong>
+<div className="grant-identity-column"><h4>{t('grant.agent')}</h4>            <div className="grant-agent-line"><AgentIcon iconKey={selected.agentIconKey} iconColor={selected.agentIconColor} name={selected.agentName} agentId={selected.agentId} /><span className="grant-agent-identity"><strong title={selectedAgentName}><NameLink name={selectedAgentName} onOpen={selectedAgent && !agent && onOpenAgent ? () => onOpenAgent(selectedAgent) : undefined} /></strong>
               <span className="grant-status" data-status={selected.status} data-pending={selected.status === 'pending'}>{states[selected.status] ? t(states[selected.status]!) : selected.status}</span></span>
             </div>
 </div>
 <div className="grant-identity-column"><h4>{t('grant.resource')}</h4>            <div className="detail-heading grant-detail-heading">
               {entry ? <EntryIcon name={entry.name} type={entry.type} {...(entry.icon ? { icon: entry.icon } : {})} {...(entry.color ? { color: entry.color } : {})} /> : <span className="grant-avatar"><PopupIcon name={selected.type === 'full' ? 'vault' : 'key'} /></span>}
-              <div className="detail-identity"><h2 title={entry?.name ?? selected.entryLabel ?? (selected.type === 'full' ? t('grant.wholeVault') : t('grant.entry'))}>{entry?.name ?? selected.entryLabel ?? (selected.type === 'full' ? t('grant.wholeVault') : t('grant.entry'))}</h2>
-                <p title={selectedVaultName ?? shortId(selected.vaultId)}><PopupIcon name="vault" />{selectedVaultName ?? shortId(selected.vaultId)}</p>
+              <div className="detail-identity"><h2 title={selectedResource}><NameLink name={selectedResource} onOpen={entry && onOpenEntry ? () => onOpenEntry(entry) : undefined} /></h2>
+                {selectedVaultName ? <p title={selectedVaultName}><PopupIcon name="vault" />{selectedVaultName}</p> : null}
               </div>
             </div>
 </div></div>
@@ -487,7 +513,7 @@ export function GrantsPanel({
               <div className="detail-field"><dt>{t('grant.expiresAt')}</dt><dd>{selected.expiresAt ? <RelativeTime value={selected.expiresAt} /> : t(selected.status === 'pending' ? 'grant.expiryOnApproval' : 'grant.noExpiry')}</dd></div>
               <div className="detail-field"><dt>{t('grant.requestedAt')}</dt><dd><RelativeTime value={selected.createdAt} /></dd></div>
               {selected.createdBy ? <>
-                <div className="detail-field"><dt>{t('grant.grantedBy')}</dt><dd>{selected.createdByName ?? shortId(selected.createdBy)}</dd></div>
+                <div className="detail-field"><dt>{t('grant.grantedBy')}</dt><dd>{selected.createdByName ?? t('audit.unknownUser')}</dd></div>
                 <div className="detail-field"><dt>{t('grant.grantedAt')}</dt><dd>{selected.grantedAt ? <RelativeTime value={selected.grantedAt} /> : t('grant.dateUnavailable')}</dd></div>
               </> : null}
             </dl></div>

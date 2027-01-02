@@ -10,6 +10,7 @@ import { Button } from '../components/Button';
 import { EntryAutocomplete } from '../components/EntryAutocomplete';
 import { EntryIcon } from '../components/EntryIcon';
 import { FormInput } from '../components/FormInput';
+import { NameLink } from '../components/NameLink';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { PinnedActions } from '../components/PinnedActions';
 import { PopupIcon } from '../components/PopupIcon';
@@ -32,17 +33,28 @@ const failures: Partial<Record<string, TranslationKey>> = {
 };
 type Conflict = 'stale-target' | 'type-mismatch';
 
-export function SubmissionDetail({ client, vaultClient, item, agent, entries, onDecided }: {
+/** The Entry an approval wrote, otherwise the one the Agent proposed to change. */
+export function submissionEntry(item: SubmissionListItem, entries: readonly EntryMetadata[]): EntryMetadata | undefined {
+  const entryId = item.decisionEntryId ?? item.target.entryId;
+  const vaultId = item.decisionVaultId ?? item.target.vaultId;
+  return entries.find(entry => entry.id === entryId && entry.vaultId === vaultId);
+}
+
+export function SubmissionDetail({ client, vaultClient, item, agent, entries, decidedByName, onDecided, onOpenAgent, onOpenEntry }: {
   client: WorkspaceClient;
   vaultClient?: VaultClient | undefined;
   item: SubmissionListItem;
   agent?: AgentIdentity | undefined;
   entries: readonly EntryMetadata[];
+  decidedByName?: string | undefined;
   onDecided: () => void;
+  onOpenAgent?: ((agent: AgentIdentity) => void) | undefined;
+  onOpenEntry?: ((entry: EntryMetadata) => void) | undefined;
 }): React.JSX.Element {
   const { t } = useI18n();
   const clipboard = useMemo(() => vaultClient ?? createVaultClient(), [vaultClient]);
-  const trashed = item.state === 'trashed';
+  const approved = item.state === 'approved';
+  const decided = approved || item.state === 'trashed';
   const [review, setReview] = useState<SubmissionReview | null>(null);
   const [failure, setFailure] = useState<TranslationKey | null>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
@@ -63,10 +75,12 @@ export function SubmissionDetail({ client, vaultClient, item, agent, entries, on
     };
   }, []);
 
-  const target = entries.find(entry => entry.id === (review?.target.entryId ?? item.target.entryId)
-    && entry.vaultId === (review?.target.vaultId ?? item.target.vaultId));
+  const target = review?.target.entryId
+    ? entries.find(entry => entry.id === review.target.entryId && entry.vaultId === review.target.vaultId)
+    : submissionEntry(item, entries);
   useEffect(() => {
-    if (trashed) return;
+    // An approved submission has no ciphertext left; a denied one stays closed until it is restored.
+    if (decided) return;
     let active = true;
     void client.send({ type: 'workspace/review-submission', submissionId: item.submissionId })
       .then(data => {
@@ -76,7 +90,7 @@ export function SubmissionDetail({ client, vaultClient, item, agent, entries, on
       })
       .catch(error => { if (active) setFailure(failureKey(error, 'submission.loadFailed')); });
     return () => { active = false; };
-  }, [client, item.submissionId, trashed]);
+  }, [client, item.submissionId, decided]);
 
   const vaults = review?.vaults ?? [];
   const vaultOptions = useMemo(() => vaults.map(vault => ({ id: vault.id, name: vault.name, icon: 'security' })), [vaults]);
@@ -177,15 +191,15 @@ export function SubmissionDetail({ client, vaultClient, item, agent, entries, on
         <div className="grant-agent-line">
           <AgentIcon name={item.agentName} agentId={item.agentId} iconKey={agent?.iconKey} iconColor={agent?.iconColor} />
           <span className="grant-agent-identity">
-            <strong title={item.agentName}>{item.agentName}</strong>
+            <strong title={item.agentName}><NameLink name={item.agentName} onOpen={agent && onOpenAgent ? () => onOpenAgent(agent) : undefined} /></strong>
             <small>{t(item.submissionKind === SUBMISSION_KIND_UPDATE ? 'submission.proposesUpdate' : 'submission.proposesNew')}</small>
           </span>
-          {trashed ? <span className="grant-status" data-status="denied">{t('submission.denied')}</span> : null}
+          {decided ? <span className="grant-status" data-status={approved ? 'active' : 'denied'}>{t(approved ? 'submission.approved' : 'submission.denied')}</span> : null}
         </div>
       </div>
 
       {failure ? <p className="entry-status vault-error" role="alert">{t(failure)}</p> : null}
-      {!trashed && !review && !failure ? <LoadingSkeleton /> : null}
+      {!decided && !review && !failure ? <LoadingSkeleton /> : null}
       {duplicate ? (
         <p className="entry-status" role="status">{t('submission.duplicate', { label: duplicate.name, vault: duplicate.vaultName })}</p>
       ) : null}
@@ -209,15 +223,17 @@ export function SubmissionDetail({ client, vaultClient, item, agent, entries, on
           </div>
         ) : null}
         <div className="detail-fields">
-          {!isNew ? (
+          {!isNew || approved ? (
             <>
               <div className="detail-field">
-                <span><small>{t('submission.entry')}</small><span className="detail-field-value">{target?.name ?? t('submission.unknownEntry')}</span></span>
+                <span><small>{t('submission.entry')}</small><span className="detail-field-value" title={target?.name}>{target
+                  ? <NameLink name={target.name} onOpen={onOpenEntry ? () => onOpenEntry(target) : undefined} />
+                  : approved ? '—' : t('submission.unknownEntry')}</span></span>
                 {target ? <EntryIcon name={target.name} type={target.type} {...(target.icon ? { icon: target.icon } : {})} {...(target.color ? { color: target.color } : {})} /> : null}
               </div>
               {proposedRename ? textRow('label', t('submission.newName'), proposedRename, false) : null}
               <div className="detail-field">
-                <span><small>{t('submission.vault')}</small><span className="detail-field-value">{target?.vaultName ?? ''}</span></span>
+                <span><small>{t('submission.vault')}</small><span className="detail-field-value">{target?.vaultName ?? (approved ? '—' : '')}</span></span>
                 <EntryIcon name={target?.vaultName ?? ''} type={ENTRY_TYPE_CREDENTIAL} icon="security" />
               </div>
             </>
@@ -237,18 +253,28 @@ export function SubmissionDetail({ client, vaultClient, item, agent, entries, on
           <div className="detail-field">
             <span><small>{t('submission.submitted')}</small><span className="detail-field-value"><RelativeTime value={item.createdAt} /></span></span>
           </div>
+          {decided ? (
+            <>
+              <div className="detail-field">
+                <span><small>{t('submission.decided')}</small><span className="detail-field-value">{item.decidedAt ? <RelativeTime value={item.decidedAt} /> : '—'}</span></span>
+              </div>
+              <div className="detail-field">
+                <span><small>{t('submission.decidedBy')}</small><span className="detail-field-value">{item.decidedBy ? decidedByName ?? t('audit.unknownUser') : '—'}</span></span>
+              </div>
+            </>
+          ) : null}
         </div>
       </div>
 
-      {!isNew && !trashed && review?.replacesSecret ? (
+      {!isNew && !decided && review?.replacesSecret ? (
         <section className="grant-purpose submission-information">
           <h4>{t('submission.information')} | {t('submission.updateWarningTitle')}</h4>
           <p>{t('submission.updateWarning')}</p>
         </section>
       ) : null}
 
-      <PinnedActions single={trashed}>
-        {trashed ? (
+      {approved ? null : <PinnedActions single={decided}>
+        {decided ? (
           <Button variant="secondary" loading={busy} onClick={() => void decide('restore')}>{t('submission.restore')}</Button>
         ) : (
           <>
@@ -256,7 +282,7 @@ export function SubmissionDetail({ client, vaultClient, item, agent, entries, on
             <Button variant="positive" loading={busy} disabled={!canApprove} onClick={() => void decide('approve')}>{t('submission.approve')}</Button>
           </>
         )}
-      </PinnedActions>
+      </PinnedActions>}
     </div>
   );
 }

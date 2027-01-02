@@ -86,7 +86,7 @@ function UnlockedContent({
     [captureClient],
   );
   const [auditTarget, setAuditTarget] = useState<AuditTarget | undefined>();
-  const [grantAgent, setGrantAgent] = useState<AgentIdentity | null>(null);
+  const [agentAccess, setAgentAccess] = useState<{ agent: AgentIdentity; from: 'logs' | 'grants' } | null>(null);
   const workspaceClient = useMemo(() => createWorkspaceClient(), []);
   const pendingGrants = usePendingGrants(workspaceClient);
   const capture = useCapturePrompt(promptClient);
@@ -135,11 +135,12 @@ function UnlockedContent({
     return () => { active = false; };
   }, [hasMcpServers, workspaceClient, viewRevision]);
   useEffect(() => { if (view === 'grants') markInboxSeen(); }, [view, pendingGrants.revision]);
-  useEffect(() => { if (view !== 'grants') setGrantAgent(null); }, [view]);
+  useEffect(() => { if (view !== 'grants') setAgentAccess(null); }, [view]);
   const setQuery = (query: string) => navigation.update({ query, scrollTop: 0, visibleCount: 100 });
   const setVaultFilter = (value: string[] | null | ((previous: string[] | null) => string[] | null)) =>
     navigation.update({ vaultFilter: typeof value === 'function' ? value(vaultFilter) : value, scrollTop: 0, visibleCount: 100 });
   const setView = (view: PopupViewState['view']) => { setAuditTarget(undefined); setEditTarget(null); navigation.update({ view }); };
+  const openEntry = (entry: PopupEntryRef) => { setAuditTarget(undefined); setEditTarget(null); navigation.update({ view: 'vault', scope: null, selected: entryRef(entry) }); };
   const showLogs = (target: AuditTarget) => {
     setAuditTarget(target);
     navigation.update({ view: 'logs', scope: target.entryId ? { id: target.entryId, vaultId: target.vaultId } : null });
@@ -254,10 +255,17 @@ function UnlockedContent({
             client={workspaceClient}
             vaultClient={client}
             entries={list.all}
-            agent={grantAgent}
-            onBack={() => { setScope(null); setView(grantAgent ? 'logs' : 'vault'); }}
-            entryId={scope?.id}
-            vaultId={scope?.vaultId}
+            agent={agentAccess?.agent}
+            onOpenAgent={(agent) => setAgentAccess({ agent, from: 'grants' })}
+            onOpenEntry={openEntry}
+            onBack={() => {
+              // Keeps the scope: the Agent may have been opened from one Entry's access list.
+              if (agentAccess?.from === 'grants') { setAgentAccess(null); return; }
+              setScope(null);
+              setView(agentAccess ? 'logs' : 'vault');
+            }}
+            entryId={agentAccess ? undefined : scope?.id}
+            vaultId={agentAccess ? undefined : scope?.vaultId}
           />
         ) : view === 'shares' ? (
           <SharingOverview
@@ -274,8 +282,8 @@ function UnlockedContent({
             client={workspaceClient}
             entries={list.all}
             onBack={() => { setScope(null); setView(auditTarget?.kind === 'share' ? 'shares' : auditTarget ? 'grants' : 'vault'); }}
-            onOpenEntry={(entry) => { setAuditTarget(undefined); navigation.update({ view: 'vault', scope: null, selected: entryRef(entry) }); }}
-            onOpenAgent={(agent) => { setAuditTarget(undefined); setGrantAgent(agent); navigation.update({ view: 'grants', scope: null }); }}
+            onOpenEntry={openEntry}
+            onOpenAgent={(agent) => { setAuditTarget(undefined); setAgentAccess({ agent, from: 'logs' }); navigation.update({ view: 'grants', scope: null }); }}
             onOpenVault={(vaultId) => { setAuditTarget(undefined); setTypeFilter([]); navigation.update({ view: 'vault', scope: null, selected: null, query: '', vaultFilter: [vaultId], scrollTop: 0, visibleCount: 100 }); }}
             entryId={scope?.id}
             vaultId={auditTarget?.vaultId ?? scope?.vaultId}

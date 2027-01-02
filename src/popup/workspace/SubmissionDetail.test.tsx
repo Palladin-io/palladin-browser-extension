@@ -63,6 +63,37 @@ it('restores a denied submission without opening it', async () => {
   expect(send.mock.calls.map(([command]) => command.type)).toEqual(['workspace/restore-submission']);
 });
 
+it.each([
+  ['approved', 'Approved', { decisionVaultId: VAULT, decisionEntryId: ENTRY }],
+  ['trashed', 'Denied', {}],
+] as const)('shows who decided an %s submission and when, without opening it', async (state, status, decision) => {
+  const send = vi.fn(async (): Promise<WorkspaceReply> => ({ ok: true, data: null }));
+  const agent = { agentId: 'agent', name: 'Code assistant' };
+  const onOpenAgent = vi.fn();
+  const onOpenEntry = vi.fn();
+  const decidedAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  render(<StrictMode><SubmissionDetail client={createWorkspaceClient(send)} vaultClient={{ armClipboardClear: vi.fn() } as never} entries={entries}
+    item={item({ state, decidedAt, decidedBy: 'member-id', ...decision })} agent={agent} decidedByName="Synthetic owner"
+    onDecided={vi.fn()} onOpenAgent={onOpenAgent} onOpenEntry={onOpenEntry} /></StrictMode>);
+  for (const text of [status, 'Synthetic owner', '2 days ago']) expect(screen.getByText(text)).toBeInTheDocument();
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Code assistant' }));
+  expect(onOpenAgent).toHaveBeenCalledWith(agent);
+  if (state === 'trashed') return;
+  fireEvent.click(screen.getByRole('button', { name: 'Weekly reports' }));
+  expect(onOpenEntry).toHaveBeenCalledWith(entries[0]);
+  for (const name of ['Approve', 'Deny', 'Restore']) expect(screen.queryByRole('button', { name })).toBeNull();
+});
+
+it('names nothing it cannot resolve and never shows an ID', () => {
+  setup(() => ({ ok: true, data: null }), item({ state: 'approved', decidedAt: '2026-12-02T00:00:00Z', decidedBy: 'member-id',
+    decisionVaultId: VAULT, decisionEntryId: ENTRY }), []);
+  expect(screen.getByText('Unknown user')).toBeInTheDocument();
+  expect(screen.getAllByText('—')).toHaveLength(2);
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/member-id|1111|2222|3333/);
+});
+
 it.each([['unsupported type', -1], ['MCP server', 5]] as const)('lets an update of an Entry without generic fields be denied but not approved (%s)', async (_name, type) => {
   const { send } = setup(command => ({ ok: true, data: command.type === 'workspace/review-submission'
     ? review({ kind: 'update', label: null, target: { vaultId: VAULT, entryId: ENTRY, suggestedVaultId: null } }) : null }),

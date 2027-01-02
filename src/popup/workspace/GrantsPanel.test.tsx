@@ -300,17 +300,51 @@ it('narrows the list to the agent opened from the log and returns through Back',
   expect(onBack).toHaveBeenCalled();
 });
 
-it('lists agent submissions above grant requests and filters them with the same status', async () => {
+it('keeps an approved submission under the Active filter', async () => {
+  const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => ({ ok: true, data: {
+    items: command.type === 'workspace/submissions' && command.state === 'approved'
+      ? [{ submissionId: 'approved', agentId: 'agent', agentName: 'Weekly reports', submissionKind: 1, entryType: 1,
+        target: { kind: 'new' }, state: 'approved', createdAt: '2026-10-02T10:00:00Z' }] : [], nextCursor: null } }) as WorkspaceReply);
+  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  await screen.findByRole('button', { name: /Weekly reports/ });
+  fireEvent.click(screen.getByRole('combobox', { name: 'Grant status' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Active' }));
+  expect(screen.getByRole('button', { name: /Weekly reports/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('option', { name: 'Active' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Denied' }));
+  expect(screen.queryByRole('button', { name: /Weekly reports/ })).toBeNull();
+});
+
+it('shows every status of an Agent opened from a filtered Inbox and restores the filter on return', async () => {
+  const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => ({ ok: true, data: {
+    items: command.type === 'workspace/submissions' && command.state === 'pending'
+      ? [{ submissionId: 'pending', agentId: 'agent', agentName: 'Weekly reports', submissionKind: 1, entryType: 1,
+        target: { kind: 'new' }, state: 'pending', createdAt: '2026-10-02T10:00:00Z' }] : [], nextCursor: null } }) as WorkspaceReply);
+  const client = createWorkspaceClient(send);
+  const { rerender } = render(<GrantsPanel client={client} revision={0} entries={[]} />);
+  await screen.findByRole('button', { name: /Weekly reports/ });
+  fireEvent.click(screen.getByRole('combobox', { name: 'Grant status' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Active' }));
+  const grantQueries = () => send.mock.calls.map(([command]) => command).filter(command => command.type === 'workspace/grants');
+  await waitFor(() => expect(grantQueries().at(-1)).toEqual({ type: 'workspace/grants', status: 'active' }));
+  rerender(<GrantsPanel client={client} revision={0} entries={[]} agent={{ agentId: 'agent', name: 'Weekly reports' } as never} />);
+  await waitFor(() => expect(grantQueries().at(-1)).toEqual({ type: 'workspace/grants', agentId: 'agent' }));
+  rerender(<GrantsPanel client={client} revision={0} entries={[]} />);
+  expect(await screen.findByRole('combobox', { name: 'Grant status' })).toHaveTextContent('Active');
+});
+
+it('lists pending submissions above history and filters them with the same status', async () => {
   const submission = (submissionId: string, agentName: string, state: string) => ({ submissionId, agentId: 'agent', agentName,
     submissionKind: 1, entryType: 1, target: { kind: 'new' }, state, createdAt: '2026-10-02T10:00:00Z' });
   const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => command.type === 'workspace/submissions'
-    ? { ok: true, data: { items: command.state === 'pending' ? [submission('pending', 'Code assistant', 'pending')] : [submission('trashed', 'Test runner', 'trashed')] } }
+    ? { ok: true, data: { items: command.state === 'pending' ? [submission('pending', 'Code assistant', 'pending')] : command.state === 'trashed' ? [submission('trashed', 'Test runner', 'trashed')] : [] } }
     : command.type === 'workspace/agents' ? { ok: true, data: { items: [] } }
       : { ok: true, data: { items: [{ id: 'grant', vaultId: 'vault', agentName: 'Grant agent', status: 'pending', type: 'full', createdAt: '2026-10-03T10:00:00Z' }], nextCursor: null } } as WorkspaceReply);
   render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
   const grant = await screen.findByRole('button', { name: /Grant agent/ });
   const rows = screen.getAllByRole('button', { name: /Code assistant|Test runner|Grant agent/ });
-  expect(rows.indexOf(grant)).toBe(2);
+  expect(rows.map(row => row.querySelector('strong')!.textContent)).toEqual(['Code assistant', 'Grant agent', 'Test runner']);
+  expect(rows).toContain(grant);
   fireEvent.click(screen.getByRole('combobox', { name: 'Grant status' }));
   fireEvent.click(screen.getByRole('option', { name: 'Denied' }));
   expect(screen.queryByRole('button', { name: /Code assistant/ })).toBeNull();
@@ -341,4 +375,62 @@ it.each([['passkey', 4], ['bank account', 7]] as const)('lets an Agent request f
   await screen.findByText('Select a request to review access.');
   expect(send.mock.calls.map(([command]) => command.type)).not.toContain('workspace/review-grant');
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'workspace/deny', grantId: 'pending' }));
+});
+
+const decidedSubmission = (submissionId: string, state: string, decidedAt: string, extra = {}) => ({ submissionId, agentId: 'agent', agentName: 'Code assistant',
+  submissionKind: 1, entryType: 1, target: { kind: 'new' }, state, createdAt: '2026-10-01T10:00:00Z', decidedAt, decidedBy: 'member-id', ...extra });
+
+it('keeps approved and denied submissions in the history with the name of who decided', async () => {
+  const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => {
+    if (command.type === 'workspace/submissions') return { ok: true, data: { items: command.state === 'approved'
+      ? [decidedSubmission('one', 'approved', '2026-10-05T10:00:00Z', { decisionVaultId: 'vault', decisionEntryId: 'entry' })]
+      : command.state === 'trashed' ? [decidedSubmission('two', 'trashed', '2026-10-06T10:00:00Z')] : [] } };
+    if (command.type === 'workspace/members') return { ok: true, data: { items: [{ userId: 'member-id', displayName: 'Synthetic owner' }] } };
+    if (command.type === 'workspace/agents') return { ok: true, data: { items: [{ agentId: 'agent', name: 'Code assistant' }] } };
+    return { ok: true, data: { items: [], nextCursor: null } } as WorkspaceReply;
+  });
+  const onOpenAgent = vi.fn();
+  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} onOpenAgent={onOpenAgent}
+    entries={[{ id: 'entry', vaultId: 'vault', name: 'GitHub', vaultName: 'Work', type: 1, updatedAt: '' }]} />);
+  const rows = await screen.findAllByRole('button', { name: /Code assistant/ });
+  expect(rows.map(row => row.textContent)).toEqual([expect.stringContaining('Denied'), expect.stringContaining('GitHubApproved')]);
+  fireEvent.click(rows[1]!);
+  expect(await screen.findByText('Synthetic owner')).toBeInTheDocument();
+  fireEvent.click(rows[0]!);
+  expect(await screen.findByText('Synthetic owner')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Code assistant' }));
+  expect(onOpenAgent).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent' }));
+  const sent = send.mock.calls.map(([command]) => command.type);
+  expect(sent.filter(type => type === 'workspace/members')).toHaveLength(1);
+  expect(sent).not.toContain('workspace/review-submission');
+});
+
+it('still lists the other submissions while the backend rejects the approved state', async () => {
+  const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => command.type !== 'workspace/submissions'
+    ? { ok: true, data: { items: [], nextCursor: null } } as WorkspaceReply
+    : command.state === 'approved' ? { ok: false, code: 'network', httpStatus: 400 }
+      : { ok: true, data: { items: [{ ...decidedSubmission(command.state, command.state, ''), decidedAt: undefined, decidedBy: undefined }] } } as unknown as WorkspaceReply);
+  render(<GrantsPanel client={createWorkspaceClient(send)} revision={0} entries={[]} />);
+  expect(await screen.findAllByRole('button', { name: /Code assistant/ })).toHaveLength(2);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('links a grant only to a known Agent and Entry and never shows an ID', async () => {
+  const base = { vaultId: 'vault-id', entryId: 'entry-id', status: 'active', type: 'granular', createdAt: '2026-10-01T10:00:00Z', createdBy: 'creator-id' };
+  const send = vi.fn(async (command: WorkspaceCommand): Promise<WorkspaceReply> => ({ ok: true, data: command.type === 'workspace/agents'
+    ? { items: [{ agentId: 'known-id', name: 'Known agent' }] }
+    : { items: [{ ...base, id: 'one', agentId: 'known-id', agentName: 'Known agent' }, { ...base, id: 'two', vaultId: 'other-id', agentId: 'deleted-id' }], nextCursor: null } } as WorkspaceReply));
+  const onOpenAgent = vi.fn();
+  const onOpenEntry = vi.fn();
+  render(<GrantsPanel client={grantsClient(send)} revision={0} onOpenAgent={onOpenAgent} onOpenEntry={onOpenEntry}
+    entries={[{ id: 'entry-id', vaultId: 'vault-id', name: 'Reports', vaultName: 'Work', type: 1, updatedAt: '' }]} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Known agent/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Known agent' }));
+  expect(onOpenAgent).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'known-id' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reports' }));
+  expect(onOpenEntry).toHaveBeenCalledWith(expect.objectContaining({ id: 'entry-id' }));
+  fireEvent.click(screen.getByRole('button', { name: /Unknown agent/ }));
+  expect(screen.getByText('Unknown user')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Unknown agent' })).toBeNull();
+  expect(document.body.textContent).not.toMatch(/(vault|other|entry|known|deleted|creator)-id/);
 });
