@@ -5,7 +5,7 @@ export const CONNECTIONS_CONFIG_KEY = "palladin.server.connections.v1";
 
 export const SERVER_CONFIG_KEY = "palladin.server.apiUrl";
 
-/** Value-free: the only API origin used before another server was added. */
+/** Value-free: the only API origin used before another server was added, or null when that is uncertain. */
 export const UNBOUND_SECRET_ORIGIN_KEY = "palladin.server.unbound-secret-origin.v1";
 
 export interface LocalStorageArea {
@@ -83,6 +83,7 @@ export class ServerConfigStore {
     if (normalized !== null) {
       this.currentApiUrl = normalized;
     } else if (candidate !== undefined) {
+      await this.storage.set({ [UNBOUND_SECRET_ORIGIN_KEY]: null });
       await this.storage.remove(SERVER_CONFIG_KEY);
     }
     const connections = await this.storage.get(CONNECTIONS_CONFIG_KEY);
@@ -94,8 +95,8 @@ export class ServerConfigStore {
       if (this.activeConnection) this.currentApiUrl = this.activeConnection.apiUrl;
     }
     const recorded = (await this.storage.get(UNBOUND_SECRET_ORIGIN_KEY))[UNBOUND_SECRET_ORIGIN_KEY];
-    if (typeof recorded === "string") {
-      this.soleOrigin = recorded;
+    if (recorded !== undefined) {
+      this.soleOrigin = typeof recorded === "string" ? recorded : null;
     } else if (candidate === undefined && this.connectionsReadable) {
       // A saved server address replaced an earlier one, so its presence alone hides a server.
       const origins = new Set([this.packagedApiUrl, ...this.state.connections.map(item => item.apiUrl)].map(url => new URL(url).origin));
@@ -105,17 +106,12 @@ export class ServerConfigStore {
     return this.currentApiUrl;
   }
 
-  /** Written with every server change, because the change itself removes the evidence. */
-  private soleOriginRecord(): Record<string, string> {
-    return this.soleOrigin === null ? {} : { [UNBOUND_SECRET_ORIGIN_KEY]: this.soleOrigin };
-  }
-
   async save(apiUrl: string): Promise<string> {
     const normalized = normalizeServerUrl(apiUrl);
     if (normalized === null) throw new Error("Invalid server URL");
     await this.initialize();
     await this.storage.set({ [SERVER_CONFIG_KEY]: normalized, [CONNECTIONS_CONFIG_KEY]: { ...this.state, activeApiUrl: null },
-      ...this.soleOriginRecord() });
+      [UNBOUND_SECRET_ORIGIN_KEY]: this.soleOrigin });
     this.state = { ...this.state, activeApiUrl: null };
     this.currentApiUrl = normalized;
     this.initialized = true;
@@ -137,8 +133,9 @@ export class ServerConfigStore {
     return this.commitConnections({ ...this.state, activeApiUrl: apiUrl });
   }
 
+  /** Every server change also records {@link unboundSecretOrigin}, because it removes the evidence. */
   private async commitConnections(state: ConnectionsState): Promise<ConnectionsState> {
-    await this.storage.set({ [CONNECTIONS_CONFIG_KEY]: state, ...this.soleOriginRecord() });
+    await this.storage.set({ [CONNECTIONS_CONFIG_KEY]: state, [UNBOUND_SECRET_ORIGIN_KEY]: this.soleOrigin });
     this.state = Object.freeze({ ...state, connections: Object.freeze([...state.connections]) });
     this.currentApiUrl = this.activeConnection!.apiUrl;
     return this.state;

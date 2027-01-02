@@ -30,6 +30,21 @@ describe('server of Secret Key records kept without an origin', () => {
       expect((await packagedFixture(data).open()).unboundSecretOrigin).toBeNull();
     }
   });
+  it('stays uncertain after the unreadable settings are replaced', async () => {
+    for (const unreadable of [{ [CONNECTIONS_CONFIG_KEY]: 'unreadable' }, { [SERVER_CONFIG_KEY]: 'not a URL' }]) {
+      const data: Record<string, unknown> = { ...unreadable };
+      const open = async () => {
+        const store = new ServerConfigStore({ get: async key => ({ [String(key)]: data[String(key)] }),
+          set: async values => { Object.assign(data, values); }, remove: async key => { delete data[String(key)]; } }, PACKAGED_API);
+        await store.initialize();
+        return store;
+      };
+      await open();
+      expect((await open()).unboundSecretOrigin).toBeNull();
+      await (await open()).saveConnection({ ...connection, apiUrl: PACKAGED_API });
+      expect((await open()).unboundSecretOrigin).toBeNull();
+    }
+  });
 });
 describe('packaged connection', () => {
   const environment = { apiUrl: PACKAGED_API, webOrigin: PACKAGED_PANEL };
