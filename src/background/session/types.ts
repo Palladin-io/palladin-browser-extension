@@ -33,6 +33,8 @@ export interface SessionTokens {
  */
 export interface AccountMaterial {
   readonly accountId: string;
+  /** Server of the stored session; selects the Secret Key kept for it. */
+  readonly apiUrl: string;
   readonly kdf: {
     readonly securityVersion: number;
     readonly minimumSecurityVersion: number;

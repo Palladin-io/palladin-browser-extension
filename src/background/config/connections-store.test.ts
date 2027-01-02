@@ -14,6 +14,38 @@ function packagedFixture(data: Record<string, unknown> = {}, apiUrl = PACKAGED_A
   const storage = { get: async () => data, set: async (values: Record<string, unknown>) => { Object.assign(data, values); }, remove: async () => {} };
   return { data, open: async () => { const store = new ServerConfigStore(storage, apiUrl, webUrl); await store.initialize(); return store; } };
 }
+describe('server of Secret Key records kept without an origin', () => {
+  it('is the packaged one, also after a restart with another server added', async () => {
+    const f = packagedFixture();
+    const store = await f.open();
+    await store.saveConnection(store.activeConnection!);
+    expect((await f.open()).unboundSecretOrigin).toBe(PACKAGED_API);
+
+    await store.saveConnection(connection);
+    expect((await f.open()).unboundSecretOrigin).toBe(PACKAGED_API);
+  });
+  it('is uncertain once another server was or may have been configured', async () => {
+    for (const data of [{ [SERVER_CONFIG_KEY]: PACKAGED_API }, { [CONNECTIONS_CONFIG_KEY]: 'unreadable' },
+      { [CONNECTIONS_CONFIG_KEY]: { connections: [connection], activeApiUrl: connection.apiUrl } }]) {
+      expect((await packagedFixture(data).open()).unboundSecretOrigin).toBeNull();
+    }
+  });
+  it('stays uncertain after the unreadable settings are replaced', async () => {
+    for (const unreadable of [{ [CONNECTIONS_CONFIG_KEY]: 'unreadable' }, { [SERVER_CONFIG_KEY]: 'not a URL' }]) {
+      const data: Record<string, unknown> = { ...unreadable };
+      const open = async () => {
+        const store = new ServerConfigStore({ get: async key => ({ [String(key)]: data[String(key)] }),
+          set: async values => { Object.assign(data, values); }, remove: async key => { delete data[String(key)]; } }, PACKAGED_API);
+        await store.initialize();
+        return store;
+      };
+      await open();
+      expect((await open()).unboundSecretOrigin).toBeNull();
+      await (await open()).saveConnection({ ...connection, apiUrl: PACKAGED_API });
+      expect((await open()).unboundSecretOrigin).toBeNull();
+    }
+  });
+});
 describe('packaged connection', () => {
   const environment = { apiUrl: PACKAGED_API, webOrigin: PACKAGED_PANEL };
   it('admits the packaged panel when the user has saved nothing', async () => {

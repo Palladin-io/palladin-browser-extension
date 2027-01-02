@@ -58,13 +58,15 @@ import { unlockDeadline, type SessionUnlockLimits, type SharedUnlockInstaller } 
 import { MasterPasswordUnlock, type UnlockSource } from "./unlock-source";
 import {
   assertSecretKeyProfile,
+  bindAccountSecretToOrigin,
   browserAccountSecretDevice,
   isSecretKeyProfile,
+  loadAccountSecretWithFallback,
   loadDeviceAccountSecret,
   MAXIMUM_SECURITY_VERSION,
   type AccountSecretDevice,
 } from "./identity-profile";
-import { SecretKeyEnrollment } from "./secret-key-enrollment";
+import { SecretKeyEnrollment, type SecretKeyScope } from "./secret-key-enrollment";
 import {
   SessionError,
   type AccountMaterial,
@@ -103,6 +105,8 @@ export interface SessionManagerDeps {
   retireSharedUnlock?: (scope: Pick<SessionTokens, "userId" | "apiUrl">) => void;
   deliverManualClosing?: (session: SessionTokens, assertCurrent: () => void) => Promise<void>;
   accountSecrets?: AccountSecretDevice;
+  /** The only server a Secret Key record without an origin can belong to; null when uncertain. */
+  unboundSecretOrigin?: () => string | null;
 }
 
 function isMemberKeyVersion(value: unknown): value is number {
@@ -185,6 +189,7 @@ export class SessionManager {
   private readonly retireSharedUnlock: SessionManagerDeps["retireSharedUnlock"];
   private readonly deliverManualClosing: SessionManagerDeps["deliverManualClosing"];
   private readonly accountSecrets: AccountSecretDevice;
+  private readonly unboundSecretOrigin: () => string | null;
 
   readonly hooks: SessionHooks;
   readonly secretKey: SecretKeyEnrollment;
@@ -227,6 +232,7 @@ export class SessionManager {
     this.push = deps.push ?? new NoopPushRegistration();
     this.now = deps.now ?? (() => Date.now());
     this.accountSecrets = deps.accountSecrets ?? browserAccountSecretDevice;
+    this.unboundSecretOrigin = deps.unboundSecretOrigin ?? (() => null);
     this.secretKey = new SecretKeyEnrollment(this.authClient, this.now);
     this.createPasswordUnlock = deps.createPasswordUnlock
       ?? ((password) => new MasterPasswordUnlock(password, this.accountSecrets));
@@ -796,7 +802,7 @@ export class SessionManager {
           consumed = true;
           await assertSignedOut();
           // A Secret Key already kept for this account means a stored account, which is not a fresh install.
-          const kept = await loadDeviceAccountSecret(this.accountSecrets, context.accountId);
+          const kept = await this.loadKeptAccountSecret({ accountId: context.accountId, apiUrl });
           if (kept) {
             wipe(kept);
             throw new SessionLifecycleChangedError();
@@ -814,7 +820,7 @@ export class SessionManager {
           assertSecretKeyProfile({ profileId: keyContext.kdfProfileId, securityVersion: keyContext.securityVersion, kdfSalt: keyContext.kdfSalt });
           assertCurrent();
           storedAccountSecret = true;
-          await this.accountSecrets.store(context.accountId, accountSecret);
+          await this.keepAccountSecret({ accountId: context.accountId, apiUrl }, accountSecret);
           assertCurrent();
           const issuedAt = this.now();
           envelope = await this.sealDurablePayload({ state: "active", ...tokens, memberKeyVersion: keyContext.memberKeyVersion }, masterKey, {
@@ -850,7 +856,7 @@ export class SessionManager {
               if (current?.encodedSuitePayload === written.encodedSuitePayload) await this.store.clearSealedSession();
             });
           }
-          if (storedAccountSecret) await this.accountSecrets.delete(context.accountId).catch(() => undefined);
+          if (storedAccountSecret) await this.accountSecrets.delete({ accountId: context.accountId, apiUrl }).catch(() => undefined);
           // The new lineage is this extension's alone; nothing else could revoke it.
           if (tokens) void this.authClient.logout(tokens.refreshToken, apiUrl);
           throw error;
@@ -906,7 +912,7 @@ export class SessionManager {
     // Keep the account scope so a stale device Secret Key can be replaced after a failed sign-in.
     this.secretKey.require(scope);
     const accountSecret = this.secretKey.pendingSecret(scope)
-      ?? await loadDeviceAccountSecret(this.accountSecrets, bootstrap.accountId);
+      ?? await this.loadKeptAccountSecret(scope);
     try {
       this.assertLifecycleGeneration(generation);
       this.assertApiUrl(apiUrl);
@@ -1108,7 +1114,7 @@ export class SessionManager {
       // The private-key unwrap just proved this Secret Key for the account.
       try {
         storedAccountSecretFor = material.accountId;
-        await this.accountSecrets.store(material.accountId, accountSecret);
+        await this.keepAccountSecret({ accountId: material.accountId, apiUrl }, accountSecret);
       } catch {
         throw new SessionError("network", "Secret Key could not be kept on this browser");
       }
@@ -1159,7 +1165,7 @@ export class SessionManager {
       // An account removal that ran before this login published its session could
       // not name the account, so it is this login's job to forget the Secret Key.
       if (!handedToSession && storedAccountSecretFor && accountRemovalGeneration !== this.accountRemovalGeneration) {
-        await this.accountSecrets.delete(storedAccountSecretFor).catch(() => undefined);
+        await this.forgetAccountSecret({ accountId: storedAccountSecretFor, apiUrl }).catch(() => undefined);
       }
     }
   }
@@ -1261,6 +1267,10 @@ export class SessionManager {
           throw new SessionError("not-authenticated", "Stored session binding is invalid");
         }
         this.tokens = tokens;
+        if (manualProof) {
+          await this.bindKeptAccountSecret(material);
+          this.assertLifecycleGeneration(generation);
+        }
         let limits: PreparedManualUnlock | null = null;
         if (manualProof && this.prepareManualUnlock) {
           try {
@@ -1298,6 +1308,40 @@ export class SessionManager {
     } finally {
       this.untrackSessionKeys(derived);
       if (manualProof) { wipe(manualProof); this.untrackInFlightKeyMaterial(manualProof); }
+    }
+  }
+
+  /** The Secret Key this browser keeps for exactly this server. */
+  private loadKeptAccountSecret(scope: SecretKeyScope): Promise<Uint8Array | null> {
+    return this.unboundSecretOrigin() === new URL(scope.apiUrl).origin
+      ? loadAccountSecretWithFallback(this.accountSecrets, scope)
+      : loadDeviceAccountSecret(this.accountSecrets, scope);
+  }
+
+  private async keepAccountSecret(scope: SecretKeyScope, accountSecret: Uint8Array): Promise<void> {
+    await this.accountSecrets.store(scope, accountSecret);
+    await this.dropSecretWithoutOrigin(scope);
+  }
+
+  private async forgetAccountSecret(scope: SecretKeyScope): Promise<void> {
+    await this.accountSecrets.delete(scope);
+    await this.dropSecretWithoutOrigin(scope);
+  }
+
+  /** Leaves the older record alone when it belongs to another server that names the same account. */
+  private async dropSecretWithoutOrigin(scope: SecretKeyScope): Promise<void> {
+    const origin = this.unboundSecretOrigin();
+    if (origin === null || origin === new URL(scope.apiUrl).origin) await this.accountSecrets.deleteWithoutOrigin(scope.accountId);
+  }
+
+  /** Best effort: a failed write keeps the older record for the next unlock. */
+  private async bindKeptAccountSecret(scope: SecretKeyScope): Promise<void> {
+    const accountRemovalGeneration = this.accountRemovalGeneration;
+    await bindAccountSecretToOrigin(this.accountSecrets, scope)
+      .then(() => this.dropSecretWithoutOrigin(scope)).catch(() => undefined);
+    // An account removal that ran meanwhile must not be undone by this write.
+    if (accountRemovalGeneration !== this.accountRemovalGeneration) {
+      await this.forgetAccountSecret(scope).catch(() => undefined);
     }
   }
 
@@ -1450,9 +1494,10 @@ export class SessionManager {
       this.wipeKeys();
       this.autoLock.disarm();
       const tokens = await this.getBoundMemoryTokens();
-      const durableUserId = tokens
-        ? tokens.userId
-        : (await this.getBoundEnvelope())?.context.accountId ?? null;
+      const durable = tokens
+        ? { accountId: tokens.userId, apiUrl: tokens.apiUrl }
+        : (await this.getBoundEnvelope())?.context ?? null;
+      const durableUserId = durable?.accountId ?? null;
       if (reason === "manual") this.tokens = null;
       try {
         if (durableUserId && reason === "manual") await this.recordManualClosing?.(durableUserId, "logout");
@@ -1469,9 +1514,9 @@ export class SessionManager {
         this.tokens = null;
         this.boundMemberKeyVersion = null;
         this.secretKey.cancel();
-        if (durableUserId && forgetAccountSecret) {
+        if (durable && forgetAccountSecret) {
           try {
-            await this.accountSecrets.delete(durableUserId);
+            await this.forgetAccountSecret(durable);
           } catch (error) {
             accountSecretRemovalError = error;
           }
@@ -1561,6 +1606,7 @@ export class SessionManager {
   private materialFromEnvelope(envelope: BrowserSessionEnvelope): AccountMaterial {
     return {
       accountId: envelope.context.accountId,
+      apiUrl: envelope.context.apiUrl,
       kdf: {
         securityVersion: envelope.context.identitySecurityVersion,
         minimumSecurityVersion: envelope.context.minimumIdentitySecurityVersion,

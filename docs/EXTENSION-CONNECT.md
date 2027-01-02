@@ -50,7 +50,8 @@ outstanding across all Ports; after success every other Port receives
 The Secret Key device wrapper has no "list accounts" operation, so the contract's
 "no stored Secret Key" condition is checked for the offered account after the
 envelope is opened and before redeeming: a browser that already keeps that
-account's Secret Key does not redeem, and the grant simply expires.
+account's Secret Key for this API origin does not redeem, and the grant simply
+expires.
 
 ## Transfer
 
