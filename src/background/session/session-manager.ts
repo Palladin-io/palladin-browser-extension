@@ -61,6 +61,7 @@ import {
   bindAccountSecretToOrigin,
   browserAccountSecretDevice,
   isSecretKeyProfile,
+  loadAccountSecretWithFallback,
   loadDeviceAccountSecret,
   MAXIMUM_SECURITY_VERSION,
   type AccountSecretDevice,
@@ -104,6 +105,8 @@ export interface SessionManagerDeps {
   retireSharedUnlock?: (scope: Pick<SessionTokens, "userId" | "apiUrl">) => void;
   deliverManualClosing?: (session: SessionTokens, assertCurrent: () => void) => Promise<void>;
   accountSecrets?: AccountSecretDevice;
+  /** The only server a Secret Key record without an origin can belong to; null when uncertain. */
+  unboundSecretOrigin?: () => string | null;
 }
 
 function isMemberKeyVersion(value: unknown): value is number {
@@ -186,6 +189,7 @@ export class SessionManager {
   private readonly retireSharedUnlock: SessionManagerDeps["retireSharedUnlock"];
   private readonly deliverManualClosing: SessionManagerDeps["deliverManualClosing"];
   private readonly accountSecrets: AccountSecretDevice;
+  private readonly unboundSecretOrigin: () => string | null;
 
   readonly hooks: SessionHooks;
   readonly secretKey: SecretKeyEnrollment;
@@ -228,6 +232,7 @@ export class SessionManager {
     this.push = deps.push ?? new NoopPushRegistration();
     this.now = deps.now ?? (() => Date.now());
     this.accountSecrets = deps.accountSecrets ?? browserAccountSecretDevice;
+    this.unboundSecretOrigin = deps.unboundSecretOrigin ?? (() => null);
     this.secretKey = new SecretKeyEnrollment(this.authClient, this.now);
     this.createPasswordUnlock = deps.createPasswordUnlock
       ?? ((password) => new MasterPasswordUnlock(password, this.accountSecrets));
@@ -797,7 +802,7 @@ export class SessionManager {
           consumed = true;
           await assertSignedOut();
           // A Secret Key already kept for this account means a stored account, which is not a fresh install.
-          const kept = await loadDeviceAccountSecret(this.accountSecrets, { accountId: context.accountId, apiUrl });
+          const kept = await this.loadKeptAccountSecret({ accountId: context.accountId, apiUrl });
           if (kept) {
             wipe(kept);
             throw new SessionLifecycleChangedError();
@@ -907,7 +912,7 @@ export class SessionManager {
     // Keep the account scope so a stale device Secret Key can be replaced after a failed sign-in.
     this.secretKey.require(scope);
     const accountSecret = this.secretKey.pendingSecret(scope)
-      ?? await loadDeviceAccountSecret(this.accountSecrets, scope);
+      ?? await this.loadKeptAccountSecret(scope);
     try {
       this.assertLifecycleGeneration(generation);
       this.assertApiUrl(apiUrl);
@@ -1306,7 +1311,14 @@ export class SessionManager {
     }
   }
 
-  /** Best effort: a failed write keeps the older record, which only an unlock can use. */
+  /** The Secret Key this browser keeps for exactly this server. */
+  private loadKeptAccountSecret(scope: SecretKeyScope): Promise<Uint8Array | null> {
+    return this.unboundSecretOrigin() === new URL(scope.apiUrl).origin
+      ? loadAccountSecretWithFallback(this.accountSecrets, scope)
+      : loadDeviceAccountSecret(this.accountSecrets, scope);
+  }
+
+  /** Best effort: a failed write keeps the older record for the next unlock. */
   private async bindKeptAccountSecret(scope: SecretKeyScope): Promise<void> {
     const accountRemovalGeneration = this.accountRemovalGeneration;
     await bindAccountSecretToOrigin(this.accountSecrets, scope).catch(() => undefined);

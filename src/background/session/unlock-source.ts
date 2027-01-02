@@ -25,7 +25,7 @@ import { releaseKey } from "../../shared/crypto/core";
 import {
   browserAccountSecretDevice,
   assertSecretKeyProfile,
-  loadUnlockAccountSecret,
+  loadAccountSecretWithFallback,
   MAXIMUM_SECURITY_VERSION,
   type AccountSecretDevice,
 } from "./identity-profile";
@@ -62,7 +62,7 @@ export class MasterPasswordUnlock implements UnlockSource {
     if (material.kdf.minimumSecurityVersion > MAXIMUM_SECURITY_VERSION) {
       throw new SessionError("unsupported-security", "A newer security version is required");
     }
-    const accountSecret = await loadUnlockAccountSecret(this.accountSecrets, material);
+    const accountSecret = await loadAccountSecretWithFallback(this.accountSecrets, material);
     if (!accountSecret) throw new SessionError("secret-key-required", "This browser has no Secret Key");
 
     const salt = fromBase64Url(material.kdf.kdfSalt, 16);

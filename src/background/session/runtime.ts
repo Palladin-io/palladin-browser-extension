@@ -89,6 +89,7 @@ manager = new SessionManager({
     return fetch(...args);
   }, () => serverConfig.apiUrl),
   autoLock: sessionAutoLock,
+  unboundSecretOrigin: () => serverConfig.unboundSecretOrigin,
   clientId: runtimeClientId,
   onOwnActivity: () => recordExtensionOwnActivity(manager, sharedUnlockSource, activityRecorder),
   onOwnPolicyChanged: () => recordExtensionOwnPolicy(manager, sharedUnlockSource, sharedUnlockExpiry),

@@ -68,7 +68,7 @@ export interface AccountSecretDevice {
   store(scope: SecretKeyScope, accountSecret: Uint8Array): Promise<void>;
   /** Also drops the account's record without an origin. */
   delete(scope: SecretKeyScope): Promise<void>;
-  /** A record written before origins were kept. Never use it for a login: its server is unknown. */
+  /** A record written before origins were kept. It does not say which server it belongs to. */
   loadWithoutOrigin(accountId: string): Promise<Uint8Array | null>;
 }
 
@@ -111,10 +111,11 @@ export async function loadDeviceAccountSecret(
 }
 
 /**
- * For a local unlock of a stored session only, which sends nothing before the
- * private-key unwrap proves the Secret Key.
+ * Falls back to a record without an origin. Only for a local unlock, which sends
+ * nothing before the private-key unwrap proves the Secret Key, or for a login to
+ * the one server that record can belong to.
  */
-export async function loadUnlockAccountSecret(
+export async function loadAccountSecretWithFallback(
   device: AccountSecretDevice,
   scope: SecretKeyScope,
 ): Promise<Uint8Array | null> {
